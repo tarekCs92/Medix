@@ -1,0 +1,43 @@
+@model Medix.Web.Areas.Catalog.Models.CategoryFormViewModel
+@{
+    bool isEdit = Model.Id.HasValue;
+    ViewData["Title"] = isEdit ? $"تعديل تصنيف: {Model.NameAr}" : "إضافة تصنيف جديد";
+    var categories = ViewBag.Categories as IReadOnlyList<CategoryDto> ?? [];
+}
+<div class="card card-outline card-primary col-lg-7 p-0">
+    <form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="NameAr" class="form-label"></label>
+                    <input asp-for="NameAr" class="form-control" />
+                    <span asp-validation-for="NameAr" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="NameEn" class="form-label"></label>
+                    <input asp-for="NameEn" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-8">
+                    <label asp-for="ParentId" class="form-label"></label>
+                    <select asp-for="ParentId" class="form-select">
+                        <option value="">بدون (تصنيف رئيسي)</option>
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c.Id">@c.NameAr</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Sort" class="form-label"></label>
+                    <input asp-for="Sort" type="number" min="0" class="form-control" />
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">حفظ</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

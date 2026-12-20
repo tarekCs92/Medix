@@ -1,0 +1,119 @@
+@model PagedResult<ProductListItemDto>
+@{
+    ViewData["Title"] = "دليل الأصناف";
+    string? search = ViewBag.Search as string;
+    Guid? categoryId = ViewBag.CategoryId as Guid?;
+    string? productType = ViewBag.ProductType as string;
+    var categories = ViewBag.Categories as IReadOnlyList<CategoryDto> ?? [];
+    bool canManage = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.CatalogManage);
+}
+@if (canManage)
+{
+    <div class="mb-3 d-flex flex-wrap gap-2">
+        <a asp-action="FromMaster" class="btn btn-primary btn-sm"><i class="bi bi-database-add me-1"></i>أضف من القاعدة المركزية</a>
+        <a asp-action="Create" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>إضافة صنف يدوي</a>
+        <a asp-action="Import" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>استيراد Excel</a>
+    </div>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <input type="text" name="search" value="@search" class="form-control form-control-sm"
+                       placeholder="ابحث بالعربي / الإنجليزي / المادة الفعالة / الباركود..." />
+            </div>
+            <div class="col-md-3">
+                <select name="categoryId" class="form-select form-select-sm">
+                    <option value="">كل التصنيفات</option>
+                    @foreach (var c in categories)
+                    {
+                        <option value="@c.Id" selected="@(categoryId == c.Id)">@c.NameAr</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="productType" class="form-select form-select-sm">
+                    <option value="">كل الأنواع</option>
+                    @foreach (var pt in ProductTypes.All)
+                    {
+                        <option value="@pt" selected="@(productType == pt)">@ProductTypes.ArabicLabel(pt)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-outline-primary">بحث</button>
+            </div>
+            <div class="col-auto ms-auto text-secondary small">الإجمالي: @Model.TotalCount</div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الكود</th>
+                    <th>الصنف</th>
+                    <th>المادة الفعالة</th>
+                    <th>التصنيف</th>
+                    <th>الباركود</th>
+                    <th>الوحدات</th>
+                    <th>النوع</th>
+                    <th>الحالة</th>
+                    @if (canManage) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@p.Code</bdi></td>
+                        <td>
+                            <div class="fw-semibold">@(string.IsNullOrWhiteSpace(p.NameAr) ? p.NameEn : p.NameAr)</div>
+                            @if (!string.IsNullOrWhiteSpace(p.NameAr) && !string.IsNullOrWhiteSpace(p.NameEn))
+                            {
+                                <small class="text-secondary"><bdi>@p.NameEn</bdi></small>
+                            }
+                        </td>
+                        <td><bdi>@p.GenericName</bdi></td>
+                        <td>@(p.CategoryNameAr ?? "—")</td>
+                        <td><bdi>@p.PrimaryBarcode</bdi></td>
+                        <td>@p.UnitsCount</td>
+                        <td>@ProductTypes.ArabicLabel(p.ProductType)</td>
+                        <td>
+                            <span class="badge @(p.IsActive ? "text-bg-success" : "text-bg-secondary")">
+                                @(p.IsActive ? "نشط" : "متوقف")
+                            </span>
+                        </td>
+                        @if (canManage)
+                        {
+                            <td class="text-end">
+                                <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-outline-primary">تعديل</a>
+                                <form asp-action="Delete" asp-route-id="@p.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('متأكد إنك عايز تحذف الصنف ده؟');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.TotalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <span class="small text-secondary">صفحة @Model.Page من @Model.TotalPages</span>
+            <div class="btn-group btn-group-sm">
+                @if (Model.Page > 1)
+                {
+                    <a asp-action="Index" asp-route-search="@search" asp-route-categoryId="@categoryId" asp-route-productType="@productType" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary">السابق</a>
+                }
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a asp-action="Index" asp-route-search="@search" asp-route-categoryId="@categoryId" asp-route-productType="@productType" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary">التالي</a>
+                }
+            </div>
+        </div>
+    }
+</div>

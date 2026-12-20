@@ -25,6 +25,7 @@ public static class PlatformModule
     {
         services.AddModuleDbContext<PlatformDbContext>(configuration, PlatformDbContext.SchemaName, order: 10);
         services.AddScoped<ITenantDirectory, TenantDirectory>();
+        services.AddScoped<IMasterDrugCatalog, MasterDrugCatalog>();
         services.AddSingleton<IPasswordHasher<PlatformAdmin>, PasswordHasher<PlatformAdmin>>();
         services.AddScoped<IPlatformAdminStampValidator, PlatformAdminStampValidator>();
 
@@ -41,6 +42,11 @@ public static class PlatformModule
         services.AddScoped<UpdateTenantHandler>();
         services.AddScoped<ListTenantSubscriptionsHandler>();
         services.AddScoped<UpsertSubscriptionHandler>();
+        services.AddScoped<ListMasterDrugsHandler>();
+        services.AddScoped<GetMasterDrugHandler>();
+        services.AddScoped<CreateMasterDrugHandler>();
+        services.AddScoped<UpdateMasterDrugHandler>();
+        services.AddScoped<ImportMasterDrugsHandler>();
 
         services.AddValidatorsFromAssemblyContaining<PlatformAdminLoginValidator>(includeInternalTypes: true);
         services.AddScoped<IDataSeeder, PlatformSeeder>();
@@ -122,6 +128,44 @@ public static class PlatformModule
             .WithValidation<UpsertSubscriptionRequest>()
             .WithName("UpsertTenantSubscription");
 
+        admin.MapGet("/master-drugs", async (string? search, string? productType, bool? activeOnly, int? page, int? pageSize, ListMasterDrugsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(search, productType, activeOnly, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListMasterDrugs");
+
+        admin.MapGet("/master-drugs/template", () =>
+                Results.File(
+                    MasterDrugTemplateGenerator.BuildXlsx(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "medix-master-drugs-template.xlsx"))
+            .WithName("DownloadMasterDrugsTemplate");
+
+        admin.MapPost("/master-drugs/import", async (IFormFile file, ImportMasterDrugsHandler handler, CancellationToken ct) =>
+            {
+                if (file is null || file.Length == 0)
+                {
+                    return Error.Validation("platform.empty_file", "اختر ملف Excel أو CSV").ToProblem();
+                }
+
+                await using var stream = file.OpenReadStream();
+                return (await handler.Handle(stream, file.FileName, ct)).ToHttpResult();
+            })
+            .DisableAntiforgery()
+            .WithName("ImportMasterDrugs");
+
+        admin.MapGet("/master-drugs/{id:guid}", async (Guid id, GetMasterDrugHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetMasterDrug");
+
+        admin.MapPost("/master-drugs", async (CreateMasterDrugRequest request, CreateMasterDrugHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreateMasterDrugRequest>()
+            .WithName("CreateMasterDrug");
+
+        admin.MapPut("/master-drugs/{id:guid}", async (Guid id, UpdateMasterDrugRequest request, UpdateMasterDrugHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<UpdateMasterDrugRequest>()
+            .WithName("UpdateMasterDrug");
+
         return app;
     }
 }
@@ -169,8 +213,53 @@ internal sealed class PlatformSeeder(
     public async Task SeedAsync(CancellationToken cancellationToken)
     {
         await SeedPlansAsync(cancellationToken);
+        await SeedMasterDrugsAsync(cancellationToken);
         await SeedTenantAsync(cancellationToken);
         await SeedPlatformAdminAsync(cancellationToken);
+    }
+
+    private async Task SeedMasterDrugsAsync(CancellationToken ct)
+    {
+        if (await db.MasterDrugs.AnyAsync(ct))
+        {
+            return;
+        }
+
+        (string Code, string Ar, string En, string Generic, string Strength, string Form, string Mfg, string Pack, decimal Price, int? Strips, int? PerStrip, string Barcode)[] samples =
+        [
+            ("MED-001", "بانادول إكسترا", "Panadol Extra", "Paracetamol + Caffeine", "500mg/65mg", "Tablet", "GSK", "2 strips x 12 tabs", 45m, 2, 12, "6221000010011"),
+            ("MED-002", "أوجمنتين 1 جم", "Augmentin 1g", "Amoxicillin + Clavulanic Acid", "1g", "Tablet", "GSK", "2 strips x 7 tabs", 145m, 2, 7, "6221000010028"),
+            ("MED-003", "كتافلام 50 مجم", "Cataflam 50mg", "Diclofenac Potassium", "50mg", "Tablet", "Novartis", "2 strips x 10 tabs", 68m, 2, 10, "6221000010035"),
+            ("MED-004", "أنتينال 200 مجم", "Antinal 200mg", "Nifuroxazide", "200mg", "Capsule", "Amoun", "2 strips x 12 caps", 52m, 2, 12, "6221000010042"),
+            ("MED-005", "كونجستال", "Congestal", "Paracetamol + Chlorpheniramine + Pseudoephedrine", "650mg/4mg/60mg", "Tablet", "Sigma", "2 strips x 10 tabs", 42m, 2, 10, "6221000010059"),
+        ];
+
+        foreach (var s in samples)
+        {
+            var units = UnitTemplateHelper.BuildFromShorthand("علبة", s.Strips, s.PerStrip);
+            var drug = new MasterDrug
+            {
+                Code = s.Code,
+                TradeNameAr = s.Ar,
+                TradeNameEn = s.En,
+                GenericName = s.Generic,
+                Strength = s.Strength,
+                DosageForm = s.Form,
+                Manufacturer = s.Mfg,
+                PackDescription = s.Pack,
+                UnitsTemplate = UnitTemplateHelper.Serialize(units),
+                OfficialPrice = s.Price,
+                ProductType = ProductTypes.Drug,
+                RequiresPrescription = s.Code == "MED-002",
+                IsActive = true,
+                Barcodes = [new MasterDrugBarcode { Barcode = s.Barcode, UnitFactor = units.Max(u => u.Factor) }],
+            };
+            drug.RebuildSearchText();
+            db.MasterDrugs.Add(drug);
+        }
+
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Seeded {Count} sample master drugs", samples.Length);
     }
 
     private async Task SeedPlansAsync(CancellationToken ct)

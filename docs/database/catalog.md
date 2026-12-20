@@ -1,10 +1,10 @@
 # Schema `catalog`
 The pharmacy's own product list (copied from master drugs or added manually). Tenant-wide, sync `shared`.
 
-## catalog.categories · planned · sync `shared`
+## catalog.categories · implemented: InitialCatalog · sync `shared`
 BASE + `name_ar`, `name_en null`, `parent_id uuid null`, `sort int`.
 
-## catalog.products · planned · sync `shared`
+## catalog.products · implemented: InitialCatalog · sync `shared`
 BASE +
 | column | type | notes |
 |---|---|---|
@@ -24,7 +24,7 @@ BASE +
 | is_active | bool | |
 Indexes: unique (tenant_id, code). Search: `search_text nvarchar(400)` = normalized Arabic+English names + generic (see README "Arabic search"), indexed; POS on Edge searches an in-memory index.
 
-## catalog.product_units · planned · sync `shared` (in product message)
+## catalog.product_units · implemented: InitialCatalog · sync `shared` (in product message)
 BASE +
 | column | type | notes |
 |---|---|---|
@@ -36,7 +36,7 @@ BASE +
 | sort | int | |
 Unique (product_id, factor). Example: box 30, strip 10, tablet 1. Changing factors after stock exists is blocked.
 
-## catalog.product_barcodes · planned · sync `shared` (in product message)
+## catalog.product_barcodes · implemented: InitialCatalog · sync `shared` (in product message)
 BASE + `product_id`, `unit_id`, `barcode text`.
 Unique (tenant_id, barcode) WHERE NOT is_deleted. Scanning a barcode selects both product and unit.
 

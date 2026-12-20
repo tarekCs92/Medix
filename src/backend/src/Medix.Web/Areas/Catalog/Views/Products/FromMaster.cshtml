@@ -1,0 +1,78 @@
+@model IReadOnlyList<MasterDrugSearchResultDto>
+@{
+    ViewData["Title"] = "إضافة من القاعدة المركزية";
+    string? search = ViewBag.Search as string;
+    var categories = ViewBag.Categories as IReadOnlyList<CategoryDto> ?? [];
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-7">
+                <input type="text" name="search" value="@search" class="form-control"
+                       placeholder="ابحث بالاسم العربي أو الإنجليزي أو المادة الفعالة أو الباركود..." autofocus />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>بحث</button>
+            </div>
+            <div class="col-auto ms-auto">
+                <a asp-action="Index" class="btn btn-outline-secondary">رجوع لدليل الأصناف</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الكود</th>
+                    <th>الاسم التجاري</th>
+                    <th>المادة الفعالة</th>
+                    <th>الشركة</th>
+                    <th>السعر الرسمي</th>
+                    <th>التصنيف والإضافة</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-secondary py-4">مفيش نتائج مطابقة.</td></tr>
+                }
+                @foreach (var m in Model)
+                {
+                    <tr>
+                        <td><bdi>@m.Code</bdi></td>
+                        <td>
+                            <div class="fw-semibold">@m.TradeNameAr</div>
+                            <small class="text-secondary"><bdi>@m.TradeNameEn</bdi></small>
+                        </td>
+                        <td><bdi>@m.GenericName</bdi></td>
+                        <td><bdi>@m.Manufacturer</bdi></td>
+                        <td>@m.OfficialPrice.ToString("N2") ج.م</td>
+                        <td style="min-width: 260px;">
+                            @if (m.AlreadyInCatalog)
+                            {
+                                <span class="badge text-bg-success"><i class="bi bi-check2 me-1"></i>مضاف بالفعل</span>
+                            }
+                            else
+                            {
+                                <form asp-action="AddFromMaster" method="post" class="d-flex gap-2">
+                                    <input type="hidden" name="masterDrugId" value="@m.Id" />
+                                    <input type="hidden" name="search" value="@search" />
+                                    <select name="categoryId" class="form-select form-select-sm">
+                                        <option value="">بدون تصنيف</option>
+                                        @foreach (var c in categories)
+                                        {
+                                            <option value="@c.Id">@c.NameAr</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">إضافة</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

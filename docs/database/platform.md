@@ -53,34 +53,34 @@ Cloud-only platform operator accounts (separate from pharmacy `identity.users`).
 | failed_logins, lockout_end | int, datetimeoffset null | |
 | created_at, updated_at, created_by, updated_by | | |
 
-## platform.master_drugs · planned
+## platform.master_drugs · implemented: AddMasterDrugs
 Central Egyptian drug catalog, shared by all tenants (read-only for them).
 | column | type | notes |
 |---|---|---|
 | id | uuid | PK |
-| code | text | unique internal code |
-| trade_name_en / trade_name_ar | text | |
-| generic_name | text | active ingredient(s) |
-| strength | text null | e.g. `500mg` |
-| dosage_form | text null | tablet, syrup, cream... |
-| manufacturer | text null | |
-| pack_description | text null | e.g. `3 strips x 10 tabs` |
+| code | text(64) | unique internal code (normalized upper) |
+| trade_name_en / trade_name_ar | text(200) | |
+| generic_name | text(300) | active ingredient(s) |
+| strength | text(100) null | e.g. `500mg` |
+| dosage_form | text(100) null | tablet, syrup, cream... |
+| manufacturer | text(200) null | |
+| pack_description | text(200) null | e.g. `3 strips x 10 tabs` |
 | units_template | json | e.g. `[{"name":"علبة","factor":30},{"name":"شريط","factor":10},{"name":"قرص","factor":1}]` |
 | official_price | numeric(18,2) | price of the largest unit (pack) |
-| product_type | text | `drug` `cosmetic` `supplement` `device` `other` |
+| product_type | text(16) | `drug` `cosmetic` `supplement` `device` `other` |
 | requires_prescription | bool | |
-| eda_reg_no | text null | Egyptian Drug Authority registration |
+| eda_reg_no | text(64) null | Egyptian Drug Authority registration |
 | is_active | bool | |
-| updated_at, row_version | | |
-Search: `search_text` normalized column (README "Arabic search"); Full-Text Search later if needed.
+| search_text | text(400) | normalized Arabic+English+generic+strength+manufacturer+eda_reg_no |
+| created_at, updated_at, created_by, updated_by, origin_node_id, row_version | | |
 
-## platform.master_drug_barcodes · planned
+## platform.master_drug_barcodes · implemented: AddMasterDrugs
 | column | type | notes |
 |---|---|---|
 | id | uuid | PK |
 | master_drug_id | uuid | FK |
-| barcode | text | unique |
-| unit_factor | int | which unit this barcode identifies (usually pack) |
+| barcode | text(64) | unique |
+| unit_factor | int | which unit this barcode identifies (usually pack), >= 1 |
 
 ## Later
 `master_drug_price_history` (old/new price, effective_at) for automatic price updates.

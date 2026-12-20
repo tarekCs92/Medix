@@ -51,3 +51,17 @@ public readonly record struct Result
 
     public static implicit operator Result(Error error) => Failure(error);
 }
+
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize)
+{
+    public int TotalPages => PageSize <= 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+}
+
+public sealed record ImportRowError(int RowNumber, string? Code, string Message);
+
+public sealed record ImportResultDto(
+    int TotalRows,
+    int Created,
+    int Updated,
+    int Skipped,
+    IReadOnlyList<ImportRowError> Errors);

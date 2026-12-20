@@ -1,0 +1,50 @@
+@model IReadOnlyList<CategoryDto>
+@{
+    ViewData["Title"] = "التصنيفات";
+    bool canManage = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.CatalogManage);
+}
+@if (canManage)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>تصنيف جديد</a>
+    </div>
+}
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الاسم</th>
+                    <th>التصنيف الأب</th>
+                    <th>الترتيب</th>
+                    <th>عدد الأصناف</th>
+                    @if (canManage) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@c.NameAr</div>
+                            @if (!string.IsNullOrWhiteSpace(c.NameEn)) { <small class="text-secondary"><bdi>@c.NameEn</bdi></small> }
+                        </td>
+                        <td>@(c.ParentNameAr ?? "—")</td>
+                        <td>@c.Sort</td>
+                        <td>@c.ProductsCount</td>
+                        @if (canManage)
+                        {
+                            <td class="text-end">
+                                <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">تعديل</a>
+                                <form asp-action="Delete" asp-route-id="@c.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('متأكد إنك عايز تحذف التصنيف ده؟');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

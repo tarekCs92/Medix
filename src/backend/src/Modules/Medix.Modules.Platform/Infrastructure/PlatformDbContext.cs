@@ -17,6 +17,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<Plan> Plans => Set<Plan>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<PlatformAdmin> PlatformAdmins => Set<PlatformAdmin>();
+    public DbSet<MasterDrug> MasterDrugs => Set<MasterDrug>();
+    public DbSet<MasterDrugBarcode> MasterDrugBarcodes => Set<MasterDrugBarcode>();
 }
 
 internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
@@ -89,5 +91,49 @@ internal sealed class PlatformAdminConfiguration : IEntityTypeConfiguration<Plat
         builder.Property(a => a.Email).HasMaxLength(256);
         builder.Property(a => a.PasswordHash).HasMaxLength(500);
         builder.Property(a => a.SecurityStamp).HasMaxLength(64);
+    }
+}
+
+internal sealed class MasterDrugConfiguration : IEntityTypeConfiguration<MasterDrug>
+{
+    public void Configure(EntityTypeBuilder<MasterDrug> builder)
+    {
+        builder.ToTable("master_drugs", t => t.HasCheckConstraint(
+            "ck_master_drugs_product_type",
+            $"product_type IN ({string.Join(", ", ProductTypes.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(m => m.Code).HasMaxLength(64);
+        builder.HasIndex(m => m.Code).IsUnique();
+        builder.Property(m => m.TradeNameEn).HasMaxLength(200);
+        builder.Property(m => m.TradeNameAr).HasMaxLength(200);
+        builder.Property(m => m.GenericName).HasMaxLength(300);
+        builder.Property(m => m.Strength).HasMaxLength(100);
+        builder.Property(m => m.DosageForm).HasMaxLength(100);
+        builder.Property(m => m.Manufacturer).HasMaxLength(200);
+        builder.Property(m => m.PackDescription).HasMaxLength(200);
+        builder.Property(m => m.UnitsTemplate).HasColumnType("nvarchar(max)");
+        builder.Property(m => m.OfficialPrice).HasPrecision(18, 2);
+        builder.Property(m => m.ProductType).HasMaxLength(16);
+        builder.Property(m => m.EdaRegNo).HasMaxLength(64);
+        builder.Property(m => m.SearchText).HasMaxLength(MasterDrug.SearchTextMaxLength);
+        builder.HasIndex(m => m.SearchText);
+
+        builder.HasMany(m => m.Barcodes)
+            .WithOne()
+            .HasForeignKey(b => b.MasterDrugId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class MasterDrugBarcodeConfiguration : IEntityTypeConfiguration<MasterDrugBarcode>
+{
+    public void Configure(EntityTypeBuilder<MasterDrugBarcode> builder)
+    {
+        builder.ToTable("master_drug_barcodes", t => t.HasCheckConstraint(
+            "ck_master_drug_barcodes_unit_factor",
+            "unit_factor >= 1"));
+
+        builder.Property(b => b.Barcode).HasMaxLength(64);
+        builder.HasIndex(b => b.Barcode).IsUnique();
     }
 }

@@ -11,6 +11,7 @@
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="MiniExcel" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Medix.SharedKernel\Medix.SharedKernel.csproj" />

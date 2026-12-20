@@ -23,6 +23,186 @@ namespace Medix.Modules.Platform.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Medix.Modules.Platform.Domain.MasterDrug", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("code")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DosageForm")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("dosage_form")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("EdaRegNo")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("eda_reg_no")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("GenericName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("generic_name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("manufacturer")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<decimal>("OfficialPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("official_price");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<string>("PackDescription")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("pack_description")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("ProductType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("product_type")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<bool>("RequiresPrescription")
+                        .HasColumnType("bit")
+                        .HasColumnName("requires_prescription");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)")
+                        .HasColumnName("search_text")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Strength")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("strength")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("TradeNameAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("trade_name_ar")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("TradeNameEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("trade_name_en")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("UnitsTemplate")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("units_template")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_master_drugs");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_master_drugs_code");
+
+                    b.HasIndex("SearchText")
+                        .HasDatabaseName("ix_master_drugs_search_text");
+
+                    b.ToTable("master_drugs", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_master_drugs_product_type", "product_type IN ('drug', 'cosmetic', 'supplement', 'device', 'other')");
+                        });
+                });
+
+            modelBuilder.Entity("Medix.Modules.Platform.Domain.MasterDrugBarcode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Barcode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("barcode")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("MasterDrugId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("master_drug_id");
+
+                    b.Property<int>("UnitFactor")
+                        .HasColumnType("int")
+                        .HasColumnName("unit_factor");
+
+                    b.HasKey("Id")
+                        .HasName("pk_master_drug_barcodes");
+
+                    b.HasIndex("Barcode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_master_drug_barcodes_barcode");
+
+                    b.HasIndex("MasterDrugId")
+                        .HasDatabaseName("ix_master_drug_barcodes_master_drug_id");
+
+                    b.ToTable("master_drug_barcodes", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_master_drug_barcodes_unit_factor", "unit_factor >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Medix.Modules.Platform.Domain.Plan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -373,6 +553,16 @@ namespace Medix.Modules.Platform.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Platform.Domain.MasterDrugBarcode", b =>
+                {
+                    b.HasOne("Medix.Modules.Platform.Domain.MasterDrug", null)
+                        .WithMany("Barcodes")
+                        .HasForeignKey("MasterDrugId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_master_drug_barcodes_master_drugs_master_drug_id");
+                });
+
             modelBuilder.Entity("Medix.Modules.Platform.Domain.Subscription", b =>
                 {
                     b.HasOne("Medix.Modules.Platform.Domain.Plan", "Plan")
@@ -392,6 +582,11 @@ namespace Medix.Modules.Platform.Infrastructure.Migrations
                     b.Navigation("Plan");
 
                     b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Platform.Domain.MasterDrug", b =>
+                {
+                    b.Navigation("Barcodes");
                 });
 #pragma warning restore 612, 618
         }

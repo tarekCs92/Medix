@@ -1,0 +1,168 @@
+@model Medix.Web.Areas.Admin.Models.MasterDrugFormViewModel
+@{
+    bool isEdit = Model.Id.HasValue;
+    ViewData["Title"] = isEdit ? $"تعديل دواء: {Model.TradeNameAr}" : "إضافة دواء للقاعدة المركزية";
+}
+<div class="card card-outline card-primary p-0">
+    <form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+        @if (isEdit) { <input type="hidden" asp-for="Code" /> }
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label asp-for="Code" class="form-label"></label>
+                    <input asp-for="Code" class="form-control" dir="ltr" disabled="@isEdit" />
+                    <span asp-validation-for="Code" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="TradeNameAr" class="form-label"></label>
+                    <input asp-for="TradeNameAr" class="form-control" />
+                    <span asp-validation-for="TradeNameAr" class="text-danger small"></span>
+                </div>
+                <div class="col-md-5">
+                    <label asp-for="TradeNameEn" class="form-label"></label>
+                    <input asp-for="TradeNameEn" class="form-control" dir="ltr" />
+                    <span asp-validation-for="TradeNameEn" class="text-danger small"></span>
+                </div>
+                <div class="col-md-5">
+                    <label asp-for="GenericName" class="form-label"></label>
+                    <input asp-for="GenericName" class="form-control" dir="ltr" />
+                    <span asp-validation-for="GenericName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="Strength" class="form-label"></label>
+                    <input asp-for="Strength" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="DosageForm" class="form-label"></label>
+                    <input asp-for="DosageForm" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Manufacturer" class="form-label"></label>
+                    <input asp-for="Manufacturer" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="PackDescription" class="form-label"></label>
+                    <input asp-for="PackDescription" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="EdaRegNo" class="form-label"></label>
+                    <input asp-for="EdaRegNo" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="OfficialPrice" class="form-label"></label>
+                    <input asp-for="OfficialPrice" class="form-control" type="number" step="0.01" min="0" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="ProductType" class="form-label"></label>
+                    <select asp-for="ProductType" class="form-select">
+                        @foreach (var pt in ProductTypes.All)
+                        {
+                            <option value="@pt">@ProductTypes.ArabicLabel(pt) (@ProductTypes.EnglishLabel(pt))</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="RequiresPrescription" class="form-check-input" />
+                        <label asp-for="RequiresPrescription" class="form-check-label"></label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label"></label>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-4" />
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="mb-0">الوحدات (لازم وحدة واحدة معاملها = 1)</h6>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="add-unit">+ إضافة وحدة</button>
+            </div>
+            <div id="units-container" class="d-flex flex-column gap-2">
+                @for (int i = 0; i < Model.Units.Count; i++)
+                {
+                    <div class="row g-2 unit-row">
+                        <div class="col-md-5">
+                            <input name="Units[@i].Name" value="@Model.Units[i].Name" class="form-control form-control-sm" placeholder="مثال: علبة / شريط / قرص" required />
+                        </div>
+                        <div class="col-md-4">
+                            <input name="Units[@i].Factor" value="@Model.Units[i].Factor" type="number" min="1" class="form-control form-control-sm" placeholder="المعامل" required />
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-sm btn-outline-danger remove-row">حذف</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <hr class="my-4" />
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="mb-0">الباركودات</h6>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="add-barcode">+ إضافة باركود</button>
+            </div>
+            <div id="barcodes-container" class="d-flex flex-column gap-2">
+                @for (int i = 0; i < Model.Barcodes.Count; i++)
+                {
+                    <div class="row g-2 barcode-row">
+                        <div class="col-md-5">
+                            <input name="Barcodes[@i].Barcode" value="@Model.Barcodes[i].Barcode" class="form-control form-control-sm" dir="ltr" placeholder="الباركود" />
+                        </div>
+                        <div class="col-md-4">
+                            <input name="Barcodes[@i].UnitFactor" value="@Model.Barcodes[i].UnitFactor" type="number" min="1" class="form-control form-control-sm" placeholder="معامل الوحدة" />
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-sm btn-outline-danger remove-row">حذف</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">حفظ</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        $(function () {
+            function reindex(container, rowClass, prefix) {
+                $(container).find('.' + rowClass).each(function (i) {
+                    $(this).find('input').each(function () {
+                        var name = $(this).attr('name');
+                        if (name) $(this).attr('name', name.replace(new RegExp('^' + prefix + '\\[\\d+\\]'), prefix + '[' + i + ']'));
+                    });
+                });
+            }
+            $('#add-unit').on('click', function () {
+                var i = $('#units-container .unit-row').length;
+                $('#units-container').append(
+                    '<div class="row g-2 unit-row">' +
+                    '<div class="col-md-5"><input name="Units[' + i + '].Name" class="form-control form-control-sm" placeholder="مثال: شريط / قرص" required /></div>' +
+                    '<div class="col-md-4"><input name="Units[' + i + '].Factor" value="1" type="number" min="1" class="form-control form-control-sm" required /></div>' +
+                    '<div class="col-md-3"><button type="button" class="btn btn-sm btn-outline-danger remove-row">حذف</button></div></div>'
+                );
+            });
+            $('#add-barcode').on('click', function () {
+                var i = $('#barcodes-container .barcode-row').length;
+                $('#barcodes-container').append(
+                    '<div class="row g-2 barcode-row">' +
+                    '<div class="col-md-5"><input name="Barcodes[' + i + '].Barcode" class="form-control form-control-sm" dir="ltr" placeholder="الباركود" /></div>' +
+                    '<div class="col-md-4"><input name="Barcodes[' + i + '].UnitFactor" value="1" type="number" min="1" class="form-control form-control-sm" placeholder="معامل الوحدة" /></div>' +
+                    '<div class="col-md-3"><button type="button" class="btn btn-sm btn-outline-danger remove-row">حذف</button></div></div>'
+                );
+            });
+            $(document).on('click', '.remove-row', function () {
+                var isUnit = $(this).closest('.unit-row').length > 0;
+                if (isUnit && $('#units-container .unit-row').length <= 1) return;
+                $(this).closest('.row').remove();
+                reindex('#units-container', 'unit-row', 'Units');
+                reindex('#barcodes-container', 'barcode-row', 'Barcodes');
+            });
+        });
+    </script>
+}
