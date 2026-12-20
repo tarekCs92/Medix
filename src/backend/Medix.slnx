@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Medix.Web/Medix.Web.csproj" />
+    <Project Path="src/Medix.Infrastructure/Medix.Infrastructure.csproj" />
+    <Project Path="src/Medix.SharedKernel/Medix.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Medix.Modules.Identity/Medix.Modules.Identity.csproj" />
+    <Project Path="src/Modules/Medix.Modules.Platform/Medix.Modules.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Medix.IntegrationTests/Medix.IntegrationTests.csproj" />
+    <Project Path="tests/Medix.UnitTests/Medix.UnitTests.csproj" />
+  </Folder>
+</Solution>

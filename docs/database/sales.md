@@ -1,0 +1,50 @@
+# Schema `sales`
+POS cart lives in the UI (and `held_carts`); a sale is written once, already posted.
+
+## sales.sales_invoices · planned · sync `branch`
+BRANCH +
+| column | type | notes |
+|---|---|---|
+| number | text | `B01-S26-000123` |
+| shift_id | uuid | FK treasury.shifts (must be open) |
+| cashier_id | uuid | user |
+| customer_id | uuid null | required if any credit payment |
+| source | text | `pos` / `online_order` (Phase 3) |
+| issued_at | datetimeoffset | |
+| subtotal | numeric(18,2) | before discounts |
+| discount_total | numeric(18,2) | |
+| tax_total | numeric(18,2) | |
+| rounding | numeric(18,2) | to nearest 0.25/0.5 if branch setting |
+| total | numeric(18,2) | |
+| paid_total | numeric(18,2) | sum of payments (credit included) |
+| change_due | numeric(18,2) | cash change returned |
+| notes | text null | |
+| printed_count | int | `local`-ish counter, not part of message |
+| e_receipt_uuid | text null | reserved for Egyptian e-receipt (later) |
+
+## sales.sales_invoice_lines · planned · LINE
+| column | type | notes |
+|---|---|---|
+| product_id, batch_id, unit_id | uuid | one line = one batch (FEFO split creates several lines) |
+| unit_factor | int | snapshot |
+| qty | numeric(18,3) | in unit |
+| qty_base | int | qty × unit_factor (must be integer) |
+| unit_price | numeric(18,2) | per unit |
+| discount_amount | numeric(18,2) | |
+| tax_rate, tax_amount | numeric | |
+| line_total | numeric(18,2) | |
+| unit_cost_base | numeric(18,4) | COGS snapshot from batch |
+Post writes: `sale` movements (−qty_base), payments, cash movements, customer_ledger for credit part.
+
+## sales.payments · planned · sync `ledger` (in invoice/return message)
+LEDGER + `invoice_id null`, `return_id null`, `method` (`cash` `card` `credit` `wallet`), `amount numeric(18,2)` (+ received, − refunded), `reference text null` (card approval no.), `shift_id`.
+
+## sales.sales_returns · planned · sync `branch`
+BRANCH + `number`, `original_invoice_id null` (null needs `sales.return_no_invoice`), `shift_id`, `cashier_id`, `customer_id null`, `issued_at`, `total`, `refund_method` (`cash` `card` `credit`), `reason null`.
+
+## sales.sales_return_lines · planned · LINE
+`original_line_id null`, `product_id`, `batch_id`, `unit_id`, `unit_factor`, `qty`, `qty_base`, `unit_price`, `line_total`, `unit_cost_base`, `restock bool`.
+Returnable qty = original line qty_base − SUM(previous return lines qty_base). `restock=false` (damaged) → no stock movement.
+
+## sales.held_carts · planned · `local`
+`id`, `branch_id`, `user_id`, `label`, `payload json`, `created_at`. Parked POS carts; not synced.

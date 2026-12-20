@@ -1,0 +1,43 @@
+@model IReadOnlyList<UserDto>
+@{
+    ViewData["Title"] = "المستخدمين";
+}
+<div class="mb-3">
+    <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>مستخدم جديد</a>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>اسم المستخدم</th>
+                    <th>الاسم</th>
+                    <th>الأدوار</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr>
+                        <td><bdi>@u.UserName</bdi></td>
+                        <td>
+                            @u.FullName
+                            @if (u.IsOwner) { <span class="badge text-bg-warning ms-1">مالك</span> }
+                        </td>
+                        <td>@(u.RoleNames.Count > 0 ? string.Join("، ", u.RoleNames) : "—")</td>
+                        <td>
+                            <span class="badge @(u.IsActive ? "text-bg-success" : "text-bg-secondary")">
+                                @(u.IsActive ? "نشط" : "متوقف")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="Edit" asp-route-id="@u.Id" class="btn btn-sm btn-outline-primary">إدارة</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

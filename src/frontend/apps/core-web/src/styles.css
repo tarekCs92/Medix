@@ -1,0 +1,13 @@
+html,
+body,
+#root,
+#root > .ant-app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: 'Readex Pro', 'Segoe UI', Tahoma, sans-serif;
+  background: #f6f9f9;
+  color: #0f2a3d;
+}

@@ -1,0 +1,72 @@
+@model Medix.Web.Areas.Identity.Models.BranchFormViewModel
+@{
+    bool isEdit = Model.Id.HasValue;
+    ViewData["Title"] = isEdit ? $"تعديل فرع: {Model.Name}" : "إضافة فرع جديد";
+}
+<div class="card card-outline card-primary col-lg-8 p-0">
+    <form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+        @if (isEdit) { <input type="hidden" asp-for="Code" /> }
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="Code" class="form-label"></label>
+                    <input asp-for="Code" class="form-control" dir="ltr" disabled="@isEdit" />
+                    <span asp-validation-for="Code" class="text-danger small"></span>
+                </div>
+                <div class="col-md-8">
+                    <label asp-for="Name" class="form-label"></label>
+                    <input asp-for="Name" class="form-control" />
+                    <span asp-validation-for="Name" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="City" class="form-label"></label>
+                    <input asp-for="City" class="form-control" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="Area" class="form-label"></label>
+                    <input asp-for="Area" class="form-control" />
+                </div>
+                <div class="col-md-8">
+                    <label asp-for="Address" class="form-label"></label>
+                    <input asp-for="Address" class="form-control" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Phone" class="form-label"></label>
+                    <input asp-for="Phone" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="OperationMode" class="form-label"></label>
+                    <select asp-for="OperationMode" class="form-select">
+                        <option value="edge">Edge (سيرفر محلي)</option>
+                        <option value="cloud">Cloud</option>
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="IsMain" class="form-check-input" />
+                        <label asp-for="IsMain" class="form-check-label"></label>
+                    </div>
+                </div>
+                @if (isEdit)
+                {
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input asp-for="IsActive" class="form-check-input" />
+                            <label asp-for="IsActive" class="form-check-label"></label>
+                        </div>
+                    </div>
+                }
+                <div class="col-12">
+                    <label asp-for="Settings" class="form-label"></label>
+                    <textarea asp-for="Settings" class="form-control font-monospace" dir="ltr" rows="3"></textarea>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">حفظ</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

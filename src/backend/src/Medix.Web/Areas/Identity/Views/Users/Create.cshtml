@@ -1,0 +1,84 @@
+@model Medix.Web.Areas.Identity.Models.CreateUserViewModel
+@{
+    ViewData["Title"] = "إضافة مستخدم جديد";
+    var roles = ViewBag.Roles as IReadOnlyList<RoleDto> ?? [];
+    var branches = ViewBag.Branches as IReadOnlyList<BranchDto> ?? [];
+}
+<div class="card card-outline card-primary col-lg-9 p-0">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="UserName" class="form-label"></label>
+                    <input asp-for="UserName" class="form-control" dir="ltr" />
+                    <span asp-validation-for="UserName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="FullName" class="form-label"></label>
+                    <input asp-for="FullName" class="form-control" />
+                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Phone" class="form-label"></label>
+                    <input asp-for="Phone" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Password" class="form-label"></label>
+                    <input asp-for="Password" class="form-control" dir="ltr" />
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="DefaultBranchId" class="form-label"></label>
+                    <select asp-for="DefaultBranchId" class="form-select">
+                        <option value="">—</option>
+                        @foreach (var b in branches)
+                        {
+                            <option value="@b.Id">@b.Name (<bdi>@b.Code</bdi>)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="IsOwner" class="form-check-input" />
+                        <label asp-for="IsOwner" class="form-check-label"></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mt-2">
+                <div class="col-md-6">
+                    <div class="border rounded p-2">
+                        <div class="fw-semibold mb-2">الأدوار</div>
+                        @foreach (var r in roles)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="RoleIds" value="@r.Id" id="role_@r.Id"
+                                       checked="@Model.RoleIds.Contains(r.Id)" />
+                                <label class="form-check-label" for="role_@r.Id">@r.Name</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded p-2">
+                        <div class="fw-semibold mb-2">الفروع المسموح بها</div>
+                        @foreach (var b in branches)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="BranchIds" value="@b.Id" id="branch_@b.Id"
+                                       checked="@Model.BranchIds.Contains(b.Id)" />
+                                <label class="form-check-label" for="branch_@b.Id">@b.Name (<bdi>@b.Code</bdi>)</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">حفظ</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

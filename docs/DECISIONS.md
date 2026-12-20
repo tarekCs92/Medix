@@ -1,0 +1,54 @@
+# Decisions (ADR-lite)
+Format: status · date · decision · why · alternatives. Statuses: `accepted`, `proposed` (needs user confirmation), `superseded by ADR-x`.
+
+## ADR-001 Modular monolith · accepted · 2026-12-14
+One API split into modules (Platform, Identity, Catalog, Inventory, Purchasing, Sales, Customers, Treasury, Reporting, Sync). Easier to build/deploy for 1–2 devs; a module can be extracted later.
+
+## ADR-002 .NET 10 LTS + EF Core · accepted · 2026-12-14
+LTS support, performance, team skill. Database engine: see ADR-004 (SQL Server; the original PostgreSQL choice is superseded).
+
+## ADR-003 Offline-first via an Edge server per branch · accepted · 2026-12-19
+Supersedes "PWA + IndexedDB for the POS screen only" from the original plan. Each branch runs the same API in `Mode=Edge` with a local DB; all branch work happens locally and syncs to Cloud. Why: Egyptian pharmacy internet is unreliable; the whole system (purchasing, counts, shifts), not just POS, must work offline; LAN terminals share one consistent stock; local printing/cash-drawer access. Alternatives: PWA/IndexedDB per browser (data stuck per device, eviction risk, hard multi-terminal consistency); Electron/Tauri app with SQLite per PC (same multi-terminal problem).
+
+## ADR-004 SQL Server on Cloud and Edge · accepted (user decision) · 2026-12-19
+Supersedes ADR-002's PostgreSQL choice. Stack = .NET (ASP.NET Core) + SQL Server + EF Core. One provider everywhere = one migrations set. Edge: SQL Server 2025 Express (free, silent install; limits: 50 GB per DB, ~1.4 GB buffer pool, 1 socket/4 cores — enough for one branch). Cloud: needs a paid edition (Azure SQL / Web / Standard), choice pending. Applied: sequential GUIDs (ADR-005), `rowversion` as sync cursor, `nvarchar` for all text, normalized Arabic `search_text` instead of pg_trgm.
+
+## ADR-005 Sequential GUIDs generated in the app · accepted · 2026-12-19
+`NewId.Next()` in SharedKernel: random GUID with a 48-bit ms timestamp in bytes 10–15 (the bytes SQL Server sorts first) → offline-safe, no collisions, low index fragmentation. UUIDv7 rejected: SQL Server sorts its timestamp bytes last. Order-sensitive things use explicit columns (outbox `seq`, `occurred_at`).
+
+## ADR-006 Single writer per branch · accepted · 2026-12-19
+Branch transactional data is written only on its Edge node; Cloud is read-only for it. Removes conflicts for sales/stock. Only tenant-shared data (products, customers, suppliers, users) can conflict → LWW + conflict log.
+
+## ADR-007 Append-only ledgers, immutable posted documents · accepted · 2026-12-14
+Stock, supplier/customer balances and cash are sums of ledger rows. Any number is traceable; sync is insert-only.
+
+## ADR-008 Pharmacy UI: ASP.NET Core MVC (Razor Views) + AdminLTE 4 + jQuery · accepted (user decision) · 2026-12-20
+Medix Core screens (POS, inventory, purchasing, reports, settings, platform admin) are server-rendered Razor views in `Medix.Web`, one .NET codebase, no separate SPA build. AdminLTE 4 (MIT, Bootstrap 5.3, ships an RTL CSS) for layout; jQuery 3.8 + jquery-validation(-unobtrusive) for forms and AJAX (POS cart). jQuery 4 rejected for now: unobtrusive validation still calls removed APIs. All assets vendored in `wwwroot/lib` (Edge must work offline, no CDN). Replaces the earlier Ant Design + Refine proposal. The React workspace (`src/frontend`) is parked for the Phase 3 customer site/app.
+
+## ADR-009 Plain handlers, no mediator library · accepted (user decision) · 2026-12-19
+No MediatR (commercial licence since 2025) and no `Mediator` package. Each use case = one handler class (`CreateSaleHandler.Handle(cmd, ct)`) registered in DI and injected into its endpoint. Commands/queries stay separate (CQRS style). Cross-cutting concerns are our own code: validation via a Minimal API endpoint filter (FluentValidation), transaction + outbox via a `UnitOfWork` that command handlers call at the end, logging via Serilog request logging.
+
+## ADR-010 Defer Redis · accepted · 2026-12-19
+IMemoryCache is enough for MVP; Edge must stay light. Revisit for Cloud scale-out (consider Valkey).
+
+## ADR-011 Printing via a WinForms Print Agent · accepted (user decision) · 2026-12-19
+UI stays in the browser (React). Printing = a small .NET WinForms app/exe on the cashier PC that gets called to print and open the cash drawer. Exact invocation is finalized in S5; current design below (alternative: custom URL protocol `medix-print://` launching the exe).
+Each cashier PC runs `Medix.PrintAgent`: a .NET 10 WinForms tray app that only prints and opens the cash drawer.
+- Agent connects outbound to the Edge server over SignalR (`/hubs/print`) and registers its terminal name + installed printers. Browser sends `POST /api/print` with terminal id; Edge relays the job to that terminal's agent. No browser→localhost calls (avoids Chrome Local Network Access prompts). Works fully offline on the LAN.
+- Browser ↔ terminal pairing: chosen once per PC, stored in localStorage.
+- Receipt drawn in C# with `PrintDocument` (GDI+, RightToLeft) from receipt JSON → Windows driver renders Arabic correctly, silent print to the configured printer.
+- Cash drawer: raw ESC/POS pulse bytes via winspool RAW printing.
+- Fallback when no agent is connected: browser `window.print()` of an 80mm HTML receipt.
+- Phase 3: Edge pushes online-order slips to the agent for automatic printing.
+
+## ADR-013 npm workspaces instead of pnpm · accepted · 2026-12-19
+npm ships with Node, nothing extra to install on dev machines or CI. Applies only to the parked React workspace (`src/frontend`, Phase 3); Medix Core UI needs no Node (ADR-008).
+
+## ADR-014 Tests on real SQL Server, Microsoft.Testing.Platform · accepted · 2026-12-19
+No Docker on dev machines, so no Testcontainers: integration tests create a throwaway DB (`MedixTest_<guid>`) on the local SQL Server (or `MEDIX_TEST_SQL`; CI uses a SQL Server service container) and drop it after. .NET 10 SDK requires opting into MTP (`global.json` "test.runner") for xUnit v3.
+
+## ADR-015 Cookie sign-in for the UI, JWT bearer for /api · accepted · 2026-12-20
+One default policy scheme picks per request: paths under `/api` use JWT bearer (sync, Print Agent, Phase 3 apps), everything else uses the `medix.auth` cookie (HttpOnly, SameSite=Lax, Secure follows the request because Edge serves the LAN over http, 12 h sliding). The cookie never opens `/api`, so JSON endpoints need no CSRF tokens; UI forms and jQuery AJAX go to MVC actions that require the antiforgery token (global filter). Both share the same claims and the same `SignInHandler`.
+
+## ADR-012 Docs language split · accepted · 2026-12-19
+Docs Claude reads often (CLAUDE.md, ARCHITECTURE, SYNC, database/*, DECISIONS, UI) in English to save tokens; PROJECT and ROADMAP in Arabic for the team.

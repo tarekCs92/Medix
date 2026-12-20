@@ -1,0 +1,19 @@
+{
+  "name": "medix-frontend",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @medix/core-web",
+    "build": "npm run build -w @medix/core-web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "gen:api": "npm run generate -w @medix/api-client",
+    "fetch:api": "npm run fetch-spec -w @medix/api-client"
+  },
+  "devDependencies": {
+    "orval": "^8.54.0",
+    "typescript": "^7.1.2"
+  }
+}

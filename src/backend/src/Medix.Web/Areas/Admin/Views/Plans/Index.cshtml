@@ -1,0 +1,42 @@
+@model IReadOnlyList<PlanDto>
+@{
+    ViewData["Title"] = "الباقات";
+}
+@section HeaderActions {
+    <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>باقة جديدة</a>
+}
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الكود</th>
+                    <th>الاسم</th>
+                    <th>الحد الأقصى للفروع</th>
+                    <th>السعر الشهري للفرع</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model)
+                {
+                    <tr>
+                        <td><bdi>@p.Code</bdi></td>
+                        <td>@p.NameAr @if (!string.IsNullOrEmpty(p.NameEn)) { <small class="text-secondary">(<bdi>@p.NameEn</bdi>)</small> }</td>
+                        <td>@(p.MaxBranches?.ToString() ?? "غير محدود")</td>
+                        <td>@p.MonthlyPricePerBranch.ToString("N2") ج.م</td>
+                        <td>
+                            <span class="badge @(p.IsActive ? "text-bg-success" : "text-bg-secondary")">
+                                @(p.IsActive ? "نشطة" : "متوقفة")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-outline-primary">تعديل</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

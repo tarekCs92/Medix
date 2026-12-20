@@ -1,0 +1,56 @@
+/* Medix brand on top of AdminLTE 4 (RTL). Colors from docs/UI.md: change them here only. */
+@font-face { font-family: 'Readex Pro'; font-weight: 400; font-display: swap; src: url('../fonts/readex-pro-arabic-400-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: 'Readex Pro'; font-weight: 600; font-display: swap; src: url('../fonts/readex-pro-arabic-600-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: 'Readex Pro'; font-weight: 700; font-display: swap; src: url('../fonts/readex-pro-arabic-700-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: 'Readex Pro'; font-weight: 400; font-display: swap; src: url('../fonts/readex-pro-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Readex Pro'; font-weight: 600; font-display: swap; src: url('../fonts/readex-pro-latin-600-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Readex Pro'; font-weight: 700; font-display: swap; src: url('../fonts/readex-pro-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+    --medix-primary: #0A8F7E;
+    --medix-primary-dark: #066B5F;
+    --medix-primary-light: #19B39E;
+    --medix-navy: #0F2A3D;
+    --medix-mint: #E3F5F1;
+    --medix-orange: #FF7A45;
+    --medix-page-bg: #F6F9F9;
+
+    --bs-font-sans-serif: 'Readex Pro', 'Segoe UI', Tahoma, sans-serif;
+    --bs-body-font-family: var(--bs-font-sans-serif);
+    --bs-primary: var(--medix-primary);
+    --bs-primary-rgb: 10, 143, 126;
+    --bs-link-color: var(--medix-primary-dark);
+    --bs-link-color-rgb: 6, 107, 95;
+    --bs-link-hover-color: var(--medix-primary);
+}
+
+body { font-family: var(--bs-body-font-family); }
+.bg-body-tertiary { background-color: var(--medix-page-bg) !important; }
+
+.btn-primary {
+    --bs-btn-bg: var(--medix-primary);
+    --bs-btn-border-color: var(--medix-primary);
+    --bs-btn-hover-bg: var(--medix-primary-dark);
+    --bs-btn-hover-border-color: var(--medix-primary-dark);
+    --bs-btn-active-bg: var(--medix-primary-dark);
+    --bs-btn-active-border-color: var(--medix-primary-dark);
+    --bs-btn-disabled-bg: var(--medix-primary);
+    --bs-btn-disabled-border-color: var(--medix-primary);
+}
+.card-primary.card-outline { border-top-color: var(--medix-primary); }
+.form-control:focus, .form-check-input:focus { border-color: var(--medix-primary-light); box-shadow: 0 0 0 .2rem rgba(10, 143, 126, .2); }
+.form-check-input:checked { background-color: var(--medix-primary); border-color: var(--medix-primary); }
+
+/* Sidebar: brand navy */
+.app-sidebar { background-color: var(--medix-navy) !important; }
+.sidebar-brand { border-bottom-color: rgba(255, 255, 255, .08) !important; }
+.sidebar-brand .brand-logo { height: 34px; max-width: 100%; }
+.sidebar-menu .nav-link.active { background-color: var(--medix-primary) !important; color: #fff !important; }
+.sidebar-menu .nav-link.disabled { opacity: .45; }
+
+/* Login page */
+.medix-auth { background: var(--medix-navy); }
+.medix-login-logo { height: 52px; }
+.login-card-body { color: var(--bs-body-color); }
+.validation-summary-valid { display: none; }
+.validation-summary-errors ul { list-style: none; margin: 0; padding: 0; }

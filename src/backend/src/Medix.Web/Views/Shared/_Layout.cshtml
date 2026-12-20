@@ -1,0 +1,150 @@
+@{
+    string fullName = User.FindFirst(MedixClaims.FullName)?.Value ?? User.Identity?.Name ?? "";
+    string tenantName = User.FindFirst(MedixClaims.TenantName)?.Value ?? "";
+    string current = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    bool isOwner = User.HasClaim(MedixClaims.IsOwner, "true");
+    bool canSettings = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SettingsManage);
+    bool canUsers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.UsersManage);
+    bool settingsOpen = current is "Branches" or "Users" or "Roles";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(ViewData["Title"] is string t ? $"{t} · " : "")Medix Core</title>
+    <link rel="icon" href="~/img/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/lib/admin-lte/css/adminlte.rtl.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<div class="app-wrapper">
+    <nav class="app-header navbar navbar-expand bg-body">
+        <div class="container-fluid">
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="القائمة">
+                        <i class="bi bi-list"></i>
+                    </a>
+                </li>
+            </ul>
+            <ul class="navbar-nav ms-auto">
+                <li class="nav-item d-none d-md-flex align-items-center text-secondary px-2">
+                    <i class="bi bi-building me-1"></i>
+                    <span>@tenantName</span>
+                </li>
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button">
+                        <i class="bi bi-person-circle me-1"></i>@fullName
+                    </a>
+                    <div class="dropdown-menu dropdown-menu-end">
+                        <form asp-controller="Account" asp-action="Logout" method="post">
+                            <button type="submit" class="dropdown-item">
+                                <i class="bi bi-box-arrow-left me-2"></i>تسجيل الخروج
+                            </button>
+                        </form>
+                    </div>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <aside class="app-sidebar shadow" data-bs-theme="dark">
+        <div class="sidebar-brand">
+            <a asp-controller="Home" asp-action="Index" class="brand-link">
+                <img src="~/img/logo-core-on-dark.svg" alt="Medix Core" class="brand-logo" />
+            </a>
+        </div>
+        <div class="sidebar-wrapper">
+            <nav class="mt-2">
+                <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" data-accordion="false">
+                    <li class="nav-item">
+                        <a asp-controller="Home" asp-action="Index" class="nav-link @(current == "Home" ? "active" : "")">
+                            <i class="nav-icon bi bi-house"></i><p>الرئيسية</p>
+                        </a>
+                    </li>
+                    @* Future modules: enabled in their sprints (docs/ROADMAP.md). *@
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-cart3"></i><p>نقطة البيع</p></a></li>
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-capsule"></i><p>الأصناف</p></a></li>
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-truck"></i><p>المشتريات</p></a></li>
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-box-seam"></i><p>المخزون</p></a></li>
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-people"></i><p>العملاء</p></a></li>
+                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-bar-chart"></i><p>التقارير</p></a></li>
+                    @if (canSettings || canUsers)
+                    {
+                        <li class="nav-item @(settingsOpen ? "menu-open" : "")">
+                            <a href="#" class="nav-link @(settingsOpen ? "active" : "")">
+                                <i class="nav-icon bi bi-gear"></i>
+                                <p>الإعدادات <i class="nav-arrow bi bi-chevron-left"></i></p>
+                            </a>
+                            <ul class="nav nav-treeview">
+                                @if (canSettings)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Identity" asp-controller="Branches" asp-action="Index" class="nav-link @(current == "Branches" ? "active" : "")">
+                                            <i class="nav-icon bi bi-shop"></i><p>الفروع</p>
+                                        </a>
+                                    </li>
+                                }
+                                @if (canUsers)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Identity" asp-controller="Users" asp-action="Index" class="nav-link @(current == "Users" ? "active" : "")">
+                                            <i class="nav-icon bi bi-person-gear"></i><p>المستخدمين</p>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a asp-area="Identity" asp-controller="Roles" asp-action="Index" class="nav-link @(current == "Roles" ? "active" : "")">
+                                            <i class="nav-icon bi bi-shield-check"></i><p>الأدوار والصلاحيات</p>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        </div>
+    </aside>
+
+    <main class="app-main">
+        <div class="app-content-header">
+            <div class="container-fluid">
+                <h3 class="mb-0">@ViewData["Title"]</h3>
+            </div>
+        </div>
+        <div class="app-content">
+            <div class="container-fluid">
+                @if (TempData["Success"] is string ok)
+                {
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        @ok
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+                    </div>
+                }
+                @if (TempData["Error"] is string err)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        @err
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+                    </div>
+                }
+                @RenderBody()
+            </div>
+        </div>
+    </main>
+
+    <footer class="app-footer small text-secondary">
+        Medix Core
+    </footer>
+</div>
+
+<script src="~/lib/jquery/jquery.min.js" asp-append-version="true"></script>
+<script src="~/lib/bootstrap/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+<script src="~/lib/admin-lte/js/adminlte.min.js" asp-append-version="true"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

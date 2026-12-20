@@ -1,0 +1,57 @@
+@model Medix.Web.Areas.Identity.Models.RoleFormViewModel
+@{
+    bool isEdit = Model.Id.HasValue;
+    bool readOnly = Model.IsSystem;
+    ViewData["Title"] = isEdit ? $"الدور: {Model.Name}" : "إضافة دور جديد";
+    var groups = Permissions.Definitions.GroupBy(d => d.GroupAr);
+}
+<div class="card card-outline card-primary p-0">
+    <form asp-action="@(isEdit ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            @if (readOnly)
+            {
+                <div class="alert alert-info py-2">ده دور أساسي للنظام (للقراءة فقط). ممكن تعمل دور مخصص لو محتاج صلاحيات مختلفة.</div>
+            }
+            <div class="row g-3 mb-4">
+                <div class="col-md-5">
+                    <label asp-for="Name" class="form-label"></label>
+                    <input asp-for="Name" class="form-control" disabled="@readOnly" />
+                    <span asp-validation-for="Name" class="text-danger small"></span>
+                </div>
+                <div class="col-md-7">
+                    <label asp-for="Description" class="form-label"></label>
+                    <input asp-for="Description" class="form-control" disabled="@readOnly" />
+                </div>
+            </div>
+
+            <div class="row g-3">
+                @foreach (var g in groups)
+                {
+                    <div class="col-md-4 col-sm-6">
+                        <div class="border rounded p-2 h-100">
+                            <div class="fw-semibold mb-2">@g.Key</div>
+                            @foreach (var p in g)
+                            {
+                                bool checkedVal = Model.Permissions.Contains(p.Code);
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="Permissions" value="@p.Code"
+                                           id="perm_@p.Code" checked="@checkedVal" disabled="@readOnly" />
+                                    <label class="form-check-label small" for="perm_@p.Code">@p.NameAr</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            @if (!readOnly)
+            {
+                <button type="submit" class="btn btn-primary">حفظ</button>
+            }
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

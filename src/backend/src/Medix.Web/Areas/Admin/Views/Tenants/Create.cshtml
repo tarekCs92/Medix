@@ -1,0 +1,102 @@
+@model Medix.Web.Areas.Admin.Models.CreateTenantViewModel
+@{
+    ViewData["Title"] = "إضافة صيدلية جديدة";
+    var plans = ViewBag.Plans as IReadOnlyList<PlanDto> ?? [];
+}
+<div class="card card-outline card-primary p-0">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <h5 class="mb-3">بيانات الصيدلية</h5>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="Slug" class="form-label"></label>
+                    <input asp-for="Slug" class="form-control" dir="ltr" />
+                    <span asp-validation-for="Slug" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="NameAr" class="form-label"></label>
+                    <input asp-for="NameAr" class="form-control" />
+                    <span asp-validation-for="NameAr" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="NameEn" class="form-label"></label>
+                    <input asp-for="NameEn" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Phone" class="form-label"></label>
+                    <input asp-for="Phone" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Email" class="form-label"></label>
+                    <input asp-for="Email" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Status" class="form-label"></label>
+                    <select asp-for="Status" class="form-select">
+                        <option value="trial">تجريبية</option>
+                        <option value="active">نشطة</option>
+                        <option value="suspended">موقوفة</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="LegalName" class="form-label"></label>
+                    <input asp-for="LegalName" class="form-control" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="TaxRegNo" class="form-label"></label>
+                    <input asp-for="TaxRegNo" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="CommercialRegNo" class="form-label"></label>
+                    <input asp-for="CommercialRegNo" class="form-control" dir="ltr" />
+                </div>
+            </div>
+
+            <hr class="my-4" />
+            <h5 class="mb-3">الاشتراك المبدئي</h5>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="PlanId" class="form-label"></label>
+                    <select asp-for="PlanId" class="form-select">
+                        <option value="">بدون اشتراك حاليًا</option>
+                        @foreach (var p in plans)
+                        {
+                            <option value="@p.Id">@p.NameAr (@p.MonthlyPricePerBranch.ToString("N0") ج.م)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="BranchesCount" class="form-label"></label>
+                    <input asp-for="BranchesCount" class="form-control" type="number" min="1" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="TrialDays" class="form-label"></label>
+                    <input asp-for="TrialDays" class="form-control" type="number" min="1" max="365" />
+                </div>
+            </div>
+
+            <hr class="my-4" />
+            <h5 class="mb-3">حساب مالك الصيدلية (اختياري)</h5>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="OwnerUserName" class="form-label"></label>
+                    <input asp-for="OwnerUserName" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="OwnerFullName" class="form-label"></label>
+                    <input asp-for="OwnerFullName" class="form-control" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="OwnerPassword" class="form-label"></label>
+                    <input asp-for="OwnerPassword" class="form-control" dir="ltr" />
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">إنشاء الصيدلية</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

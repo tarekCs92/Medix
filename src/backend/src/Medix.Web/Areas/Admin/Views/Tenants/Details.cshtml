@@ -1,0 +1,137 @@
+@model Medix.Web.Areas.Admin.Models.EditTenantViewModel
+@{
+    ViewData["Title"] = $"إدارة الصيدلية: {Model.NameAr}";
+    var plans = ViewBag.Plans as IReadOnlyList<PlanDto> ?? [];
+    var subscriptions = ViewBag.Subscriptions as IReadOnlyList<SubscriptionDto> ?? [];
+    var newSub = ViewBag.NewSubscription as Medix.Web.Areas.Admin.Models.SubscriptionFormViewModel
+        ?? new Medix.Web.Areas.Admin.Models.SubscriptionFormViewModel { TenantId = Model.Id };
+}
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card card-outline card-primary">
+            <div class="card-header"><h5 class="card-title mb-0">بيانات الصيدلية</h5></div>
+            <form asp-action="Edit" asp-route-id="@Model.Id" method="post" novalidate>
+                <input type="hidden" asp-for="Slug" />
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">كود الصيدلية</label>
+                            <input value="@Model.Slug" class="form-control" dir="ltr" disabled />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Status" class="form-label"></label>
+                            <select asp-for="Status" class="form-select">
+                                <option value="trial">تجريبية</option>
+                                <option value="active">نشطة</option>
+                                <option value="suspended">موقوفة</option>
+                                <option value="cancelled">ملغاة</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="NameAr" class="form-label"></label>
+                            <input asp-for="NameAr" class="form-control" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="NameEn" class="form-label"></label>
+                            <input asp-for="NameEn" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Phone" class="form-label"></label>
+                            <input asp-for="Phone" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="Email" class="form-label"></label>
+                            <input asp-for="Email" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-12">
+                            <label asp-for="LegalName" class="form-label"></label>
+                            <input asp-for="LegalName" class="form-control" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="TaxRegNo" class="form-label"></label>
+                            <input asp-for="TaxRegNo" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="CommercialRegNo" class="form-label"></label>
+                            <input asp-for="CommercialRegNo" class="form-control" dir="ltr" />
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">حفظ</button>
+                    <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card card-outline card-success mb-3">
+            <div class="card-header"><h5 class="card-title mb-0">إضافة اشتراك</h5></div>
+            <form asp-action="AddSubscription" method="post">
+                <input type="hidden" name="TenantId" value="@Model.Id" />
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label">الباقة</label>
+                        <select name="PlanId" class="form-select form-select-sm">
+                            @foreach (var p in plans)
+                            {
+                                <option value="@p.Id" selected="@(newSub.PlanId == p.Id)">@p.NameAr</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label">الحالة</label>
+                            <select name="Status" class="form-select form-select-sm">
+                                <option value="trial">تجريبي</option>
+                                <option value="active" selected>نشط</option>
+                                <option value="past_due">متأخر</option>
+                                <option value="cancelled">ملغي</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">عدد الفروع</label>
+                            <input type="number" name="BranchesCount" value="@newSub.BranchesCount" min="1" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label">بداية الفترة</label>
+                            <input type="date" name="CurrentPeriodStart" value="@newSub.CurrentPeriodStart.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">نهاية الفترة</label>
+                            <input type="date" name="CurrentPeriodEnd" value="@newSub.CurrentPeriodEnd.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button type="submit" class="btn btn-sm btn-success">تسجيل الاشتراك</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><h5 class="card-title mb-0">سجل الاشتراكات</h5></div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead>
+                        <tr><th>الباقة</th><th>الحالة</th><th>الفروع</th><th>ينتهي في</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in subscriptions)
+                        {
+                            <tr>
+                                <td>@s.PlanNameAr</td>
+                                <td>@s.Status</td>
+                                <td>@s.BranchesCount</td>
+                                <td>@s.CurrentPeriodEnd.ToString("yyyy-MM-dd")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

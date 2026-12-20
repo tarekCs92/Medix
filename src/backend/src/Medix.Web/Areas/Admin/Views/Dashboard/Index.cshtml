@@ -1,0 +1,55 @@
+@model PlatformDashboardDto
+@{
+    ViewData["Title"] = "لوحة تحكم المنصة";
+}
+<div class="row g-3">
+    <div class="col-md-3 col-sm-6">
+        <div class="small-box text-bg-primary">
+            <div class="inner">
+                <h3>@Model.TotalTenants</h3>
+                <p>إجمالي الصيدليات</p>
+            </div>
+            <i class="small-box-icon bi bi-buildings"></i>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="small-box text-bg-success">
+            <div class="inner">
+                <h3>@Model.ActiveTenants</h3>
+                <p>نشطة</p>
+            </div>
+            <i class="small-box-icon bi bi-check-circle"></i>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="small-box text-bg-warning">
+            <div class="inner">
+                <h3>@Model.TrialTenants</h3>
+                <p>تجريبية</p>
+            </div>
+            <i class="small-box-icon bi bi-hourglass-split"></i>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="small-box text-bg-danger">
+            <div class="inner">
+                <h3>@Model.SuspendedTenants</h3>
+                <p>موقوفة</p>
+            </div>
+            <i class="small-box-icon bi bi-slash-circle"></i>
+        </div>
+    </div>
+</div>
+<div class="card card-outline card-primary mt-3">
+    <div class="card-body d-flex flex-wrap gap-2">
+        <a asp-area="Admin" asp-controller="Tenants" asp-action="Create" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i>صيدلية جديدة
+        </a>
+        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-buildings me-1"></i>عرض الصيدليات
+        </a>
+        <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-layers me-1"></i>إدارة الباقات (@Model.TotalPlans)
+        </a>
+    </div>
+</div>

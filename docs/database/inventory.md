@@ -1,0 +1,64 @@
+# Schema `inventory`
+Stock per branch, by batch (lot). All changes go through `stock_movements`.
+
+## inventory.batches · planned · sync `branch`
+A lot = product + batch number + expiry + selling price, in one branch.
+BRANCH +
+| column | type | notes |
+|---|---|---|
+| product_id | uuid | FK catalog.products |
+| batch_no | text | `-` when unknown |
+| expiry_date | date null | null only if product.track_expiry = false |
+| sell_price | numeric(18,2) | per product.price_unit |
+| price_unit_factor | int | snapshot of price unit factor |
+| unit_cost_base | numeric(18,4) | weighted average cost per base unit inside this lot |
+| source | text | `purchase` `opening` `adjustment` `transfer` |
+| first_received_at | datetimeoffset | |
+| is_blocked | bool | recalled/damaged: excluded from FEFO |
+Unique (branch_id, product_id, batch_no, expiry_date, sell_price). Receiving the same key again adds to the lot and re-averages cost; a different price = new lot (old stock keeps its old price).
+
+## inventory.stock_movements · planned · sync `ledger`
+LEDGER +
+| column | type | notes |
+|---|---|---|
+| product_id | uuid | denormalized for reports |
+| batch_id | uuid | FK batches |
+| qty_base | int | signed: + in, − out |
+| movement_type | text | `opening` `purchase` `purchase_return` `sale` `sale_return` `adjustment` `count` `transfer_out` `transfer_in` |
+| doc_type | text | source document type |
+| doc_id | uuid | source document |
+| doc_line_id | uuid null | |
+| unit_cost_base | numeric(18,4) | cost at the time (COGS for sales) |
+| occurred_at | datetimeoffset | |
+| note | text null | |
+Indexes: (branch_id, batch_id), (branch_id, product_id, occurred_at), (doc_type, doc_id).
+
+## inventory.stock_balances · planned · `local` (derived)
+| column | type | notes |
+|---|---|---|
+| branch_id, batch_id | uuid | PK |
+| tenant_id, product_id | uuid | |
+| qty_base | int | = SUM(movements); CHECK >= 0 unless branch allows negative |
+| last_movement_at | datetimeoffset | |
+Updated in the same transaction as each movement. Cloud computes its own from pushed movements. Rebuild command available.
+
+## inventory.stock_counts · planned · sync `branch`
+BRANCH + `number`, `scope text` (`full` `partial` `category`), `category_id null`, `status` (`draft` `posted` `cancelled`), `started_at`, `posted_at null`, `posted_by null`, `notes`.
+
+## inventory.stock_count_lines · planned · LINE (in count message)
+`count_id`, `product_id`, `batch_id`, `system_qty_base int` (snapshot at post), `counted_qty_base int`, `diff_qty_base int`.
+Posting creates `count` movements for each non-zero diff.
+
+## inventory.adjustments · planned · sync `branch`
+BRANCH + `number`, `reason` (`damaged` `expired` `lost` `correction` `opening`), `status` (`draft` `posted`), `posted_at`, `notes`.
+
+## inventory.adjustment_lines · planned · LINE
+`adjustment_id`, `product_id`, `batch_id`, `qty_base int` (signed), `unit_cost_base`.
+
+## Rules
+- FEFO: POS picks the non-blocked, non-expired batch with the nearest expiry; splits across batches if needed.
+- Selling expired batches is blocked.
+- Near-expiry = expiry_date <= today + branch.settings.nearExpiryDays.
+
+## Later
+`transfers` + `transfer_lines` (branch → branch, needs cross-branch pull).

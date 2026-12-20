@@ -1,0 +1,50 @@
+@model Medix.Web.Areas.Admin.Models.PlanFormViewModel
+@{
+    ViewData["Title"] = $"تعديل باقة: {Model.NameAr}";
+}
+<div class="card card-outline card-primary col-lg-8 p-0">
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post" novalidate>
+        <input type="hidden" asp-for="Code" />
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">كود الباقة</label>
+                    <input value="@Model.Code" class="form-control" dir="ltr" disabled />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="NameAr" class="form-label"></label>
+                    <input asp-for="NameAr" class="form-control" />
+                    <span asp-validation-for="NameAr" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="NameEn" class="form-label"></label>
+                    <input asp-for="NameEn" class="form-control" dir="ltr" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="MaxBranches" class="form-label"></label>
+                    <input asp-for="MaxBranches" class="form-control" type="number" min="1" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="MonthlyPricePerBranch" class="form-label"></label>
+                    <input asp-for="MonthlyPricePerBranch" class="form-control" type="number" step="0.01" min="0" />
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label"></label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label asp-for="Features" class="form-label"></label>
+                    <textarea asp-for="Features" class="form-control font-monospace" dir="ltr" rows="3"></textarea>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

@@ -1,0 +1,106 @@
+@model Medix.Web.Areas.Identity.Models.EditUserViewModel
+@{
+    ViewData["Title"] = $"إدارة المستخدم: {Model.FullName}";
+    var roles = ViewBag.Roles as IReadOnlyList<RoleDto> ?? [];
+    var branches = ViewBag.Branches as IReadOnlyList<BranchDto> ?? [];
+}
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card card-outline card-primary p-0">
+            <form asp-action="Edit" asp-route-id="@Model.Id" method="post" novalidate>
+                <input type="hidden" asp-for="UserName" />
+                <div class="card-body">
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">اسم المستخدم</label>
+                            <input value="@Model.UserName" class="form-control" dir="ltr" disabled />
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="FullName" class="form-label"></label>
+                            <input asp-for="FullName" class="form-control" />
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="Phone" class="form-label"></label>
+                            <input asp-for="Phone" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="DefaultBranchId" class="form-label"></label>
+                            <select asp-for="DefaultBranchId" class="form-select">
+                                <option value="">—</option>
+                                @foreach (var b in branches)
+                                {
+                                    <option value="@b.Id">@b.Name (@b.Code)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input asp-for="IsOwner" class="form-check-input" />
+                                <label asp-for="IsOwner" class="form-check-label"></label>
+                            </div>
+                        </div>
+                        <div class="col-md-4 d-flex align-items-end">
+                            <div class="form-check mb-2">
+                                <input asp-for="IsActive" class="form-check-input" />
+                                <label asp-for="IsActive" class="form-check-label"></label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mt-2">
+                        <div class="col-md-6">
+                            <div class="border rounded p-2">
+                                <div class="fw-semibold mb-2">الأدوار</div>
+                                @foreach (var r in roles)
+                                {
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="RoleIds" value="@r.Id" id="role_@r.Id"
+                                               checked="@Model.RoleIds.Contains(r.Id)" />
+                                        <label class="form-check-label" for="role_@r.Id">@r.Name</label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="border rounded p-2">
+                                <div class="fw-semibold mb-2">الفروع المسموح بها</div>
+                                @foreach (var b in branches)
+                                {
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="BranchIds" value="@b.Id" id="branch_@b.Id"
+                                               checked="@Model.BranchIds.Contains(b.Id)" />
+                                        <label class="form-check-label" for="branch_@b.Id">@b.Name (@b.Code)</label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">حفظ التعديلات</button>
+                    <a asp-action="Index" class="btn btn-outline-secondary">رجوع</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card card-outline card-warning">
+            <div class="card-header"><h5 class="card-title mb-0">تغيير كلمة المرور</h5></div>
+            <form asp-action="ResetPassword" asp-route-id="@Model.Id" method="post">
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label">كلمة المرور الجديدة</label>
+                        <input type="password" name="newPassword" class="form-control" dir="ltr" minlength="8" required />
+                    </div>
+                    <small class="text-secondary">هتتلغي كل جلسات المستخدم القديمة فورًا.</small>
+                </div>
+                <div class="card-footer">
+                    <button type="submit" class="btn btn-sm btn-warning">تغيير كلمة المرور</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

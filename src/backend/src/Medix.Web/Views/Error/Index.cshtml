@@ -1,0 +1,21 @@
+@model int
+@{
+    ViewData["Title"] = "حصلت مشكلة";
+    bool signedIn = User.Identity?.IsAuthenticated == true;
+    Layout = signedIn ? "_Layout" : "_AuthLayout";
+    string message = Model switch
+    {
+        404 => "الصفحة دي مش موجودة.",
+        403 => "مش مسموح لك تفتح الصفحة دي.",
+        _ => "حصلت مشكلة غير متوقعة. جرّب تاني، ولو فضلت كلم الدعم.",
+    };
+}
+<div class="@(signedIn ? "" : "login-box")">
+    <div class="card">
+        <div class="card-body text-center">
+            <h1 class="display-5 text-secondary" dir="ltr">@Model</h1>
+            <p>@message</p>
+            <a href="~/" class="btn btn-primary">الرجوع للرئيسية</a>
+        </div>
+    </div>
+</div>

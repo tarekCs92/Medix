@@ -1,0 +1,26 @@
+@model UserProfile
+@{
+    ViewData["Title"] = "الرئيسية";
+}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card card-outline card-primary">
+            <div class="card-header">
+                <h3 class="card-title">أهلًا @Model.FullName</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-secondary">ده Medix Core. الأقسام اللي في القائمة هتفتح مع كل مرحلة من الخطة.</p>
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">الصيدلية</dt>
+                    <dd class="col-sm-8">@Model.TenantName</dd>
+                    <dt class="col-sm-4">كود الصيدلية</dt>
+                    <dd class="col-sm-8"><bdi>@Model.TenantCode</bdi></dd>
+                    <dt class="col-sm-4">اسم المستخدم</dt>
+                    <dd class="col-sm-8"><bdi>@Model.UserName</bdi></dd>
+                    <dt class="col-sm-4">الصلاحية</dt>
+                    <dd class="col-sm-8">@(Model.IsOwner ? "مالك الصيدلية" : "موظف")</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>

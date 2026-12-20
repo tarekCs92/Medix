@@ -1,0 +1,47 @@
+@model IReadOnlyList<BranchDto>
+@{
+    ViewData["Title"] = "الفروع";
+}
+<div class="mb-3">
+    <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>فرع جديد</a>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الكود</th>
+                    <th>الاسم</th>
+                    <th>المدينة / المنطقة</th>
+                    <th>التليفون</th>
+                    <th>الوضع</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model)
+                {
+                    <tr>
+                        <td><bdi>@b.Code</bdi></td>
+                        <td>
+                            @b.Name
+                            @if (b.IsMain) { <span class="badge text-bg-info ms-1">رئيسي</span> }
+                        </td>
+                        <td>@(string.Join(" - ", new[] { b.City, b.Area }.Where(x => !string.IsNullOrWhiteSpace(x))))</td>
+                        <td><bdi>@b.Phone</bdi></td>
+                        <td><span class="badge text-bg-light border">@b.OperationMode</span></td>
+                        <td>
+                            <span class="badge @(b.IsActive ? "text-bg-success" : "text-bg-secondary")">
+                                @(b.IsActive ? "نشط" : "متوقف")
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="Edit" asp-route-id="@b.Id" class="btn btn-sm btn-outline-primary">تعديل</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

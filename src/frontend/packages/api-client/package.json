@@ -1,0 +1,13 @@
+{
+  "name": "@medix/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "fetch-spec": "node scripts/fetch-spec.mjs",
+    "generate": "orval --config orval.config.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": { "@tanstack/react-query": "*", "react": "*" }
+}

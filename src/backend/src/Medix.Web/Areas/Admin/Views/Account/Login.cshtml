@@ -1,0 +1,50 @@
+@model Medix.Web.Areas.Admin.Models.AdminLoginViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "دخول إدارة المنصة";
+}
+<div class="login-box">
+    <div class="login-logo">
+        <img src="~/img/logo-core-on-dark.svg" alt="Medix Admin" class="medix-login-logo" />
+    </div>
+    <div class="card shadow">
+        <div class="card-body login-card-body">
+            <p class="login-box-msg">لوحة إدارة منصة Medix</p>
+
+            <form asp-area="Admin" asp-controller="Account" asp-action="Login" method="post" novalidate>
+                <input type="hidden" asp-for="ReturnUrl" />
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2" role="alert"></div>
+
+                <div class="mb-3">
+                    <label asp-for="UserName" class="form-label"></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-person-badge"></i></span>
+                        <input asp-for="UserName" class="form-control" dir="ltr" autocomplete="username" />
+                    </div>
+                    <span asp-validation-for="UserName" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Password" class="form-label"></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                        <input asp-for="Password" class="form-control" dir="ltr" autocomplete="current-password" />
+                    </div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <div class="form-check mb-3">
+                    <input asp-for="RememberMe" class="form-check-input" />
+                    <label asp-for="RememberMe" class="form-check-label"></label>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-box-arrow-in-left me-1"></i>دخول
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

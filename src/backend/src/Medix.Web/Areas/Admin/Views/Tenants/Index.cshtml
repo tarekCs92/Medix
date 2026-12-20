@@ -1,0 +1,78 @@
+@model IReadOnlyList<TenantListItemDto>
+@{
+    ViewData["Title"] = "الصيدليات";
+    string? search = ViewBag.Search as string;
+    string? status = ViewBag.Status as string;
+    string StatusLabel(string s) => s switch
+    {
+        TenantStatus.Active => "نشطة",
+        TenantStatus.Trial => "تجريبية",
+        TenantStatus.Suspended => "موقوفة",
+        TenantStatus.Cancelled => "ملغاة",
+        _ => s,
+    };
+    string StatusBadge(string s) => s switch
+    {
+        TenantStatus.Active => "text-bg-success",
+        TenantStatus.Trial => "text-bg-warning",
+        TenantStatus.Suspended => "text-bg-danger",
+        _ => "text-bg-secondary",
+    };
+}
+@section HeaderActions {
+    <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>صيدلية جديدة</a>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <input type="text" name="search" value="@search" class="form-control form-control-sm" placeholder="ابحث بالاسم أو الكود..." />
+            </div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">كل الحالات</option>
+                    @foreach (var s in TenantStatus.All)
+                    {
+                        <option value="@s" selected="@(status == s)">@StatusLabel(s)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-outline-primary">بحث</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الكود</th>
+                    <th>الصيدلية</th>
+                    <th>التليفون</th>
+                    <th>الباقة الحالية</th>
+                    <th>الحالة</th>
+                    <th>تاريخ الإنشاء</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td><bdi>@t.Slug</bdi></td>
+                        <td>@t.NameAr</td>
+                        <td><bdi>@t.Phone</bdi></td>
+                        <td>@(t.CurrentPlanNameAr ?? "—")</td>
+                        <td><span class="badge @StatusBadge(t.Status)">@StatusLabel(t.Status)</span></td>
+                        <td>@t.CreatedAt.ToString("yyyy-MM-dd")</td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@t.Id" class="btn btn-sm btn-outline-primary">إدارة</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
