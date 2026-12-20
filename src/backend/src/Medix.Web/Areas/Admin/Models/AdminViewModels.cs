@@ -159,3 +159,66 @@ public sealed class SubscriptionFormViewModel
     [Display(Name = "نهاية التجربة")]
     public DateTime? TrialEndsAt { get; set; }
 }
+
+public sealed class MasterDrugUnitInputVm
+{
+    public string Name { get; set; } = string.Empty;
+    public int Factor { get; set; } = 1;
+}
+
+public sealed class MasterDrugBarcodeInputVm
+{
+    public string Barcode { get; set; } = string.Empty;
+    public int UnitFactor { get; set; } = 1;
+}
+
+public sealed class MasterDrugFormViewModel
+{
+    public Guid? Id { get; set; }
+
+    [Required(ErrorMessage = "اكتب كود الدواء")]
+    [Display(Name = "الكود")]
+    public string Code { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "اكتب الاسم التجاري بالعربي")]
+    [Display(Name = "الاسم التجاري (عربي)")]
+    public string TradeNameAr { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "اكتب الاسم التجاري بالإنجليزي")]
+    [Display(Name = "الاسم التجاري (إنجليزي)")]
+    public string TradeNameEn { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "اكتب المادة الفعالة")]
+    [Display(Name = "المادة الفعالة (Generic)")]
+    public string GenericName { get; set; } = string.Empty;
+
+    [Display(Name = "التركيز")]
+    public string? Strength { get; set; }
+
+    [Display(Name = "الشكل الصيدلي")]
+    public string? DosageForm { get; set; }
+
+    [Display(Name = "الشركة المصنعة")]
+    public string? Manufacturer { get; set; }
+
+    [Display(Name = "وصف العبوة")]
+    public string? PackDescription { get; set; }
+
+    [Display(Name = "السعر الرسمي")]
+    public decimal OfficialPrice { get; set; }
+
+    [Display(Name = "النوع")]
+    public string ProductType { get; set; } = Medix.SharedKernel.ProductTypes.Drug;
+
+    [Display(Name = "يحتاج روشتة")]
+    public bool RequiresPrescription { get; set; }
+
+    [Display(Name = "رقم تسجيل هيئة الدواء")]
+    public string? EdaRegNo { get; set; }
+
+    [Display(Name = "نشط")]
+    public bool IsActive { get; set; } = true;
+
+    public List<MasterDrugUnitInputVm> Units { get; set; } = [new() { Name = "علبة", Factor = 1 }];
+    public List<MasterDrugBarcodeInputVm> Barcodes { get; set; } = [];
+}

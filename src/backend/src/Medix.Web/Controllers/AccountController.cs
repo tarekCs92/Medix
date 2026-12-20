@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Medix.Infrastructure.Tenancy;
 using Medix.Modules.Identity.Features;
 using Medix.SharedKernel;
+using Medix.Web.Localization;
 using Medix.Web.Models;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -12,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace Medix.Web.Controllers;
 
 [Route("account")]
-public sealed class AccountController(SignInHandler signIn, IOptions<MedixOptions> options) : Controller
+public sealed class AccountController(SignInHandler signIn, IOptions<MedixOptions> options, IUiLocalizer localizer) : Controller
 {
     private const string LastTenantCookie = "medix.tenant";
 
@@ -42,7 +43,7 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
         model.AskTenantCode = AskTenantCode;
         if (model.AskTenantCode && string.IsNullOrWhiteSpace(model.TenantCode))
         {
-            ModelState.AddModelError(nameof(model.TenantCode), "اكتب كود الصيدلية");
+            ModelState.AddModelError(nameof(model.TenantCode), localizer.Pick("اكتب كود الصيدلية", "Enter the pharmacy code"));
         }
 
         if (!ModelState.IsValid)
@@ -55,7 +56,7 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
 
         if (!result.IsSuccess)
         {
-            ModelState.AddModelError(string.Empty, result.Error!.Message);
+            ModelState.AddModelError(string.Empty, localizer.TranslateError(result.Error!.Code, result.Error.Message));
             model.Password = string.Empty;
             return View(model);
         }

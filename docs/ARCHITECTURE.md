@@ -1,6 +1,6 @@
 # Architecture
 
-Status: S0 implemented (2026-12-19, UI moved to Razor 2026-12-20): SharedKernel, Infrastructure, Platform + Identity modules, `Medix.Web` host (Razor UI + /api). Other modules/apps below are still planned.
+Status: S0–S3 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory (core) + Purchasing modules, `Medix.Web` host (Razor UI + /api). Other modules/apps below are still planned.
 
 ## Topology
 ```mermaid

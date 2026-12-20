@@ -3,6 +3,7 @@ using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Tenancy;
 using Medix.Modules.Platform.Features;
 using Medix.Web.Areas.Admin.Models;
+using Medix.Web.Localization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace Medix.Web.Areas.Admin.Controllers;
 
 [Area("Admin")]
 [Route("admin")]
-public sealed class AccountController(PlatformAdminSignInHandler signIn) : Controller
+public sealed class AccountController(PlatformAdminSignInHandler signIn, IUiLocalizer localizer) : Controller
 {
     [HttpGet("login")]
     [AllowAnonymous]
@@ -38,7 +39,7 @@ public sealed class AccountController(PlatformAdminSignInHandler signIn) : Contr
         var result = await signIn.AuthenticateAsync(new PlatformAdminLoginRequest(model.UserName, model.Password), ct);
         if (!result.IsSuccess)
         {
-            ModelState.AddModelError(string.Empty, result.Error!.Message);
+            ModelState.AddModelError(string.Empty, localizer.TranslateError(result.Error!.Code, result.Error.Message));
             model.Password = string.Empty;
             return View(model);
         }

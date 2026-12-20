@@ -22,10 +22,15 @@ Source: `Medix-Logo-Pack/Medix-Brand-Guidelines.pdf`. Tokens live in `packages/u
 Readex Pro (Google Fonts), Arabic + Latin. Titles 600–700; body 400 / 16px; tables & POS 14–15px; notes 12px. Numbers: Western digits (0-9) in tables and money for scanning speed (confirm in Phase 0 interviews).
 
 ## Layout
-- RTL by default: `<html lang="ar" dir="rtl" data-bs-theme="light">` + `adminlte.rtl.min.css` (includes Bootstrap). Light theme forced (AdminLTE would otherwise follow the OS dark mode). English UI = LTR switch (later).
+- Bilingual **Arabic (default, RTL)** and **English (LTR)** via cookie `medix.lang` (`POST /language/set`, ignores browser `Accept-Language`).
+  - Arabic: `<html lang="ar" dir="rtl" data-bs-theme="light">` + `adminlte.rtl.min.css`.
+  - English: `<html lang="en" dir="ltr" data-bs-theme="light">` + `adminlte.min.css`.
+  - Both AdminLTE CSS files (v4.10.5) are vendored locally in `Medix.Web/wwwroot/lib/admin-lte/css/` (no CDN).
+  - Light theme forced (AdminLTE would otherwise follow the OS dark mode).
 - Brand overrides live only in `Medix.Web/wwwroot/css/site.css` (CSS variables `--medix-*`, Bootstrap `--bs-*`).
-- Icons: Bootstrap Icons. Forms: tag helpers + DataAnnotations with Arabic messages; client validation via jquery-validation-unobtrusive (+ `messages_ar`).
-- Culture `ar-EG` for dates/text, invariant number format (Western digits, `.` decimal) so typed prices parse the same everywhere. Arabic is written raw in HTML (encoder allows all Unicode).
+- Login screens (`/account/login`, `/admin/login`): split-card layout (navy brand panel + crisp form panel, show/hide password toggle, inline AR/EN switcher).
+- Icons: Bootstrap Icons. Forms: tag helpers + DataAnnotations with Arabic messages; client validation via jquery-validation-unobtrusive (`messages_ar` loaded only in Arabic).
+- Culture `ar-EG` (default) or `en-US`, invariant number format (Western digits, `.` decimal) so typed prices parse the same everywhere. Arabic is written raw in HTML (encoder allows all Unicode).
 - Latin values inside RTL text (codes, user names, barcodes): wrap in `<bdi>`.
 - Core shell: navy sidebar with "Medix CORE" logo, white content on page-bg.
 - Logos: `Medix-Logo-Pack/03-Medix-Core/SVG` (app), `05-App-Icon-and-Favicon` (favicon). Logo QR squares are decorative; a pharmacy's real QR is printed next to the logo.

@@ -4,9 +4,14 @@ using System.Text.Unicode;
 using Medix.Infrastructure;
 using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Persistence;
+using Medix.Modules.Catalog;
 using Medix.Modules.Identity;
+using Medix.Modules.Inventory;
 using Medix.Modules.Platform;
+using Medix.Modules.Purchasing;
 using Medix.SharedKernel;
+using Medix.Web.Localization;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
@@ -19,12 +24,14 @@ builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
     .ReadFrom.Services(services));
 
-// Arabic (Egypt) for dates and text, but Western digits and "." for decimals so prices
-// and quantities typed in forms always parse the same way.
-var culture = (CultureInfo)CultureInfo.GetCultureInfo("ar-EG").Clone();
-culture.NumberFormat = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone();
-CultureInfo.DefaultThreadCurrentCulture = culture;
-CultureInfo.DefaultThreadCurrentUICulture = culture;
+// Arabic (Egypt) is the default; English (US) is supported via cookie toggle.
+// Both keep Western digits and "." decimals so prices and quantities always parse identically.
+var defaultArabic = MedixCulture.CreateCulture(MedixCulture.Arabic);
+var supportedCultures = new[] { defaultArabic, MedixCulture.CreateCulture(MedixCulture.English) };
+CultureInfo.DefaultThreadCurrentCulture = defaultArabic;
+CultureInfo.DefaultThreadCurrentUICulture = defaultArabic;
+
+builder.Services.AddScoped<IUiLocalizer, UiLocalizer>();
 
 // Write Arabic as-is in HTML (default encoder turns every Arabic letter into &#x...;).
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
@@ -38,6 +45,9 @@ builder.Services.AddControllersWithViews(mvc =>
 builder.Services.AddMedixInfrastructure(builder.Configuration);
 builder.Services.AddPlatformModule(builder.Configuration);
 builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddCatalogModule(builder.Configuration);
+builder.Services.AddInventoryModule(builder.Configuration);
+builder.Services.AddPurchasingModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -61,6 +71,15 @@ app.UseWhen(context => !MedixAuth.IsApiRequest(context.Request), ui =>
     ui.UseStatusCodePagesWithReExecute("/error/{0}");
 });
 app.UseSerilogRequestLogging();
+
+// Language selection: cookie only (ignores browser Accept-Language so Arabic stays the default).
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(defaultArabic),
+    SupportedCultures = supportedCultures,
+    SupportedUICultures = supportedCultures,
+    RequestCultureProviders = [new CookieRequestCultureProvider { CookieName = MedixCulture.CookieName }],
+});
 
 // Cloud-only surface: hide /admin and /api/platform on Edge nodes.
 app.Use(async (context, next) =>
@@ -97,6 +116,9 @@ app.MapGet("/api/system/info", (IOptions<MedixOptions> options) => new SystemInf
 
 app.MapPlatformEndpoints();
 app.MapIdentityEndpoints();
+app.MapCatalogEndpoints();
+app.MapInventoryEndpoints();
+app.MapPurchasingEndpoints();
 
 // MVC areas (Admin, Identity) before the default route.
 app.MapControllerRoute("areas", "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}")

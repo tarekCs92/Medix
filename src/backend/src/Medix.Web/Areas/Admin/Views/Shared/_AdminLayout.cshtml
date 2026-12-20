@@ -1,15 +1,18 @@
 @{
     string fullName = User.FindFirst(MedixClaims.FullName)?.Value ?? User.Identity?.Name ?? "";
     string current = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string returnUrl = Context.Request.Path + Context.Request.QueryString;
+    string nextCulture = L.IsRtl ? MedixCulture.English : MedixCulture.Arabic;
+    string nextLangLabel = L.IsRtl ? "EN" : "ع";
 }
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-bs-theme="light">
+<html lang="@L.Lang" dir="@L.Dir" data-bs-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>@(ViewData["Title"] is string t ? $"{t} · " : "")إدارة منصة Medix</title>
+    <title>@(ViewData["Title"] is string t ? $"{t} · " : "")@L.Pick("إدارة منصة Medix", "Medix Platform Admin")</title>
     <link rel="icon" href="~/img/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="~/lib/admin-lte/css/adminlte.rtl.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="@Url.Content(L.AdminLteCssPath)" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
@@ -20,14 +23,23 @@
         <div class="container-fluid">
             <ul class="navbar-nav">
                 <li class="nav-item">
-                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="القائمة">
+                    <a class="nav-link" data-lte-toggle="sidebar" href="#" role="button" aria-label="@L.Pick("القائمة", "Menu")">
                         <i class="bi bi-list"></i>
                     </a>
                 </li>
             </ul>
-            <ul class="navbar-nav ms-auto">
+            <ul class="navbar-nav ms-auto align-items-center gap-1">
                 <li class="nav-item d-none d-md-flex align-items-center text-secondary px-2">
-                    <span class="badge text-bg-dark">إدارة المنصة</span>
+                    <span class="badge text-bg-dark">@L.Pick("إدارة المنصة", "Platform Admin")</span>
+                </li>
+                <li class="nav-item">
+                    <form asp-area="" asp-controller="Language" asp-action="Set" method="post" class="d-inline">
+                        <input type="hidden" name="culture" value="@nextCulture" />
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn btn-sm btn-outline-secondary medix-nav-lang">
+                            <i class="bi bi-globe2 me-1"></i>@nextLangLabel
+                        </button>
+                    </form>
                 </li>
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button">
@@ -36,7 +48,7 @@
                     <div class="dropdown-menu dropdown-menu-end">
                         <form asp-area="Admin" asp-controller="Account" asp-action="Logout" method="post">
                             <button type="submit" class="dropdown-item">
-                                <i class="bi bi-box-arrow-left me-2"></i>تسجيل الخروج
+                                <i class="bi bi-box-arrow-left me-2"></i>@L.Pick("تسجيل الخروج", "Sign out")
                             </button>
                         </form>
                     </div>
@@ -56,17 +68,22 @@
                 <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" data-accordion="false">
                     <li class="nav-item">
                         <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="nav-link @(current == "Dashboard" ? "active" : "")">
-                            <i class="nav-icon bi bi-speedometer2"></i><p>الرئيسية</p>
+                            <i class="nav-icon bi bi-speedometer2"></i><p>@L.Pick("الرئيسية", "Dashboard")</p>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="nav-link @(current == "Tenants" ? "active" : "")">
-                            <i class="nav-icon bi bi-buildings"></i><p>الصيدليات</p>
+                            <i class="nav-icon bi bi-buildings"></i><p>@L.Pick("الصيدليات", "Pharmacies")</p>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="nav-link @(current == "Plans" ? "active" : "")">
-                            <i class="nav-icon bi bi-layers"></i><p>الباقات</p>
+                            <i class="nav-icon bi bi-layers"></i><p>@L.Pick("الباقات", "Plans")</p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a asp-area="Admin" asp-controller="MasterDrugs" asp-action="Index" class="nav-link @(current == "MasterDrugs" ? "active" : "")">
+                            <i class="nav-icon bi bi-capsule-pill"></i><p>@L.Pick("قاعدة الأدوية", "Master Drugs")</p>
                         </a>
                     </li>
                 </ul>
@@ -87,14 +104,14 @@
                 {
                     <div class="alert alert-success alert-dismissible fade show" role="alert">
                         @ok
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@L.Pick("إغلاق", "Close")"></button>
                     </div>
                 }
                 @if (TempData["Error"] is string err)
                 {
                     <div class="alert alert-danger alert-dismissible fade show" role="alert">
                         @err
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@L.Pick("إغلاق", "Close")"></button>
                     </div>
                 }
                 @RenderBody()

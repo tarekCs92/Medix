@@ -1,70 +1,156 @@
 @model LoginViewModel
 @{
     Layout = "_AuthLayout";
-    ViewData["Title"] = "تسجيل الدخول";
+    ViewData["Title"] = L.Pick("تسجيل الدخول", "Sign in");
+    string loginReturnUrl = Context.Request.Path + Context.Request.QueryString;
 }
-<div class="login-box">
-    <div class="login-logo">
-        <img src="~/img/logo-core-on-dark.svg" alt="Medix Core" class="medix-login-logo" />
-    </div>
-    <div class="card shadow">
-        <div class="card-body login-card-body">
-            <p class="login-box-msg">ادخل على حساب الصيدلية</p>
+<div class="medix-auth-shell">
+    <div class="medix-auth-card">
+        <aside class="medix-auth-brand">
+            <div>
+                <img src="~/img/logo-core-on-dark.svg" alt="Medix Core" class="medix-login-logo" />
+                <div class="mt-4">
+                    <span class="medix-auth-pill">
+                        <i class="bi bi-shield-check"></i>
+                        @L.Pick("نظام إدارة الصيدليات الذكي", "Smart Pharmacy ERP & POS")
+                    </span>
+                </div>
+                <h1 class="medix-auth-headline">
+                    @L.Pick("كل عمليات صيدليتك في مكان واحد — أسرع وأدق.", "Run your entire pharmacy — faster and sharper.")
+                </h1>
+                <p class="medix-auth-sub">
+                    @L.Pick("إدارة المخزون بالتشغيلة والصلاحية، المشتريات، نقطة البيع السريعة، وصلاحيات فريق العمل مع دعم العمل أوفلاين.", "Batch & expiry inventory, purchasing, fast barcode POS, and role-based access designed for Egyptian pharmacies.")
+                </p>
+
+                <div class="medix-auth-features">
+                    <div class="medix-auth-feature">
+                        <div class="medix-auth-feature-icon"><i class="bi bi-upc-scan"></i></div>
+                        <div>
+                            <div class="medix-auth-feature-title">@L.Pick("باركود ومشتريات سريعة", "Fast Barcode & Purchasing")</div>
+                            <div class="medix-auth-feature-desc">@L.Pick("بحث عربي/إنجليزي فوري وإدارة وحدات وبونص", "Instant Arabic/English lookup, units & bonus costing")</div>
+                        </div>
+                    </div>
+                    <div class="medix-auth-feature">
+                        <div class="medix-auth-feature-icon"><i class="bi bi-calendar2-check"></i></div>
+                        <div>
+                            <div class="medix-auth-feature-title">@L.Pick("تشغيلات وتواريخ صلاحية", "Batch & Expiry Control")</div>
+                            <div class="medix-auth-feature-desc">@L.Pick("متابعة دقيقة للتكلفة وسعر البيع لكل تشغيلة", "Per-lot cost, selling price & append-only ledger")</div>
+                        </div>
+                    </div>
+                    <div class="medix-auth-feature">
+                        <div class="medix-auth-feature-icon"><i class="bi bi-wifi-off"></i></div>
+                        <div>
+                            <div class="medix-auth-feature-title">@L.Pick("جاهز للعمل أوفلاين", "Offline-First Ready")</div>
+                            <div class="medix-auth-feature-desc">@L.Pick("سيرفر محلي داخل الفرع يضمن استمرار الشغل بدون إنترنت", "Local branch server that keeps running without internet")</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="medix-auth-brand-foot">
+                <span>Medix Core · Egypt</span>
+                <span><i class="bi bi-lock-fill me-1"></i>@L.Pick("اتصال محمي", "Protected Access")</span>
+            </div>
+        </aside>
+
+        <section class="medix-auth-form">
+            <div class="medix-auth-topbar">
+                <span class="small fw-semibold text-secondary">
+                    <i class="bi bi-hospital me-1 text-primary"></i>
+                    @L.Pick("بوابة الصيدلية", "Pharmacy Portal")
+                </span>
+
+                <form asp-area="" asp-controller="Language" asp-action="Set" method="post" class="medix-lang-switch" aria-label="Language">
+                    <input type="hidden" name="returnUrl" value="@loginReturnUrl" />
+                    <button type="submit" name="culture" value="@MedixCulture.Arabic" class="@(L.IsRtl ? "active" : "")">العربية</button>
+                    <button type="submit" name="culture" value="@MedixCulture.English" class="@(!L.IsRtl ? "active" : "")">English</button>
+                </form>
+            </div>
+
+            <h2 class="medix-auth-title">@L.Pick("أهلًا بعودتك", "Welcome back")</h2>
+            <p class="medix-auth-desc">@L.Pick("سجل دخولك لمتابعة شغل الصيدلية", "Sign in to access your pharmacy workspace")</p>
 
             <form asp-action="Login" method="post" novalidate>
                 <input type="hidden" asp-for="ReturnUrl" />
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2" role="alert"></div>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 rounded-3 small" role="alert"></div>
 
                 @if (Model.AskTenantCode)
                 {
                     <div class="mb-3">
-                        <label asp-for="TenantCode" class="form-label"></label>
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="bi bi-building"></i></span>
-                            <input asp-for="TenantCode" class="form-control" dir="ltr" autocomplete="organization"
-                                   data-val="true" data-val-required="اكتب كود الصيدلية" />
+                        <label asp-for="TenantCode" class="form-label fw-semibold small">@L.Pick("كود الصيدلية", "Pharmacy Code")</label>
+                        <div class="medix-input-group">
+                            <i class="bi bi-building medix-input-icon"></i>
+                            <input asp-for="TenantCode" class="form-control medix-auth-input" dir="ltr" autocomplete="organization"
+                                   placeholder="e.g. demo"
+                                   data-val="true"
+                                   data-val-required="@L.Pick("اكتب كود الصيدلية", "Enter the pharmacy code")" />
                         </div>
                         <span asp-validation-for="TenantCode" class="text-danger small"></span>
                     </div>
                 }
 
                 <div class="mb-3">
-                    <label asp-for="UserName" class="form-label"></label>
-                    <div class="input-group">
-                        <span class="input-group-text"><i class="bi bi-person"></i></span>
-                        <input asp-for="UserName" class="form-control" dir="ltr" autocomplete="username" />
+                    <label asp-for="UserName" class="form-label fw-semibold small">@L.Pick("اسم المستخدم", "Username")</label>
+                    <div class="medix-input-group">
+                        <i class="bi bi-person medix-input-icon"></i>
+                        <input asp-for="UserName" class="form-control medix-auth-input" dir="ltr" autocomplete="username"
+                               placeholder="@L.Pick("اسم المستخدم", "username")"
+                               data-val="true"
+                               data-val-required="@L.Pick("اكتب اسم المستخدم", "Enter your username")" />
                     </div>
                     <span asp-validation-for="UserName" class="text-danger small"></span>
                 </div>
 
                 <div class="mb-3">
-                    <label asp-for="Password" class="form-label"></label>
-                    <div class="input-group">
-                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                        <input asp-for="Password" class="form-control" dir="ltr" autocomplete="current-password" />
+                    <label asp-for="Password" class="form-label fw-semibold small">@L.Pick("كلمة المرور", "Password")</label>
+                    <div class="medix-input-group">
+                        <i class="bi bi-lock medix-input-icon"></i>
+                        <input asp-for="Password" class="form-control medix-auth-input" dir="ltr" autocomplete="current-password"
+                               id="login-password"
+                               placeholder="••••••••"
+                               data-val="true"
+                               data-val-required="@L.Pick("اكتب كلمة المرور", "Enter your password")" />
+                        <button type="button" class="medix-pwd-toggle" id="toggle-password"
+                                aria-label="@L.Pick("إظهار أو إخفاء كلمة المرور", "Show or hide password")">
+                            <i class="bi bi-eye"></i>
+                        </button>
                     </div>
                     <span asp-validation-for="Password" class="text-danger small"></span>
                 </div>
 
-                <div class="form-check mb-3">
-                    <input asp-for="RememberMe" class="form-check-input" />
-                    <label asp-for="RememberMe" class="form-check-label"></label>
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="form-check form-switch m-0">
+                        <input asp-for="RememberMe" class="form-check-input" />
+                        <label asp-for="RememberMe" class="form-check-label small text-secondary">@L.Pick("افتكرني على الجهاز ده", "Remember this device")</label>
+                    </div>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100">
-                    <i class="bi bi-box-arrow-in-left me-1"></i>دخول
+                <button type="submit" class="btn btn-primary w-100 medix-auth-submit">
+                    <i class="bi @(L.IsRtl ? "bi-box-arrow-in-left" : "bi-box-arrow-in-right") me-1"></i>
+                    @L.Pick("تسجيل الدخول", "Sign in")
                 </button>
             </form>
-        </div>
+
+            <div class="medix-auth-hint">
+                <i class="bi bi-shield-lock"></i>
+                <span>@L.Pick("نسيت كلمة المرور؟ تواصل مع مدير الصيدلية.", "Forgot your password? Contact your pharmacy manager.")</span>
+            </div>
+        </section>
     </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        // Focus the first empty field (pharmacy code is usually remembered).
         $(function () {
-            $('form input.form-control').filter(function () { return !this.value; }).first().trigger('focus');
+            $('form input.medix-auth-input').filter(function () { return !this.value; }).first().trigger('focus');
+            $('#toggle-password').on('click', function () {
+                var $input = $('#login-password');
+                var $icon = $(this).find('i');
+                var show = $input.attr('type') === 'password';
+                $input.attr('type', show ? 'text' : 'password');
+                $icon.toggleClass('bi-eye', !show).toggleClass('bi-eye-slash', show);
+            });
         });
     </script>
 }

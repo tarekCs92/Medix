@@ -1,24 +1,24 @@
 @model UserProfile
 @{
-    ViewData["Title"] = "الرئيسية";
+    ViewData["Title"] = L.Pick("الرئيسية", "Home");
 }
 <div class="row">
     <div class="col-lg-8">
         <div class="card card-outline card-primary">
             <div class="card-header">
-                <h3 class="card-title">أهلًا @Model.FullName</h3>
+                <h3 class="card-title">@L.Pick($"أهلًا {Model.FullName}", $"Welcome, {Model.FullName}")</h3>
             </div>
             <div class="card-body">
-                <p class="text-secondary">ده Medix Core. الأقسام اللي في القائمة هتفتح مع كل مرحلة من الخطة.</p>
+                <p class="text-secondary">@L.Pick("ده Medix Core. الأقسام اللي في القائمة بتفتح مع كل مرحلة من الخطة.", "This is Medix Core. Modules unlock as each sprint is delivered.")</p>
                 <dl class="row mb-0">
-                    <dt class="col-sm-4">الصيدلية</dt>
+                    <dt class="col-sm-4">@L.Pick("الصيدلية", "Pharmacy")</dt>
                     <dd class="col-sm-8">@Model.TenantName</dd>
-                    <dt class="col-sm-4">كود الصيدلية</dt>
+                    <dt class="col-sm-4">@L.Pick("كود الصيدلية", "Pharmacy Code")</dt>
                     <dd class="col-sm-8"><bdi>@Model.TenantCode</bdi></dd>
-                    <dt class="col-sm-4">اسم المستخدم</dt>
+                    <dt class="col-sm-4">@L.Pick("اسم المستخدم", "Username")</dt>
                     <dd class="col-sm-8"><bdi>@Model.UserName</bdi></dd>
-                    <dt class="col-sm-4">الصلاحية</dt>
-                    <dd class="col-sm-8">@(Model.IsOwner ? "مالك الصيدلية" : "موظف")</dd>
+                    <dt class="col-sm-4">@L.Pick("الصلاحية", "Role")</dt>
+                    <dd class="col-sm-8">@(Model.IsOwner ? L.Pick("مالك الصيدلية", "Pharmacy Owner") : L.Pick("موظف", "Staff"))</dd>
                 </dl>
             </div>
         </div>

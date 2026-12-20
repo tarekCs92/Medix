@@ -126,6 +126,49 @@ public partial class WebUiTests(MedixApiFactory factory) : IClassFixture<MedixAp
         Assert.Equal("/", login.Headers.Location!.OriginalString);
     }
 
+    [Fact]
+    public async Task Language_switcher_toggles_between_arabic_rtl_and_english_ltr()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var browser = NewBrowser();
+
+        // Default is Arabic RTL with local RTL CSS.
+        string defaultHtml = await browser.GetStringAsync("/account/login", ct);
+        Assert.Contains("dir=\"rtl\"", defaultHtml);
+        Assert.Contains("/lib/admin-lte/css/adminlte.rtl.min.css", defaultHtml);
+
+        // Switch to English LTR.
+        string csrf = TokenInput().Match(defaultHtml).Groups[1].Value;
+        var switchEn = await browser.PostAsync("/language/set", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = csrf,
+            ["culture"] = "en-US",
+            ["returnUrl"] = "/account/login",
+        }), ct);
+        Assert.Equal(HttpStatusCode.Redirect, switchEn.StatusCode);
+
+        string enHtml = await browser.GetStringAsync("/account/login", ct);
+        Assert.Contains("dir=\"ltr\"", enHtml);
+        Assert.Contains("/lib/admin-lte/css/adminlte.min.css", enHtml);
+        Assert.Contains("Pharmacy Code", enHtml);
+        Assert.Contains("Sign in", enHtml);
+        Assert.DoesNotContain("cdn", enHtml, StringComparison.OrdinalIgnoreCase);
+
+        // Switch back to Arabic RTL.
+        string enCsrf = TokenInput().Match(enHtml).Groups[1].Value;
+        var switchAr = await browser.PostAsync("/language/set", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = enCsrf,
+            ["culture"] = "ar-EG",
+            ["returnUrl"] = "/account/login",
+        }), ct);
+        Assert.Equal(HttpStatusCode.Redirect, switchAr.StatusCode);
+
+        string arHtml = await browser.GetStringAsync("/account/login", ct);
+        Assert.Contains("dir=\"rtl\"", arHtml);
+        Assert.Contains("كود الصيدلية", arHtml);
+    }
+
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex TokenInput();
 }

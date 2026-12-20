@@ -1,4 +1,4 @@
 @{
-    ViewData["Title"] = "غير مسموح";
+    ViewData["Title"] = L.Pick("غير مسموح", "Access Denied");
 }
-<div class="alert alert-warning">مش مسموح لك تفتح صفحة إدارة المنصة.</div>
+<div class="alert alert-warning">@L.Pick("مش مسموح لك تفتح صفحة إدارة المنصة.", "You do not have permission to access the platform admin portal.")</div>

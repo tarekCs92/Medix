@@ -1,4 +1,4 @@
 @{
-    ViewData["Title"] = "غير مسموح";
+    ViewData["Title"] = L.Pick("غير مسموح", "Access Denied");
 }
-<div class="alert alert-warning">مش مسموح لك تفتح الصفحة دي. كلم مدير الصيدلية لو محتاج الصلاحية.</div>
+<div class="alert alert-warning">@L.Pick("مش مسموح لك تفتح الصفحة دي. كلم مدير الصيدلية لو محتاج الصلاحية.", "You do not have permission to view this page. Contact your pharmacy manager if you need access.")</div>

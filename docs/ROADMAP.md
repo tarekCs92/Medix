@@ -56,18 +56,18 @@
 - [ ] **Spike مزامنة**: نسختين من الـ API (Cloud + Edge) بيزامنوا جدول واحد (categories) push/pull + idempotency. لو فشل، نراجع التصميم قبل ما نكمل. *(مؤجل)*
 
 ### S2 · دليل الأصناف
-- [ ] MasterDrugs + استيراد Excel من أدمن المنصة.
-- [ ] Products، ProductUnits، ProductBarcodes، Categories.
-- [ ] "أضف من القاعدة المركزية" للصيدلية + إضافة صنف يدوي.
-- [ ] بحث سريع عربي/إنجليزي/مادة فعالة/باركود (عمود `search_text` متطبّع للعربي).
-- [ ] شاشات الأصناف (Razor) في `Medix.Web`.
+- [x] MasterDrugs + استيراد Excel من أدمن المنصة.
+- [x] Products، ProductUnits، ProductBarcodes، Categories.
+- [x] "أضف من القاعدة المركزية" للصيدلية + إضافة صنف يدوي + استيراد أصناف الصيدلية من Excel.
+- [x] بحث سريع عربي/إنجليزي/مادة فعالة/باركود (عمود `search_text` متطبّع للعربي).
+- [x] شاشات الأصناف (Razor) في `Medix.Web`.
 
 ### S3 · المشتريات
-- [ ] Suppliers + رصيد افتتاحي.
-- [ ] فاتورة شراء: Draft → Post. بونص، خصم سطر وخصم فاتورة، كاش/آجل.
-- [ ] الترحيل يعمل Batches + StockMovements + SupplierLedger في Transaction واحدة.
-- [ ] سداد الموزع.
-- [ ] شاشة فاتورة شراء سريعة بالكيبورد والباركود.
+- [x] Suppliers + رصيد افتتاحي.
+- [x] فاتورة شراء: Draft → Post. بونص، خصم سطر وخصم فاتورة، كاش/آجل.
+- [x] الترحيل يعمل Batches + StockMovements + SupplierLedger في Transaction واحدة.
+- [x] سداد الموزع.
+- [x] شاشة فاتورة شراء سريعة بالكيبورد والباركود.
 
 ### S4 · المخزون
 - [ ] StockBalances (cache) + إعادة حسابها من الحركات.

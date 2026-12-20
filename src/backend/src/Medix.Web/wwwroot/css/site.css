@@ -48,9 +48,328 @@ body { font-family: var(--bs-body-font-family); }
 .sidebar-menu .nav-link.active { background-color: var(--medix-primary) !important; color: #fff !important; }
 .sidebar-menu .nav-link.disabled { opacity: .45; }
 
-/* Login page */
-.medix-auth { background: var(--medix-navy); }
-.medix-login-logo { height: 52px; }
-.login-card-body { color: var(--bs-body-color); }
+/* Login page — modern split card, RTL & LTR aware */
+.medix-auth-body {
+    min-height: 100vh;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background:
+        radial-gradient(circle at 12% 18%, rgba(25, 179, 158, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 82%, rgba(15, 42, 61, 0.10), transparent 40%),
+        linear-gradient(145deg, #EBF4F3 0%, #F6F9F9 52%, #EDF3F5 100%);
+}
+
+.medix-auth-shell {
+    width: 100%;
+    max-width: 960px;
+}
+
+.medix-auth-card {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(15, 42, 61, 0.08);
+    box-shadow:
+        0 24px 60px -18px rgba(15, 42, 61, 0.20),
+        0 4px 16px -4px rgba(15, 42, 61, 0.08);
+}
+
+.medix-auth-brand {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 2.75rem 2.5rem;
+    color: #fff;
+    background: linear-gradient(155deg, #0F2A3D 0%, #0A2030 58%, #06383B 100%);
+    overflow: hidden;
+}
+
+.medix-auth-brand::before {
+    content: "";
+    position: absolute;
+    inset-inline-end: -90px;
+    top: -90px;
+    width: 280px;
+    height: 280px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(25, 179, 158, 0.30) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.medix-auth-brand::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(191, 234, 226, 0.14) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent 85%);
+    pointer-events: none;
+}
+
+.medix-auth-brand > * {
+    position: relative;
+    z-index: 1;
+}
+
+.medix-login-logo {
+    height: 44px;
+    width: auto;
+}
+
+.medix-auth-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .3rem .75rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 600;
+    color: #BFEAE2;
+    background: rgba(25, 179, 158, 0.16);
+    border: 1px solid rgba(25, 179, 158, 0.32);
+    width: fit-content;
+}
+
+.medix-auth-headline {
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 1.15rem 0 .65rem;
+    color: #fff;
+}
+
+.medix-auth-sub {
+    color: rgba(227, 245, 241, 0.80);
+    font-size: .92rem;
+    line-height: 1.65;
+    margin-bottom: 1.75rem;
+}
+
+.medix-auth-features {
+    display: flex;
+    flex-direction: column;
+    gap: .85rem;
+}
+
+.medix-auth-feature {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: .7rem .9rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(4px);
+}
+
+.medix-auth-feature-icon {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(25, 179, 158, 0.22);
+    color: #BFEAE2;
+    font-size: 1.05rem;
+}
+
+.medix-auth-feature-title {
+    font-size: .88rem;
+    font-weight: 600;
+    color: #fff;
+    line-height: 1.3;
+}
+
+.medix-auth-feature-desc {
+    font-size: .78rem;
+    color: rgba(227, 245, 241, 0.72);
+    line-height: 1.35;
+}
+
+.medix-auth-brand-foot {
+    margin-top: 2rem;
+    font-size: .78rem;
+    color: rgba(227, 245, 241, 0.80);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.medix-auth-form {
+    padding: 2.5rem 2.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: #fff;
+}
+
+.medix-auth-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.75rem;
+    gap: .75rem;
+}
+
+.medix-lang-switch {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: #EEF4F4;
+    border: 1px solid rgba(15, 42, 61, 0.08);
+    gap: 2px;
+}
+
+.medix-lang-switch button {
+    border: 0;
+    background: transparent;
+    color: #5B6B78;
+    font-size: .78rem;
+    font-weight: 600;
+    padding: .28rem .8rem;
+    border-radius: 999px;
+    transition: all .18s ease;
+    cursor: pointer;
+}
+
+.medix-lang-switch button.active {
+    background: #fff;
+    color: var(--medix-navy);
+    box-shadow: 0 2px 6px rgba(15, 42, 61, 0.10);
+}
+
+.medix-lang-switch button:hover:not(.active) {
+    color: var(--medix-primary-dark);
+}
+
+.medix-nav-lang {
+    border-radius: 999px;
+    font-weight: 600;
+    padding-inline: .7rem;
+}
+
+.medix-auth-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--medix-navy);
+    margin-bottom: .3rem;
+}
+
+.medix-auth-desc {
+    color: #5B6B78;
+    font-size: .9rem;
+    margin-bottom: 1.65rem;
+}
+
+.medix-input-group {
+    position: relative;
+}
+
+.medix-input-icon {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 14px;
+    transform: translateY(-50%);
+    color: #7A8B97;
+    font-size: 1rem;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.medix-auth-input {
+    height: 46px;
+    border-radius: 12px;
+    border: 1.5px solid #DCE5E9;
+    background: #F9FCFC;
+    padding-inline-start: 2.6rem;
+    padding-inline-end: 2.6rem;
+    font-size: .94rem;
+    color: var(--medix-navy);
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.medix-auth-input:focus {
+    background: #fff;
+    border-color: var(--medix-primary);
+    box-shadow: 0 0 0 4px rgba(10, 143, 126, 0.12);
+}
+
+html[dir="rtl"] .medix-auth-input[dir="ltr"] {
+    text-align: right;
+}
+
+html[dir="rtl"] .medix-auth-input[dir="ltr"]::placeholder {
+    direction: rtl;
+    text-align: right;
+}
+
+.medix-pwd-toggle {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 8px;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    color: #6E808D;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.medix-pwd-toggle:hover {
+    color: var(--medix-primary-dark);
+    background: rgba(10, 143, 126, 0.08);
+}
+
+.medix-auth-submit {
+    height: 48px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: .98rem;
+    letter-spacing: .01em;
+    box-shadow: 0 8px 20px -6px rgba(10, 143, 126, 0.55);
+    transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.medix-auth-submit:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 24px -6px rgba(6, 107, 95, 0.55);
+}
+
+.medix-auth-hint {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #EEF3F4;
+    font-size: .8rem;
+    color: #6B7B88;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+}
+
 .validation-summary-valid { display: none; }
 .validation-summary-errors ul { list-style: none; margin: 0; padding: 0; }
+
+@media (max-width: 767.98px) {
+    .medix-auth-body { padding: .75rem; }
+    .medix-auth-card { grid-template-columns: 1fr; border-radius: 18px; }
+    .medix-auth-brand { padding: 1.75rem 1.5rem; }
+    .medix-auth-features, .medix-auth-brand-foot { display: none; }
+    .medix-auth-headline { font-size: 1.25rem; margin: .85rem 0 .25rem; }
+    .medix-auth-sub { margin-bottom: 0; font-size: .85rem; }
+    .medix-auth-form { padding: 1.75rem 1.5rem; }
+}
