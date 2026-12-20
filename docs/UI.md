@@ -28,7 +28,7 @@ Readex Pro (Google Fonts), Arabic + Latin. Titles 600–700; body 400 / 16px; ta
   - Both AdminLTE CSS files (v4.10.5) are vendored locally in `Medix.Web/wwwroot/lib/admin-lte/css/` (no CDN).
   - Light theme forced (AdminLTE would otherwise follow the OS dark mode).
 - Brand overrides live only in `Medix.Web/wwwroot/css/site.css` (CSS variables `--medix-*`, Bootstrap `--bs-*`).
-- Login screens (`/account/login`, `/admin/login`): split-card layout (navy brand panel + crisp form panel, show/hide password toggle, inline AR/EN switcher).
+- Login screens (`/account/login`, `/admin/login`): minimal flat split-card layout (solid navy brand rail with logo + short title, clean form panel, password show/hide toggle, inline AR/EN toggle).
 - Icons: Bootstrap Icons. Forms: tag helpers + DataAnnotations with Arabic messages; client validation via jquery-validation-unobtrusive (`messages_ar` loaded only in Arabic).
 - Culture `ar-EG` (default) or `en-US`, invariant number format (Western digits, `.` decimal) so typed prices parse the same everywhere. Arabic is written raw in HTML (encoder allows all Unicode).
 - Latin values inside RTL text (codes, user names, barcodes): wrap in `<bdi>`.

@@ -9,60 +9,35 @@
         <aside class="medix-auth-brand">
             <div>
                 <img src="~/img/logo-core-on-dark.svg" alt="Medix Admin" class="medix-login-logo" />
-                <div class="mt-4">
-                    <span class="medix-auth-pill">
-                        <i class="bi bi-shield-lock"></i>
-                        @L.Pick("لوحة إدارة المنصة", "Platform Operations")
-                    </span>
-                </div>
-                <h1 class="medix-auth-headline">
-                    @L.Pick("إدارة الصيدليات والباقات وقاعدة الأدوية المركزية.", "Manage pharmacies, plans, and the central drug catalog.")
-                </h1>
-                <p class="medix-auth-sub">
-                    @L.Pick("هذه اللوحة متاحة فقط لمديري منصة Medix في وضع السحابة (Cloud Mode).", "This console is restricted to Medix platform operators in Cloud mode.")
-                </p>
+                <p class="medix-auth-brand-caption">@L.Pick("إدارة المنصة", "Platform Administration")</p>
             </div>
-            <div class="medix-auth-brand-foot">
-                <span>Medix Platform</span>
-                <span><i class="bi bi-cloud-check me-1"></i>Cloud Only</span>
-            </div>
+            <div class="medix-auth-brand-foot">Medix Platform · Cloud</div>
         </aside>
 
         <section class="medix-auth-form">
             <div class="medix-auth-topbar">
-                <span class="small fw-semibold text-secondary">
-                    <i class="bi bi-shield-lock me-1 text-primary"></i>
-                    @L.Pick("مدير المنصة", "Platform Admin")
-                </span>
-
-                <form asp-area="" asp-controller="Language" asp-action="Set" method="post" class="medix-lang-switch" aria-label="Language">
+                <h1 class="medix-auth-title">@L.Pick("دخول الإدارة", "Admin sign in")</h1>
+                <form asp-area="" asp-controller="Language" asp-action="Set" method="post" aria-label="Language">
                     <input type="hidden" name="returnUrl" value="@loginReturnUrl" />
-                    <button type="submit" name="culture" value="@MedixCulture.Arabic" class="@(L.IsRtl ? "active" : "")">العربية</button>
-                    <button type="submit" name="culture" value="@MedixCulture.English" class="@(!L.IsRtl ? "active" : "")">English</button>
+                    <input type="hidden" name="culture" value="@(L.IsRtl ? MedixCulture.English : MedixCulture.Arabic)" />
+                    <button type="submit" class="medix-auth-lang-btn">@(L.IsRtl ? "English" : "العربية")</button>
                 </form>
             </div>
 
-            <h2 class="medix-auth-title">@L.Pick("تسجيل دخول الإدارة", "Admin sign in")</h2>
-            <p class="medix-auth-desc">@L.Pick("ادخل بحساب مشغل المنصة", "Sign in with your platform operator account")</p>
-
             <form asp-area="Admin" asp-controller="Account" asp-action="Login" method="post" novalidate>
                 <input type="hidden" asp-for="ReturnUrl" />
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 rounded-3 small" role="alert"></div>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 rounded-2 small" role="alert"></div>
 
                 <div class="mb-3">
                     <label asp-for="UserName" class="form-label fw-semibold small">@L.Pick("اسم المستخدم", "Username")</label>
-                    <div class="medix-input-group">
-                        <i class="bi bi-person-badge medix-input-icon"></i>
-                        <input asp-for="UserName" class="form-control medix-auth-input" dir="ltr" autocomplete="username" />
-                    </div>
+                    <input asp-for="UserName" class="form-control medix-auth-input" dir="ltr" autocomplete="username" />
                     <span asp-validation-for="UserName" class="text-danger small"></span>
                 </div>
 
                 <div class="mb-3">
                     <label asp-for="Password" class="form-label fw-semibold small">@L.Pick("كلمة المرور", "Password")</label>
-                    <div class="medix-input-group">
-                        <i class="bi bi-lock medix-input-icon"></i>
-                        <input asp-for="Password" class="form-control medix-auth-input" dir="ltr" autocomplete="current-password" id="admin-password" />
+                    <div class="medix-pwd-wrap">
+                        <input asp-for="Password" class="form-control medix-auth-input medix-auth-input-pwd" dir="ltr" autocomplete="current-password" id="admin-password" />
                         <button type="button" class="medix-pwd-toggle" id="toggle-admin-password"
                                 aria-label="@L.Pick("إظهار أو إخفاء كلمة المرور", "Show or hide password")">
                             <i class="bi bi-eye"></i>
@@ -71,15 +46,12 @@
                     <span asp-validation-for="Password" class="text-danger small"></span>
                 </div>
 
-                <div class="form-check form-switch mb-4">
+                <div class="form-check mb-4">
                     <input asp-for="RememberMe" class="form-check-input" />
                     <label asp-for="RememberMe" class="form-check-label small text-secondary">@L.Pick("تذكرني", "Remember me")</label>
                 </div>
 
-                <button type="submit" class="btn btn-primary w-100 medix-auth-submit">
-                    <i class="bi @(L.IsRtl ? "bi-box-arrow-in-left" : "bi-box-arrow-in-right") me-1"></i>
-                    @L.Pick("دخول", "Sign in")
-                </button>
+                <button type="submit" class="btn btn-primary w-100 medix-auth-submit">@L.Pick("تسجيل الدخول", "Sign in")</button>
             </form>
         </section>
     </div>
@@ -88,6 +60,7 @@
     <partial name="_ValidationScriptsPartial" />
     <script>
         $(function () {
+            $('form input.medix-auth-input').filter(function () { return !this.value; }).first().trigger('focus');
             $('#toggle-admin-password').on('click', function () {
                 var $input = $('#admin-password');
                 var $icon = $(this).find('i');
