@@ -1,0 +1,49 @@
+@model PagedResult<SupplierPaymentDto>
+@{
+    ViewData["Title"] = "سداد الموزعين";
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    Guid? supplierId = ViewBag.SupplierId as Guid?;
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+}
+@if (canPost)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-success btn-sm"><i class="bi bi-cash-coin me-1"></i>تسجيل سداد</a>
+    </div>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <select name="supplierId" class="form-select form-select-sm">
+                    <option value="">كل الموزعين</option>
+                    @foreach (var s in suppliers)
+                    {
+                        <option value="@s.Id" selected="@(supplierId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">تصفية</button></div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>الرقم</th><th>الموزع</th><th>المبلغ</th><th>الطريقة</th><th>المرجع</th><th>التاريخ</th></tr></thead>
+            <tbody>
+                @foreach (var p in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@p.Number</bdi></td>
+                        <td>@p.SupplierName</td>
+                        <td class="fw-semibold text-success">@p.Amount.ToString("N2") ج.م</td>
+                        <td>@p.Method</td>
+                        <td><bdi>@p.Reference</bdi></td>
+                        <td>@p.PaidAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

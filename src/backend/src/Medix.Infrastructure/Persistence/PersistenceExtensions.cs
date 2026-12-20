@@ -30,17 +30,23 @@ public static class PersistenceExtensions
         int order)
         where TContext : ModuleDbContext
     {
-        var connectionString = configuration.GetConnectionString(ConnectionStringName)
-            ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is missing.");
+        if (string.IsNullOrWhiteSpace(configuration.GetConnectionString(ConnectionStringName)))
+        {
+            throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is missing.");
+        }
 
-        services.AddDbContext<TContext>((sp, options) => options
-            .UseSqlServer(connectionString, sql =>
-            {
-                sql.MigrationsHistoryTable(MigrationsHistoryTable, schema);
-                sql.MigrationsAssembly(typeof(TContext).Assembly.FullName);
-            })
-            .UseSnakeCaseNamingConvention()
-            .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+        services.AddDbContext<TContext>((sp, options) =>
+        {
+            var session = sp.GetRequiredService<ISharedSqlSession>();
+            options
+                .UseSqlServer(session.Connection, sql =>
+                {
+                    sql.MigrationsHistoryTable(MigrationsHistoryTable, schema);
+                    sql.MigrationsAssembly(typeof(TContext).Assembly.FullName);
+                })
+                .UseSnakeCaseNamingConvention()
+                .AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
+        });
 
         services.AddSingleton(new ModuleDbContextRegistration(typeof(TContext), order));
         return services;
@@ -57,7 +63,7 @@ public static class PersistenceExtensions
             return;
         }
 
-        using var scope = app.Services.CreateScope();
+        await using var scope = app.Services.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Medix.Database");
 

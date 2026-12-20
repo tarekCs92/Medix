@@ -153,6 +153,32 @@ namespace Medix.Modules.Identity.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Identity.Domain.DocumentSequence", b =>
+                {
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<string>("DocType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("doc_type")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int")
+                        .HasColumnName("year");
+
+                    b.Property<int>("NextValue")
+                        .HasColumnType("int")
+                        .HasColumnName("next_value");
+
+                    b.HasKey("BranchId", "DocType", "Year")
+                        .HasName("pk_document_sequences");
+
+                    b.ToTable("document_sequences", "identity");
+                });
+
             modelBuilder.Entity("Medix.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -460,6 +486,16 @@ namespace Medix.Modules.Identity.Infrastructure.Migrations
                         .HasDatabaseName("ix_user_roles_role_id");
 
                     b.ToTable("user_roles", "identity");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Identity.Domain.DocumentSequence", b =>
+                {
+                    b.HasOne("Medix.Modules.Identity.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_sequences_branches_branch_id");
                 });
 
             modelBuilder.Entity("Medix.Modules.Identity.Domain.RefreshToken", b =>

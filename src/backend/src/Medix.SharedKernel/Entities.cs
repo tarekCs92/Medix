@@ -52,3 +52,22 @@ public abstract class BranchEntity : TenantEntity
 {
     public Guid BranchId { get; set; }
 }
+
+/// <summary>LEDGER = append-only row (no updated_*, no is_deleted).</summary>
+public abstract class LedgerEntity : Entity, ITenantOwned, ISyncable
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public Guid? OriginNodeId { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>LINE = child row of a document, synced inside its parent message.</summary>
+public abstract class DocumentLineEntity : Entity, ITenantOwned
+{
+    public Guid TenantId { get; set; }
+    public Guid BranchId { get; set; }
+    public int LineNo { get; set; }
+}

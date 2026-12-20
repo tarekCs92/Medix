@@ -63,7 +63,7 @@ Permission codes are constants in `Medix.SharedKernel/Permissions.cs`, e.g.:
 ## identity.refresh_tokens · implemented: AddBranchesRolesAndRefreshTokens · `local`
 `id`, `user_id`, `tenant_id`, `token_hash`, `expires_at`, `revoked_at null`, `replaced_by_token_hash null`, `created_at`, `device_info`.
 
-## identity.document_sequences · planned · `local` (on the branch writer)
+## identity.document_sequences · implemented: AddDocumentSequences · `local` (on the branch writer)
 | column | type | notes |
 |---|---|---|
 | branch_id | uuid | PK part |

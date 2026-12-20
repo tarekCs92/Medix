@@ -1,7 +1,7 @@
 # Schema `inventory`
 Stock per branch, by batch (lot). All changes go through `stock_movements`.
 
-## inventory.batches · planned · sync `branch`
+## inventory.batches · implemented: InitialInventory · sync `branch`
 A lot = product + batch number + expiry + selling price, in one branch.
 BRANCH +
 | column | type | notes |
@@ -17,7 +17,7 @@ BRANCH +
 | is_blocked | bool | recalled/damaged: excluded from FEFO |
 Unique (branch_id, product_id, batch_no, expiry_date, sell_price). Receiving the same key again adds to the lot and re-averages cost; a different price = new lot (old stock keeps its old price).
 
-## inventory.stock_movements · planned · sync `ledger`
+## inventory.stock_movements · implemented: InitialInventory · sync `ledger`
 LEDGER +
 | column | type | notes |
 |---|---|---|
@@ -33,7 +33,7 @@ LEDGER +
 | note | text null | |
 Indexes: (branch_id, batch_id), (branch_id, product_id, occurred_at), (doc_type, doc_id).
 
-## inventory.stock_balances · planned · `local` (derived)
+## inventory.stock_balances · implemented: InitialInventory · `local` (derived)
 | column | type | notes |
 |---|---|---|
 | branch_id, batch_id | uuid | PK |

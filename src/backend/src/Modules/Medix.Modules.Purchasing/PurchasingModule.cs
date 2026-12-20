@@ -1,0 +1,100 @@
+using FluentValidation;
+using Medix.Infrastructure.Auth;
+using Medix.Infrastructure.Persistence;
+using Medix.Infrastructure.Web;
+using Medix.Modules.Purchasing.Features;
+using Medix.Modules.Purchasing.Infrastructure;
+using Medix.SharedKernel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Medix.Modules.Purchasing;
+
+public static class PurchasingModule
+{
+    public static IServiceCollection AddPurchasingModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModuleDbContext<PurchasingDbContext>(configuration, PurchasingDbContext.SchemaName, order: 50);
+
+        services.AddScoped<ListSuppliersHandler>();
+        services.AddScoped<GetSupplierHandler>();
+        services.AddScoped<GetSupplierStatementHandler>();
+        services.AddScoped<CreateSupplierHandler>();
+        services.AddScoped<UpdateSupplierHandler>();
+
+        services.AddScoped<ListPurchaseInvoicesHandler>();
+        services.AddScoped<GetPurchaseInvoiceHandler>();
+        services.AddScoped<CreatePurchaseInvoiceHandler>();
+        services.AddScoped<UpdatePurchaseInvoiceHandler>();
+        services.AddScoped<CancelPurchaseInvoiceHandler>();
+        services.AddScoped<PostPurchaseInvoiceHandler>();
+
+        services.AddScoped<ListSupplierPaymentsHandler>();
+        services.AddScoped<CreateSupplierPaymentHandler>();
+
+        services.AddValidatorsFromAssemblyContaining<CreateSupplierValidator>(includeInternalTypes: true);
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapPurchasingEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/purchasing").WithTags("Purchasing");
+
+        var view = group.MapGroup("").RequirePermission(Permissions.PurchasingView);
+        view.MapGet("/suppliers", async (string? search, bool? activeOnly, ListSuppliersHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(search, activeOnly, ct)))
+            .WithName("ListSuppliers");
+        view.MapGet("/suppliers/{id:guid}", async (Guid id, GetSupplierHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetSupplier");
+        view.MapGet("/suppliers/{id:guid}/statement", async (Guid id, GetSupplierStatementHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetSupplierStatement");
+
+        view.MapGet("/invoices", async (Guid? supplierId, string? status, string? search, int? page, int? pageSize, ListPurchaseInvoicesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(supplierId, status, search, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListPurchaseInvoices");
+        view.MapGet("/invoices/{id:guid}", async (Guid id, GetPurchaseInvoiceHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetPurchaseInvoice");
+
+        view.MapGet("/payments", async (Guid? supplierId, int? page, int? pageSize, ListSupplierPaymentsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(supplierId, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListSupplierPayments");
+
+        var post = group.MapGroup("").RequirePermission(Permissions.PurchasingPost);
+        post.MapPost("/suppliers", async (CreateSupplierRequest request, CreateSupplierHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreateSupplierRequest>()
+            .WithName("CreateSupplier");
+        post.MapPut("/suppliers/{id:guid}", async (Guid id, UpdateSupplierRequest request, UpdateSupplierHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<UpdateSupplierRequest>()
+            .WithName("UpdateSupplier");
+
+        post.MapPost("/invoices", async (SavePurchaseInvoiceRequest request, CreatePurchaseInvoiceHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<SavePurchaseInvoiceRequest>()
+            .WithName("CreatePurchaseInvoice");
+        post.MapPut("/invoices/{id:guid}", async (Guid id, SavePurchaseInvoiceRequest request, UpdatePurchaseInvoiceHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<SavePurchaseInvoiceRequest>()
+            .WithName("UpdatePurchaseInvoice");
+        post.MapPost("/invoices/{id:guid}/post", async (Guid id, PostPurchaseInvoiceHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("PostPurchaseInvoice");
+        post.MapPost("/invoices/{id:guid}/cancel", async (Guid id, CancelPurchaseInvoiceHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToNoContentResult())
+            .WithName("CancelPurchaseInvoice");
+
+        post.MapPost("/payments", async (CreateSupplierPaymentRequest request, CreateSupplierPaymentHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreateSupplierPaymentRequest>()
+            .WithName("CreateSupplierPayment");
+
+        return app;
+    }
+}

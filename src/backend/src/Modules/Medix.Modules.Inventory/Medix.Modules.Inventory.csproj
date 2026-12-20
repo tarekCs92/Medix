@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Medix.Modules.Inventory</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Medix.Infrastructure\Medix.Infrastructure.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Catalog\Medix.Modules.Catalog.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Medix.IntegrationTests" />
+  </ItemGroup>
+</Project>

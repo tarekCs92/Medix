@@ -3,6 +3,7 @@ using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Persistence;
 using Medix.Infrastructure.Tenancy;
 using Medix.Infrastructure.Web;
+using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Identity.Domain;
 using Medix.Modules.Identity.Features;
 using Medix.Modules.Identity.Infrastructure;
@@ -33,6 +34,8 @@ public static class IdentityModule
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IUserStampValidator, UserStampValidator>();
         services.AddScoped<ITenantProvisioner, TenantProvisioner>();
+        services.AddScoped<IBranchDirectory, BranchDirectory>();
+        services.AddScoped<IDocumentNumberGenerator, DocumentNumberGenerator>();
 
         services.AddScoped<SignInHandler>();
         services.AddScoped<LoginHandler>();

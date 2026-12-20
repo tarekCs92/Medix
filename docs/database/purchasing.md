@@ -1,10 +1,10 @@
 # Schema `purchasing`
 
-## purchasing.suppliers · planned · sync `shared`
+## purchasing.suppliers · implemented: InitialPurchasing · sync `shared`
 BASE + `name`, `phone null`, `address null`, `contact_person null`, `tax_reg_no null`, `payment_terms_days int null`, `notes null`, `is_active`.
 Opening balance = a `supplier_ledger` row of type `opening`.
 
-## purchasing.purchase_invoices · planned · sync `branch`
+## purchasing.purchase_invoices · implemented: InitialPurchasing · sync `branch`
 BRANCH +
 | column | type | notes |
 |---|---|---|
@@ -25,7 +25,7 @@ BRANCH +
 | notes | text null | |
 Draft is editable; only posted invoices sync (draft stays local).
 
-## purchasing.purchase_invoice_lines · planned · LINE
+## purchasing.purchase_invoice_lines · implemented: InitialPurchasing · LINE
 | column | type | notes |
 |---|---|---|
 | product_id, unit_id | uuid | |
@@ -49,10 +49,10 @@ BRANCH + `number`, `supplier_id`, `original_invoice_id null`, `return_date`, `st
 `product_id`, `batch_id`, `unit_id`, `unit_factor`, `qty`, `unit_cost`, `line_total`, `reason text null`.
 Post: `purchase_return` movement (−) + supplier_ledger (−total) or cash in.
 
-## purchasing.supplier_payments · planned · sync `branch`
+## purchasing.supplier_payments · implemented: InitialPurchasing · sync `branch`
 BRANCH + `number`, `supplier_id`, `amount`, `method` (`cash` `bank` `cheque`), `reference null`, `paid_at`, `shift_id null`, `notes`.
 Writes supplier_ledger (−amount) and, if cash, a treasury cash movement.
 
-## purchasing.supplier_ledger · planned · sync `ledger`
+## purchasing.supplier_ledger · implemented: InitialPurchasing · sync `ledger`
 LEDGER + `supplier_id`, `entry_type` (`opening` `invoice` `return` `payment` `adjustment`), `amount numeric(18,2)` (+ = we owe more), `doc_type`, `doc_id`, `occurred_at`.
 Supplier balance = SUM(amount) across all branches (cloud) or own branch (edge view).

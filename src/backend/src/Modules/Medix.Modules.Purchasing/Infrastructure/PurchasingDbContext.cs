@@ -1,0 +1,149 @@
+using Medix.Infrastructure.Persistence;
+using Medix.Modules.Purchasing.Domain;
+using Medix.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Medix.Modules.Purchasing.Infrastructure;
+
+public sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> options, ITenantContext tenantContext)
+    : ModuleDbContext(options, tenantContext)
+{
+    public const string SchemaName = "purchasing";
+
+    public override string Schema => SchemaName;
+
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
+    public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
+    public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
+    public DbSet<SupplierLedgerEntry> SupplierLedger => Set<SupplierLedgerEntry>();
+}
+
+internal sealed class SupplierConfiguration : IEntityTypeConfiguration<Supplier>
+{
+    public void Configure(EntityTypeBuilder<Supplier> builder)
+    {
+        builder.ToTable("suppliers");
+        builder.Property(s => s.Name).HasMaxLength(200);
+        builder.Property(s => s.Phone).HasMaxLength(32);
+        builder.Property(s => s.Address).HasMaxLength(300);
+        builder.Property(s => s.ContactPerson).HasMaxLength(150);
+        builder.Property(s => s.TaxRegNo).HasMaxLength(50);
+        builder.Property(s => s.Notes).HasMaxLength(500);
+        builder.HasIndex(s => new { s.TenantId, s.Name });
+    }
+}
+
+internal sealed class PurchaseInvoiceConfiguration : IEntityTypeConfiguration<PurchaseInvoice>
+{
+    public void Configure(EntityTypeBuilder<PurchaseInvoice> builder)
+    {
+        builder.ToTable("purchase_invoices", t =>
+        {
+            t.HasCheckConstraint(
+                "ck_purchase_invoices_status",
+                $"status IN ({string.Join(", ", PurchaseInvoiceStatus.All.Select(s => $"'{s}'"))})");
+            t.HasCheckConstraint(
+                "ck_purchase_invoices_payment_type",
+                $"payment_type IN ({string.Join(", ", PurchasePaymentType.All.Select(s => $"'{s}'"))})");
+        });
+
+        builder.Property(i => i.Number).HasMaxLength(64);
+        builder.Property(i => i.SupplierInvoiceNo).HasMaxLength(64);
+        builder.Property(i => i.Status).HasMaxLength(16);
+        builder.Property(i => i.PaymentType).HasMaxLength(16);
+        builder.Property(i => i.Subtotal).HasPrecision(18, 2);
+        builder.Property(i => i.LinesDiscount).HasPrecision(18, 2);
+        builder.Property(i => i.InvoiceDiscount).HasPrecision(18, 2);
+        builder.Property(i => i.TaxTotal).HasPrecision(18, 2);
+        builder.Property(i => i.Total).HasPrecision(18, 2);
+        builder.Property(i => i.PaidAmount).HasPrecision(18, 2);
+        builder.Property(i => i.Notes).HasMaxLength(500);
+
+        builder.HasIndex(i => new { i.TenantId, i.Number })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(i => new { i.BranchId, i.InvoiceDate });
+        builder.HasIndex(i => i.SupplierId);
+
+        builder.HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(i => i.SupplierId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.HasMany(i => i.Lines)
+            .WithOne()
+            .HasForeignKey(l => l.PurchaseInvoiceId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PurchaseInvoiceLineConfiguration : IEntityTypeConfiguration<PurchaseInvoiceLine>
+{
+    public void Configure(EntityTypeBuilder<PurchaseInvoiceLine> builder)
+    {
+        builder.ToTable("purchase_invoice_lines");
+
+        builder.Property(l => l.Qty).HasPrecision(18, 3);
+        builder.Property(l => l.BonusQty).HasPrecision(18, 3);
+        builder.Property(l => l.UnitCost).HasPrecision(18, 4);
+        builder.Property(l => l.DiscountPct).HasPrecision(5, 2);
+        builder.Property(l => l.DiscountAmount).HasPrecision(18, 2);
+        builder.Property(l => l.TaxRate).HasPrecision(5, 2);
+        builder.Property(l => l.LineTotal).HasPrecision(18, 2);
+        builder.Property(l => l.BatchNo).HasMaxLength(64);
+        builder.Property(l => l.SellPrice).HasPrecision(18, 2);
+
+        builder.HasIndex(l => l.PurchaseInvoiceId);
+    }
+}
+
+internal sealed class SupplierPaymentConfiguration : IEntityTypeConfiguration<SupplierPayment>
+{
+    public void Configure(EntityTypeBuilder<SupplierPayment> builder)
+    {
+        builder.ToTable("supplier_payments", t => t.HasCheckConstraint(
+            "ck_supplier_payments_method",
+            $"method IN ({string.Join(", ", SupplierPaymentMethod.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(p => p.Number).HasMaxLength(64);
+        builder.Property(p => p.Amount).HasPrecision(18, 2);
+        builder.Property(p => p.Method).HasMaxLength(16);
+        builder.Property(p => p.Reference).HasMaxLength(100);
+        builder.Property(p => p.Notes).HasMaxLength(500);
+
+        builder.HasIndex(p => new { p.TenantId, p.Number })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(p => p.SupplierId);
+
+        builder.HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(p => p.SupplierId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class SupplierLedgerEntryConfiguration : IEntityTypeConfiguration<SupplierLedgerEntry>
+{
+    public void Configure(EntityTypeBuilder<SupplierLedgerEntry> builder)
+    {
+        builder.ToTable("supplier_ledger", t => t.HasCheckConstraint(
+            "ck_supplier_ledger_entry_type",
+            $"entry_type IN ({string.Join(", ", SupplierLedgerEntryType.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(e => e.EntryType).HasMaxLength(24);
+        builder.Property(e => e.Amount).HasPrecision(18, 2);
+        builder.Property(e => e.DocType).HasMaxLength(32);
+        builder.Property(e => e.Note).HasMaxLength(300);
+
+        builder.HasIndex(e => new { e.SupplierId, e.OccurredAt });
+        builder.HasIndex(e => new { e.DocType, e.DocId });
+
+        builder.HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(e => e.SupplierId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}

@@ -41,6 +41,57 @@ public sealed class AuditInterceptor(
 
         foreach (var entry in context.ChangeTracker.Entries())
         {
+            if (entry.Entity is LedgerEntity ledger)
+            {
+                if (entry.State is EntityState.Modified or EntityState.Deleted)
+                {
+                    throw new InvalidOperationException(
+                        $"{entry.Entity.GetType().Name} is an append-only ledger and cannot be modified or deleted.");
+                }
+
+                if (entry.State == EntityState.Added)
+                {
+                    if (ledger.Id == Guid.Empty)
+                    {
+                        ledger.Id = NewId.Next(now);
+                    }
+
+                    if (ledger.TenantId == Guid.Empty)
+                    {
+                        ledger.TenantId = tenantContext.TenantId
+                            ?? throw new InvalidOperationException(
+                                $"Cannot save a new {entry.Entity.GetType().Name}: no tenant in the current context.");
+                    }
+
+                    ledger.OriginNodeId ??= options.Value.NodeId;
+                    if (ledger.CreatedAt == default)
+                    {
+                        ledger.CreatedAt = now;
+                    }
+
+                    ledger.CreatedBy ??= userId;
+                }
+
+                continue;
+            }
+
+            if (entry.Entity is DocumentLineEntity line && entry.State == EntityState.Added)
+            {
+                if (line.Id == Guid.Empty)
+                {
+                    line.Id = NewId.Next(now);
+                }
+
+                if (line.TenantId == Guid.Empty)
+                {
+                    line.TenantId = tenantContext.TenantId
+                        ?? throw new InvalidOperationException(
+                            $"Cannot save a new {entry.Entity.GetType().Name}: no tenant in the current context.");
+                }
+
+                continue;
+            }
+
             if (entry.State == EntityState.Deleted && entry.Entity is ISoftDelete softDelete)
             {
                 entry.State = EntityState.Modified;

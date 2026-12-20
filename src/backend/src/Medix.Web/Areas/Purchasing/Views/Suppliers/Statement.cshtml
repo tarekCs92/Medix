@@ -1,0 +1,54 @@
+@model SupplierStatementDto
+@{
+    ViewData["Title"] = $"كشف حساب: {Model.Supplier.Name}";
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+    string EntryLabel(string t) => t switch
+    {
+        SupplierLedgerEntryType.Opening => "رصيد افتتاحي",
+        SupplierLedgerEntryType.Invoice => "فاتورة شراء",
+        SupplierLedgerEntryType.Return => "مرتجع شراء",
+        SupplierLedgerEntryType.Payment => "سداد",
+        SupplierLedgerEntryType.Adjustment => "تسوية",
+        _ => t,
+    };
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <span class="text-secondary">الرصيد الحالي:</span>
+        <strong class="fs-5 ms-1 @(Model.Supplier.Balance > 0 ? "text-danger" : "text-success")">@Model.Supplier.Balance.ToString("N2") ج.م</strong>
+    </div>
+    <div class="d-flex gap-2">
+        @if (canPost)
+        {
+            <a asp-controller="Payments" asp-action="Create" asp-route-supplierId="@Model.Supplier.Id" class="btn btn-success btn-sm">تسجيل سداد</a>
+        }
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm">رجوع</a>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>التاريخ</th>
+                    <th>النوع</th>
+                    <th>البيان</th>
+                    <th>المبلغ</th>
+                    <th>الرصيد بعد الحركة</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in Model.Entries)
+                {
+                    <tr>
+                        <td>@e.OccurredAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@EntryLabel(e.EntryType)</td>
+                        <td><bdi>@e.Note</bdi></td>
+                        <td class="@(e.Amount > 0 ? "text-danger" : "text-success")">@e.Amount.ToString("N2")</td>
+                        <td class="fw-semibold">@e.RunningBalance.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

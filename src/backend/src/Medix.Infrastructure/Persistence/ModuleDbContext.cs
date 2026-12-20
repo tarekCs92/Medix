@@ -15,6 +15,12 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
     private static readonly MethodInfo ApplyTenantFilterMethod =
         typeof(ModuleDbContext).GetMethod(nameof(ApplyTenantFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+    private static readonly MethodInfo ApplyLedgerFilterMethod =
+        typeof(ModuleDbContext).GetMethod(nameof(ApplyLedgerFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    private static readonly MethodInfo ApplyLineFilterMethod =
+        typeof(ModuleDbContext).GetMethod(nameof(ApplyLineFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
+
     /// <summary>The module's SQL schema, e.g. "identity".</summary>
     public abstract string Schema { get; }
 
@@ -53,10 +59,28 @@ public abstract class ModuleDbContext(DbContextOptions options, ITenantContext t
                 ApplyTenantFilterMethod.MakeGenericMethod(clr).Invoke(this, [modelBuilder]);
                 modelBuilder.Entity(clr).HasIndex(nameof(TenantEntity.TenantId));
             }
+            else if (typeof(LedgerEntity).IsAssignableFrom(clr))
+            {
+                ApplyLedgerFilterMethod.MakeGenericMethod(clr).Invoke(this, [modelBuilder]);
+                modelBuilder.Entity(clr).HasIndex(nameof(LedgerEntity.TenantId));
+            }
+            else if (typeof(DocumentLineEntity).IsAssignableFrom(clr))
+            {
+                ApplyLineFilterMethod.MakeGenericMethod(clr).Invoke(this, [modelBuilder]);
+                modelBuilder.Entity(clr).HasIndex(nameof(DocumentLineEntity.TenantId));
+            }
         }
     }
 
     private void ApplyTenantFilter<T>(ModelBuilder modelBuilder)
         where T : TenantEntity =>
         modelBuilder.Entity<T>().HasQueryFilter(e => !e.IsDeleted && e.TenantId == CurrentTenantId);
+
+    private void ApplyLedgerFilter<T>(ModelBuilder modelBuilder)
+        where T : LedgerEntity =>
+        modelBuilder.Entity<T>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+
+    private void ApplyLineFilter<T>(ModelBuilder modelBuilder)
+        where T : DocumentLineEntity =>
+        modelBuilder.Entity<T>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
 }

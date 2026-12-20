@@ -1,0 +1,61 @@
+@model IReadOnlyList<SupplierDto>
+@{
+    ViewData["Title"] = "الموزعين";
+    string? search = ViewBag.Search as string;
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+}
+@if (canPost)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>موزع جديد</a>
+    </div>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <input type="text" name="search" value="@search" class="form-control form-control-sm" placeholder="ابحث باسم الموزع أو التليفون..." />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-outline-primary">بحث</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الاسم</th>
+                    <th>التليفون</th>
+                    <th>المندوب</th>
+                    <th>أيام الآجل</th>
+                    <th>الرصيد المستحق</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@s.Name</td>
+                        <td><bdi>@s.Phone</bdi></td>
+                        <td>@s.ContactPerson</td>
+                        <td>@(s.PaymentTermsDays?.ToString() ?? "—")</td>
+                        <td class="fw-semibold @(s.Balance > 0 ? "text-danger" : "text-success")">@s.Balance.ToString("N2") ج.م</td>
+                        <td><span class="badge @(s.IsActive ? "text-bg-success" : "text-bg-secondary")">@(s.IsActive ? "نشط" : "متوقف")</span></td>
+                        <td class="text-end text-nowrap">
+                            <a asp-action="Statement" asp-route-id="@s.Id" class="btn btn-sm btn-outline-secondary">كشف حساب</a>
+                            @if (canPost)
+                            {
+                                <a asp-action="Edit" asp-route-id="@s.Id" class="btn btn-sm btn-outline-primary">تعديل</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

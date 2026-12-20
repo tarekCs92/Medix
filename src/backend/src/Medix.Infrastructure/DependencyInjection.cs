@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ITenantContext, HttpTenantContext>();
+        services.AddScoped<ISharedSqlSession, SharedSqlSession>();
         services.AddScoped<AuditInterceptor>();
 
         // Arabic-first UI: built-in Arabic validation messages.

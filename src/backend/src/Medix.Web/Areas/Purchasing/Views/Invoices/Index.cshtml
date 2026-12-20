@@ -1,0 +1,92 @@
+@model PagedResult<PurchaseInvoiceListItemDto>
+@{
+    ViewData["Title"] = "فواتير الشراء";
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    Guid? supplierId = ViewBag.SupplierId as Guid?;
+    string? status = ViewBag.Status as string;
+    string? search = ViewBag.Search as string;
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+    string StatusLabel(string s) => s switch
+    {
+        PurchaseInvoiceStatus.Draft => "مسودة",
+        PurchaseInvoiceStatus.Posted => "مرحّلة",
+        PurchaseInvoiceStatus.Cancelled => "ملغاة",
+        _ => s,
+    };
+    string StatusBadge(string s) => s switch
+    {
+        PurchaseInvoiceStatus.Posted => "text-bg-success",
+        PurchaseInvoiceStatus.Draft => "text-bg-warning",
+        _ => "text-bg-secondary",
+    };
+}
+@if (canPost)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>فاتورة شراء جديدة</a>
+    </div>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-3">
+                <input type="text" name="search" value="@search" class="form-control form-control-sm" placeholder="رقم الفاتورة أو فاتورة الموزع..." />
+            </div>
+            <div class="col-md-3">
+                <select name="supplierId" class="form-select form-select-sm">
+                    <option value="">كل الموزعين</option>
+                    @foreach (var s in suppliers)
+                    {
+                        <option value="@s.Id" selected="@(supplierId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">كل الحالات</option>
+                    @foreach (var st in PurchaseInvoiceStatus.All)
+                    {
+                        <option value="@st" selected="@(status == st)">@StatusLabel(st)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">بحث</button></div>
+            <div class="col-auto ms-auto small text-secondary">الإجمالي: @Model.TotalCount</div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>الرقم</th>
+                    <th>الموزع</th>
+                    <th>التاريخ</th>
+                    <th>الأصناف</th>
+                    <th>الإجمالي</th>
+                    <th>المدفوع</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var i in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@i.Number</bdi></td>
+                        <td>@i.SupplierName</td>
+                        <td>@i.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                        <td>@i.LinesCount</td>
+                        <td class="fw-semibold">@i.Total.ToString("N2") ج.م</td>
+                        <td>@i.PaidAmount.ToString("N2") ج.م</td>
+                        <td><span class="badge @StatusBadge(i.Status)">@StatusLabel(i.Status)</span></td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@i.Id" class="btn btn-sm btn-outline-primary">عرض</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
