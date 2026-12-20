@@ -1,0 +1,31 @@
+@model PagedResult<AdjustmentListItemDto>
+@{
+    ViewData["Title"] = L.Pick("تسويات المخزون", "Stock Adjustments");
+    bool canAdjust = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryAdjust);
+}
+@if (canAdjust)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>@L.Pick("تسوية جديدة", "New Adjustment")</a>
+    </div>
+}
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>@L.Pick("الرقم", "Number")</th><th>@L.Pick("السبب", "Reason")</th><th>@L.Pick("الأسطر", "Lines")</th><th>@L.Pick("الحالة", "Status")</th><th>@L.Pick("التاريخ", "Date")</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var a in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@a.Number</bdi></td>
+                        <td>@a.Reason</td>
+                        <td>@a.LinesCount</td>
+                        <td><span class="badge @(a.Status == StockDocumentStatus.Posted ? "text-bg-success" : a.Status == StockDocumentStatus.Draft ? "text-bg-warning" : "text-bg-secondary")">@a.Status</span></td>
+                        <td>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="text-end"><a asp-action="Details" asp-route-id="@a.Id" class="btn btn-sm btn-outline-primary">@L.Pick("عرض", "View")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

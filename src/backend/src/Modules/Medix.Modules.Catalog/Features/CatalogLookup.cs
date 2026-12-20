@@ -1,5 +1,6 @@
 using Medix.Infrastructure.Persistence;
 using Medix.Modules.Catalog.Contracts;
+using Medix.Modules.Catalog.Domain;
 using Medix.Modules.Catalog.Infrastructure;
 using Medix.Modules.Platform.Contracts;
 using Medix.SharedKernel;
@@ -28,32 +29,52 @@ internal sealed class CatalogLookup(
             .Where(p => productIds.Contains(p.Id))
             .ToListAsync(cancellationToken);
 
-        var dict = new Dictionary<Guid, ProductCatalogInfo>(products.Count);
+        var categoryNames = await LoadCategoryNamesAsync(products, cancellationToken);
+        return products.ToDictionary(p => p.Id, p => MapInfo(p, categoryNames));
+    }
+
+    public async Task<IReadOnlyDictionary<string, ProductCatalogInfo>> GetProductsByCodesAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken)
+    {
+        if (codes.Count == 0)
+        {
+            return new Dictionary<string, ProductCatalogInfo>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        await sqlSession.EnlistAsync(db, cancellationToken);
+
+        var normalized = codes.Select(Product.NormalizeCode).Distinct().ToList();
+        var products = await db.Products.AsNoTracking()
+            .Include(p => p.Units)
+            .Where(p => normalized.Contains(p.Code))
+            .ToListAsync(cancellationToken);
+
+        var categoryNames = await LoadCategoryNamesAsync(products, cancellationToken);
+        var dict = new Dictionary<string, ProductCatalogInfo>(products.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var p in products)
         {
-            var units = p.Units
-                .OrderByDescending(u => u.Factor)
-                .Select(u => new ProductUnitInfo(u.Id, u.Name, u.Factor, u.IsBase, u.IsSellable, u.IsPurchasable))
-                .ToList();
-
-            int priceFactor = units.FirstOrDefault(u => u.Id == p.PriceUnitId)?.Factor
-                ?? (units.Count > 0 ? units[0].Factor : 1);
-
-            dict[p.Id] = new ProductCatalogInfo(
-                p.Id,
-                p.Code,
-                p.NameAr,
-                p.NameEn,
-                p.MasterDrugId,
-                p.TrackExpiry,
-                p.TaxRate,
-                p.PriceUnitId,
-                priceFactor,
-                null,
-                units);
+            dict[p.Code] = MapInfo(p, categoryNames);
         }
 
         return dict;
+    }
+
+    public async Task<IReadOnlyList<ProductCatalogInfo>> ListActiveProductsAsync(
+        Guid? categoryId,
+        CancellationToken cancellationToken)
+    {
+        await sqlSession.EnlistAsync(db, cancellationToken);
+
+        var query = db.Products.AsNoTracking().Include(p => p.Units).Where(p => p.IsActive);
+        if (categoryId is { } cid && cid != Guid.Empty)
+        {
+            query = query.Where(p => p.CategoryId == cid);
+        }
+
+        var products = await query.OrderBy(p => p.NameAr).ThenBy(p => p.NameEn).ToListAsync(cancellationToken);
+        var categoryNames = await LoadCategoryNamesAsync(products, cancellationToken);
+        return products.Select(p => MapInfo(p, categoryNames)).ToList();
     }
 
     public async Task<IReadOnlyList<ProductQuickPickDto>> QuickSearchAsync(
@@ -75,7 +96,7 @@ internal sealed class CatalogLookup(
             .Select(b => new { b.ProductId, b.UnitId })
             .FirstOrDefaultAsync(cancellationToken);
 
-        List<Domain.Product> products;
+        List<Product> products;
         if (barcodeMatch is not null)
         {
             products = await db.Products.AsNoTracking()
@@ -93,7 +114,6 @@ internal sealed class CatalogLookup(
                 .ToListAsync(cancellationToken);
         }
 
-        // Batch fetch official prices from master drugs (no N+1).
         var masterIds = products.Where(p => p.MasterDrugId.HasValue).Select(p => p.MasterDrugId!.Value).Distinct().ToList();
         var officialPrices = await masterDrugs.GetOfficialPricesAsync(masterIds, cancellationToken);
 
@@ -115,19 +135,38 @@ internal sealed class CatalogLookup(
             Guid? matchedUnitId = barcodeMatch?.ProductId == p.Id ? barcodeMatch.UnitId : p.PriceUnitId;
 
             results.Add(new ProductQuickPickDto(
-                p.Id,
-                p.Code,
-                p.NameAr,
-                p.NameEn,
-                p.TrackExpiry,
-                p.TaxRate,
-                p.PriceUnitId,
-                priceFactor,
-                officialPrice,
-                matchedUnitId,
-                units));
+                p.Id, p.Code, p.NameAr, p.NameEn, p.TrackExpiry, p.TaxRate,
+                p.PriceUnitId, priceFactor, officialPrice, matchedUnitId, units));
         }
 
         return results;
+    }
+
+    private async Task<Dictionary<Guid, string>> LoadCategoryNamesAsync(List<Product> products, CancellationToken ct)
+    {
+        var catIds = products.Where(p => p.CategoryId.HasValue).Select(p => p.CategoryId!.Value).Distinct().ToList();
+        return catIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await db.Categories.AsNoTracking()
+                .Where(c => catIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.NameAr, ct);
+    }
+
+    private static ProductCatalogInfo MapInfo(Product p, IReadOnlyDictionary<Guid, string> categoryNames)
+    {
+        var units = p.Units
+            .OrderByDescending(u => u.Factor)
+            .Select(u => new ProductUnitInfo(u.Id, u.Name, u.Factor, u.IsBase, u.IsSellable, u.IsPurchasable))
+            .ToList();
+
+        int priceFactor = units.FirstOrDefault(u => u.Id == p.PriceUnitId)?.Factor
+            ?? (units.Count > 0 ? units[0].Factor : 1);
+
+        string? catName = p.CategoryId is { } cid && categoryNames.TryGetValue(cid, out string? n) ? n : null;
+
+        return new ProductCatalogInfo(
+            p.Id, p.Code, p.NameAr, p.NameEn, p.MasterDrugId, p.TrackExpiry, p.TaxRate,
+            p.PriceUnitId, priceFactor, null, units,
+            p.CategoryId, catName, p.ReorderLevelBase, p.IsActive);
     }
 }

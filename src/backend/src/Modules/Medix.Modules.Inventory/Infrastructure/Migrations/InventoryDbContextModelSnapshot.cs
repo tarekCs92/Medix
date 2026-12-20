@@ -132,6 +132,165 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("notes")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("number")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<DateTimeOffset?>("PostedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("posted_at");
+
+                    b.Property<Guid?>("PostedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("posted_by");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("reason")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_adjustments");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_adjustments_tenant_id");
+
+                    b.HasIndex("BranchId", "Status")
+                        .HasDatabaseName("ix_adjustments_branch_id_status");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_adjustments_tenant_id_number")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("adjustments", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_adjustments_reason", "reason IN ('damaged', 'expired', 'lost', 'correction', 'opening')");
+
+                            t.HasCheckConstraint("ck_adjustments_status", "status IN ('draft', 'posted', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustmentLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdjustmentId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("adjustment_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("QtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("qty_base");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitCostBase")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)")
+                        .HasColumnName("unit_cost_base");
+
+                    b.HasKey("Id")
+                        .HasName("pk_adjustment_lines");
+
+                    b.HasIndex("AdjustmentId")
+                        .HasDatabaseName("ix_adjustment_lines_adjustment_id");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_adjustment_lines_batch_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_adjustment_lines_tenant_id");
+
+                    b.ToTable("adjustment_lines", "inventory");
+                });
+
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockBalance", b =>
                 {
                     b.Property<Guid>("BranchId")
@@ -172,6 +331,177 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .HasDatabaseName("ix_stock_balances_branch_id_product_id");
 
                     b.ToTable("stock_balances", "inventory");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("notes")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("number")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<DateTimeOffset?>("PostedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("posted_at");
+
+                    b.Property<Guid?>("PostedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("posted_by");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("scope")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_counts");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_stock_counts_tenant_id");
+
+                    b.HasIndex("BranchId", "Status")
+                        .HasDatabaseName("ix_stock_counts_branch_id_status");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_counts_tenant_id_number")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("stock_counts", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_counts_scope", "scope IN ('full', 'partial', 'category')");
+
+                            t.HasCheckConstraint("ck_stock_counts_status", "status IN ('draft', 'posted', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockCountLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("CountId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("count_id");
+
+                    b.Property<int>("CountedQtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("counted_qty_base");
+
+                    b.Property<int>("DiffQtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("diff_qty_base");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("SystemQtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("system_qty_base");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_count_lines");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_stock_count_lines_batch_id");
+
+                    b.HasIndex("CountId")
+                        .HasDatabaseName("ix_stock_count_lines_count_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_stock_count_lines_tenant_id");
+
+                    b.ToTable("stock_count_lines", "inventory");
                 });
 
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockMovement", b =>
@@ -282,6 +612,23 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustmentLine", b =>
+                {
+                    b.HasOne("Medix.Modules.Inventory.Domain.StockAdjustment", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("AdjustmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_adjustment_lines_adjustments_adjustment_id");
+
+                    b.HasOne("Medix.Modules.Inventory.Domain.Batch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_adjustment_lines_batches_batch_id");
+                });
+
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockBalance", b =>
                 {
                     b.HasOne("Medix.Modules.Inventory.Domain.Batch", null)
@@ -292,6 +639,23 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .HasConstraintName("fk_stock_balances_batches_batch_id");
                 });
 
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockCountLine", b =>
+                {
+                    b.HasOne("Medix.Modules.Inventory.Domain.Batch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_count_lines_batches_batch_id");
+
+                    b.HasOne("Medix.Modules.Inventory.Domain.StockCount", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("CountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_count_lines_stock_counts_count_id");
+                });
+
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockMovement", b =>
                 {
                     b.HasOne("Medix.Modules.Inventory.Domain.Batch", null)
@@ -300,6 +664,16 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_stock_movements_batches_batch_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustment", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockCount", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }

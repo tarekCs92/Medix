@@ -8,10 +8,13 @@
     bool canCatalogManage = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CatalogManage);
     bool canPurchasingView = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.PurchasingView);
     bool canPurchasingPost = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.PurchasingPost);
+    bool canInventoryView = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.InventoryView);
+    bool canInventoryAdjust = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.InventoryAdjust);
     bool canSettings = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SettingsManage);
     bool canUsers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.UsersManage);
     bool catalogOpen = current is "Products" or "Categories";
     bool purchasingOpen = current is "Invoices" or "Suppliers" or "Payments";
+    bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
     bool settingsOpen = current is "Branches" or "Users" or "Roles";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
     string nextCulture = L.IsRtl ? MedixCulture.English : MedixCulture.Arabic;
@@ -153,7 +156,50 @@
                             </ul>
                         </li>
                     }
-                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-box-seam"></i><p>@L.Pick("المخزون", "Inventory")</p></a></li>
+                    @if (canInventoryView)
+                    {
+                        <li class="nav-item @(inventoryOpen ? "menu-open" : "")">
+                            <a href="#" class="nav-link @(inventoryOpen ? "active" : "")">
+                                <i class="nav-icon bi bi-box-seam"></i>
+                                <p>@L.Pick("المخزون", "Inventory") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
+                            </a>
+                            <ul class="nav nav-treeview">
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Stock" asp-action="Index" class="nav-link @(current == "Stock" && currentAction == "Index" ? "active" : "")">
+                                        <i class="nav-icon bi bi-boxes"></i><p>@L.Pick("رصيد التشغيلات", "Stock by Batch")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Stock" asp-action="ExpiryAlerts" class="nav-link @(current == "Stock" && currentAction == "ExpiryAlerts" ? "active" : "")">
+                                        <i class="nav-icon bi bi-exclamation-triangle"></i><p>@L.Pick("تنبيهات الصلاحية", "Expiry Alerts")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Stock" asp-action="Shortages" class="nav-link @(current == "Stock" && currentAction == "Shortages" ? "active" : "")">
+                                        <i class="nav-icon bi bi-arrow-down-circle"></i><p>@L.Pick("النواقص", "Shortages")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Counts" asp-action="Index" class="nav-link @(current == "Counts" ? "active" : "")">
+                                        <i class="nav-icon bi bi-clipboard-check"></i><p>@L.Pick("الجرد", "Stock Counts")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Adjustments" asp-action="Index" class="nav-link @(current == "Adjustments" ? "active" : "")">
+                                        <i class="nav-icon bi bi-sliders"></i><p>@L.Pick("التسويات", "Adjustments")</p>
+                                    </a>
+                                </li>
+                                @if (canInventoryAdjust)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Inventory" asp-controller="Stock" asp-action="OpeningImport" class="nav-link @(current == "Stock" && currentAction == "OpeningImport" ? "active" : "")">
+                                            <i class="nav-icon bi bi-file-earmark-excel"></i><p>@L.Pick("رصيد أول المدة", "Opening Stock")</p>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        </li>
+                    }
                     <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-people"></i><p>@L.Pick("العملاء", "Customers")</p></a></li>
                     <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-bar-chart"></i><p>@L.Pick("التقارير", "Reports")</p></a></li>
                     @if (canSettings || canUsers)

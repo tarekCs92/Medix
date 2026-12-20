@@ -1,0 +1,41 @@
+@model AdjustmentDetailDto
+@{
+    ViewData["Title"] = L.Pick($"تسوية: {Model.Number}", $"Adjustment: {Model.Number}");
+    bool canAdjust = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryAdjust);
+    bool isDraft = Model.Status == StockDocumentStatus.Draft;
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="badge @(Model.Status == StockDocumentStatus.Posted ? "text-bg-success" : "text-bg-warning") fs-6">@Model.Status · @Model.Reason</span>
+    <div class="d-flex gap-2">
+        @if (canAdjust && isDraft)
+        {
+            <form asp-action="Post" asp-route-id="@Model.Id" method="post" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-success">@L.Pick("ترحيل", "Post")</button>
+            </form>
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">@L.Pick("إلغاء", "Cancel")</button>
+            </form>
+        }
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-sm table-bordered mb-0">
+            <thead><tr><th>#</th><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("الصلاحية", "Expiry")</th><th>@L.Pick("الكمية", "Qty (Base)")</th><th>@L.Pick("التكلفة", "Cost")</th></tr></thead>
+            <tbody>
+                @foreach (var l in Model.Lines)
+                {
+                    <tr>
+                        <td>@l.LineNo</td>
+                        <td>@l.ProductNameAr (<bdi>@l.ProductCode</bdi>)</td>
+                        <td><bdi>@l.BatchNo</bdi></td>
+                        <td>@(l.ExpiryDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                        <td class="fw-semibold @(l.QtyBase < 0 ? "text-danger" : "text-success")">@(l.QtyBase > 0 ? "+" : "")@l.QtyBase</td>
+                        <td>@l.UnitCostBase.ToString("0.0000")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,122 @@
+@model PagedResult<StockBatchItemDto>
+@{
+    ViewData["Title"] = L.Pick("رصيد المخزون بالتشغيلة", "Stock by Batch");
+    string? search = ViewBag.Search as string;
+    string? expiryStatus = ViewBag.ExpiryStatus as string;
+    bool onlyInStock = ViewBag.OnlyInStock is bool flag && flag;
+    bool canAdjust = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryAdjust);
+    string ExpiryBadge(string s) => s switch
+    {
+        ExpiryStatus.Expired => "text-bg-danger",
+        ExpiryStatus.NearExpiry => "text-bg-warning",
+        ExpiryStatus.Ok => "text-bg-success",
+        _ => "text-bg-secondary",
+    };
+    string ExpiryLabel(string s) => s switch
+    {
+        ExpiryStatus.Expired => L.Pick("منتهي", "Expired"),
+        ExpiryStatus.NearExpiry => L.Pick("قرب انتهاء", "Near Expiry"),
+        ExpiryStatus.Ok => L.Pick("سليم", "OK"),
+        _ => L.Pick("بدون صلاحية", "No Expiry"),
+    };
+}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a asp-action="ExpiryAlerts" class="btn btn-outline-warning btn-sm"><i class="bi bi-exclamation-triangle me-1"></i>@L.Pick("تنبيهات الصلاحية", "Expiry Alerts")</a>
+    <a asp-action="Shortages" class="btn btn-outline-danger btn-sm"><i class="bi bi-arrow-down-circle me-1"></i>@L.Pick("تقرير النواقص", "Shortages")</a>
+    @if (canAdjust)
+    {
+        <a asp-action="OpeningImport" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i>@L.Pick("رصيد أول المدة (Excel)", "Opening Stock (Excel)")</a>
+        <form asp-action="RebuildBalances" method="post" class="d-inline ms-auto"
+              onsubmit="return confirm('@L.Pick("إعادة حساب كل الأرصدة من دفتر الحركات؟", "Rebuild all balances from movements ledger?")');">
+            <button type="submit" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>@L.Pick("إعادة حساب الأرصدة", "Rebuild Balances")</button>
+        </form>
+    }
+</div>
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <input type="text" name="search" value="@search" class="form-control form-control-sm"
+                       placeholder="@L.Pick("ابحث بالصنف أو الكود أو التشغيلة...", "Search product, code, or batch...")" />
+            </div>
+            <div class="col-md-3">
+                <select name="expiryStatus" class="form-select form-select-sm">
+                    <option value="">@L.Pick("كل حالات الصلاحية", "All Expiry States")</option>
+                    <option value="@ExpiryStatus.Expired" selected="@(expiryStatus == ExpiryStatus.Expired)">@L.Pick("منتهي", "Expired")</option>
+                    <option value="@ExpiryStatus.NearExpiry" selected="@(expiryStatus == ExpiryStatus.NearExpiry)">@L.Pick("قرب انتهاء", "Near Expiry")</option>
+                    <option value="@ExpiryStatus.Ok" selected="@(expiryStatus == ExpiryStatus.Ok)">@L.Pick("سليم", "OK")</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <div class="form-check form-check-inline mb-0">
+                    <input type="checkbox" name="onlyInStock" value="true" class="form-check-input" id="onlyInStock" checked="@onlyInStock" />
+                    <input type="hidden" name="onlyInStock" value="false" />
+                    <label class="form-check-label small" for="onlyInStock">@L.Pick("المتوفر فقط", "In stock only")</label>
+                </div>
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">@L.Pick("تصفية", "Filter")</button></div>
+            <div class="col-auto ms-auto small text-secondary">@L.Pick("الإجمالي", "Total"): @Model.TotalCount</div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("التشغيلة", "Batch")</th>
+                    <th>@L.Pick("الصلاحية", "Expiry")</th>
+                    <th>@L.Pick("الرصيد (وحدة أساسية)", "Qty (Base)")</th>
+                    <th>@L.Pick("التكلفة", "Cost")</th>
+                    <th>@L.Pick("سعر البيع", "Sell Price")</th>
+                    <th>@L.Pick("الحالة", "Status")</th>
+                    @if (canAdjust) { <th></th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var b in Model.Items)
+                {
+                    <tr class="@(b.IsBlocked ? "table-secondary" : "")">
+                        <td>
+                            <div class="fw-semibold">@(L.IsRtl ? (string.IsNullOrWhiteSpace(b.ProductNameAr) ? b.ProductNameEn : b.ProductNameAr) : (string.IsNullOrWhiteSpace(b.ProductNameEn) ? b.ProductNameAr : b.ProductNameEn))</div>
+                            <small class="text-secondary"><bdi>@b.ProductCode</bdi></small>
+                        </td>
+                        <td><bdi>@b.BatchNo</bdi></td>
+                        <td>
+                            @if (b.ExpiryDate.HasValue)
+                            {
+                                <div>@b.ExpiryDate.Value.ToString("yyyy-MM-dd")</div>
+                            }
+                            <span class="badge @ExpiryBadge(b.ExpiryStatus)">@ExpiryLabel(b.ExpiryStatus)</span>
+                        </td>
+                        <td class="fw-semibold">@b.QtyBase</td>
+                        <td>@b.UnitCostBase.ToString("0.0000")</td>
+                        <td>@b.SellPrice.ToString("N2")</td>
+                        <td>
+                            @if (b.IsBlocked)
+                            {
+                                <span class="badge text-bg-dark">@L.Pick("محظورة", "Blocked")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-success">@L.Pick("متاحة", "Active")</span>
+                            }
+                        </td>
+                        @if (canAdjust)
+                        {
+                            <td class="text-end">
+                                <form asp-action="ToggleBlock" asp-route-id="@b.BatchId" method="post" class="d-inline">
+                                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                                    <button type="submit" class="btn btn-sm @(b.IsBlocked ? "btn-outline-success" : "btn-outline-danger")">
+                                        @(b.IsBlocked ? L.Pick("فك الحظر", "Unblock") : L.Pick("حظر", "Block"))
+                                    </button>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

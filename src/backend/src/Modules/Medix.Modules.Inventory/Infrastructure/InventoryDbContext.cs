@@ -16,6 +16,10 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<Batch> Batches => Set<Batch>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockCount> StockCounts => Set<StockCount>();
+    public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
+    public DbSet<StockAdjustment> Adjustments => Set<StockAdjustment>();
+    public DbSet<StockAdjustmentLine> AdjustmentLines => Set<StockAdjustmentLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -79,6 +83,97 @@ internal sealed class StockBalanceConfiguration : IEntityTypeConfiguration<Stock
         builder.HasOne<Batch>()
             .WithMany()
             .HasForeignKey(b => b.BatchId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class StockCountConfiguration : IEntityTypeConfiguration<StockCount>
+{
+    public void Configure(EntityTypeBuilder<StockCount> builder)
+    {
+        builder.ToTable("stock_counts", t =>
+        {
+            t.HasCheckConstraint(
+                "ck_stock_counts_scope",
+                $"scope IN ({string.Join(", ", StockCountScope.All.Select(s => $"'{s}'"))})");
+            t.HasCheckConstraint(
+                "ck_stock_counts_status",
+                $"status IN ({string.Join(", ", StockDocumentStatus.All.Select(s => $"'{s}'"))})");
+        });
+
+        builder.Property(c => c.Number).HasMaxLength(64);
+        builder.Property(c => c.Scope).HasMaxLength(16);
+        builder.Property(c => c.Status).HasMaxLength(16);
+        builder.Property(c => c.Notes).HasMaxLength(500);
+
+        builder.HasIndex(c => new { c.TenantId, c.Number })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(c => new { c.BranchId, c.Status });
+
+        builder.HasMany(c => c.Lines)
+            .WithOne()
+            .HasForeignKey(l => l.CountId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class StockCountLineConfiguration : IEntityTypeConfiguration<StockCountLine>
+{
+    public void Configure(EntityTypeBuilder<StockCountLine> builder)
+    {
+        builder.ToTable("stock_count_lines");
+        builder.HasIndex(l => l.CountId);
+
+        builder.HasOne<Batch>()
+            .WithMany()
+            .HasForeignKey(l => l.BatchId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class StockAdjustmentConfiguration : IEntityTypeConfiguration<StockAdjustment>
+{
+    public void Configure(EntityTypeBuilder<StockAdjustment> builder)
+    {
+        builder.ToTable("adjustments", t =>
+        {
+            t.HasCheckConstraint(
+                "ck_adjustments_reason",
+                $"reason IN ({string.Join(", ", StockAdjustmentReason.All.Select(s => $"'{s}'"))})");
+            t.HasCheckConstraint(
+                "ck_adjustments_status",
+                $"status IN ({string.Join(", ", StockDocumentStatus.All.Select(s => $"'{s}'"))})");
+        });
+
+        builder.Property(a => a.Number).HasMaxLength(64);
+        builder.Property(a => a.Reason).HasMaxLength(16);
+        builder.Property(a => a.Status).HasMaxLength(16);
+        builder.Property(a => a.Notes).HasMaxLength(500);
+
+        builder.HasIndex(a => new { a.TenantId, a.Number })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(a => new { a.BranchId, a.Status });
+
+        builder.HasMany(a => a.Lines)
+            .WithOne()
+            .HasForeignKey(l => l.AdjustmentId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class StockAdjustmentLineConfiguration : IEntityTypeConfiguration<StockAdjustmentLine>
+{
+    public void Configure(EntityTypeBuilder<StockAdjustmentLine> builder)
+    {
+        builder.ToTable("adjustment_lines");
+        builder.Property(l => l.UnitCostBase).HasPrecision(18, 4);
+        builder.HasIndex(l => l.AdjustmentId);
+
+        builder.HasOne<Batch>()
+            .WithMany()
+            .HasForeignKey(l => l.BatchId)
             .OnDelete(DeleteBehavior.NoAction);
     }
 }

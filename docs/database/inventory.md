@@ -42,17 +42,17 @@ Indexes: (branch_id, batch_id), (branch_id, product_id, occurred_at), (doc_type,
 | last_movement_at | datetimeoffset | |
 Updated in the same transaction as each movement. Cloud computes its own from pushed movements. Rebuild command available.
 
-## inventory.stock_counts · planned · sync `branch`
+## inventory.stock_counts · implemented: AddCountsAndAdjustments · sync `branch`
 BRANCH + `number`, `scope text` (`full` `partial` `category`), `category_id null`, `status` (`draft` `posted` `cancelled`), `started_at`, `posted_at null`, `posted_by null`, `notes`.
 
-## inventory.stock_count_lines · planned · LINE (in count message)
+## inventory.stock_count_lines · implemented: AddCountsAndAdjustments · LINE (in count message)
 `count_id`, `product_id`, `batch_id`, `system_qty_base int` (snapshot at post), `counted_qty_base int`, `diff_qty_base int`.
 Posting creates `count` movements for each non-zero diff.
 
-## inventory.adjustments · planned · sync `branch`
+## inventory.adjustments · implemented: AddCountsAndAdjustments · sync `branch`
 BRANCH + `number`, `reason` (`damaged` `expired` `lost` `correction` `opening`), `status` (`draft` `posted`), `posted_at`, `notes`.
 
-## inventory.adjustment_lines · planned · LINE
+## inventory.adjustment_lines · implemented: AddCountsAndAdjustments · LINE
 `adjustment_id`, `product_id`, `batch_id`, `qty_base int` (signed), `unit_cost_base`.
 
 ## Rules

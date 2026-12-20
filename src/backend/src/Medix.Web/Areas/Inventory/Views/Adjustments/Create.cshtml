@@ -1,0 +1,49 @@
+@model Medix.Web.Areas.Inventory.Models.CreateAdjustmentViewModel
+@{
+    ViewData["Title"] = L.Pick("تسوية مخزون جديدة", "New Stock Adjustment");
+    var batches = ViewBag.Batches as IReadOnlyList<StockBatchItemDto> ?? [];
+}
+<div class="card card-outline card-primary col-lg-7 p-0">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="mb-3">
+                <label asp-for="BatchId" class="form-label">@L.Pick("التشغيلة", "Batch")</label>
+                <select asp-for="BatchId" class="form-select">
+                    <option value="">@L.Pick("— اختر التشغيلة —", "— Select batch —")</option>
+                    @foreach (var b in batches)
+                    {
+                        <option value="@b.BatchId">@b.ProductNameAr · @b.BatchNo (@(b.ExpiryDate?.ToString("yyyy-MM-dd") ?? "-") · @L.Pick("الرصيد", "Qty"): @b.QtyBase)</option>
+                    }
+                </select>
+                <span asp-validation-for="BatchId" class="text-danger small"></span>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label asp-for="Reason" class="form-label">@L.Pick("السبب", "Reason")</label>
+                    <select asp-for="Reason" class="form-select">
+                        <option value="correction">@L.Pick("تصحيح", "Correction")</option>
+                        <option value="damaged">@L.Pick("تالف", "Damaged")</option>
+                        <option value="expired">@L.Pick("منتهي الصلاحية", "Expired")</option>
+                        <option value="lost">@L.Pick("مفقود", "Lost")</option>
+                        <option value="opening">@L.Pick("رصيد افتتاحي", "Opening")</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="QtyBase" class="form-label">@L.Pick("الكمية (+ إضافة / − خصم)", "Qty (+ add / − remove)")</label>
+                    <input asp-for="QtyBase" type="number" class="form-control" />
+                    <span asp-validation-for="QtyBase" class="text-danger small"></span>
+                </div>
+            </div>
+            <div class="mb-0">
+                <label asp-for="Notes" class="form-label">@L.Pick("ملاحظات", "Notes")</label>
+                <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">@L.Pick("حفظ كمسودة", "Save Draft")</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

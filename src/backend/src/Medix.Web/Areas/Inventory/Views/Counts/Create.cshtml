@@ -1,0 +1,46 @@
+@model Medix.Web.Areas.Inventory.Models.StartStockCountViewModel
+@{
+    ViewData["Title"] = L.Pick("بدء جلسة جرد", "Start Stock Count");
+    var categories = ViewBag.Categories as IReadOnlyList<Medix.Modules.Catalog.Features.CategoryDto> ?? [];
+}
+<div class="card card-outline card-primary col-lg-6 p-0">
+    <form asp-action="Create" method="post" novalidate>
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="mb-3">
+                <label asp-for="Scope" class="form-label">@L.Pick("نطاق الجرد", "Scope")</label>
+                <select asp-for="Scope" class="form-select" id="count-scope">
+                    <option value="full">@L.Pick("جرد كامل للفرع", "Full Branch Count")</option>
+                    <option value="category">@L.Pick("جرد بتصنيف معين", "By Category")</option>
+                </select>
+            </div>
+            <div class="mb-3" id="category-group" style="display:none;">
+                <label asp-for="CategoryId" class="form-label">@L.Pick("التصنيف", "Category")</label>
+                <select asp-for="CategoryId" class="form-select">
+                    <option value="">@L.Pick("— اختر التصنيف —", "— Select category —")</option>
+                    @foreach (var c in categories)
+                    {
+                        <option value="@c.Id">@c.NameAr</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label asp-for="Notes" class="form-label">@L.Pick("ملاحظات", "Notes")</label>
+                <textarea asp-for="Notes" class="form-control" rows="2"></textarea>
+            </div>
+        </div>
+        <div class="card-footer d-flex gap-2">
+            <button type="submit" class="btn btn-primary">@L.Pick("بدء الجرد", "Start Count")</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+        </div>
+    </form>
+</div>
+@section Scripts {
+    <script>
+        $(function () {
+            function toggle() { $('#category-group').toggle($('#count-scope').val() === 'category'); }
+            $('#count-scope').on('change', toggle);
+            toggle();
+        });
+    </script>
+}

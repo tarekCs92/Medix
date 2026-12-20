@@ -7,16 +7,27 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Medix.Modules.Identity.Features;
 
-internal sealed class BranchDirectory(IdentityDbContext db, ITenantContext context) : IBranchDirectory
+internal sealed class BranchDirectory(
+    IdentityDbContext db,
+    ITenantContext context,
+    ISharedSqlSession sqlSession) : IBranchDirectory
 {
-    public Task<BranchSummary?> FindByIdAsync(Guid branchId, CancellationToken cancellationToken) =>
-        db.Branches.AsNoTracking()
-            .Where(b => b.Id == branchId)
-            .Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive))
+    public async Task<BranchSummary?> FindByIdAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        await sqlSession.EnlistAsync(db, cancellationToken);
+
+        var b = await db.Branches.AsNoTracking()
+            .Where(x => x.Id == branchId)
+            .Select(x => new { x.Id, x.Code, x.Name, x.IsMain, x.IsActive, x.Settings })
             .FirstOrDefaultAsync(cancellationToken);
+
+        return b is null ? null : new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings));
+    }
 
     public async Task<BranchSummary?> ResolveBranchAsync(Guid? requestedBranchId, CancellationToken cancellationToken)
     {
+        await sqlSession.EnlistAsync(db, cancellationToken);
+
         if (requestedBranchId is { } req && req != Guid.Empty)
         {
             return await FindByIdAsync(req, cancellationToken);
@@ -31,21 +42,29 @@ internal sealed class BranchDirectory(IdentityDbContext db, ITenantContext conte
             }
         }
 
-        return await db.Branches.AsNoTracking()
+        var main = await db.Branches.AsNoTracking()
             .Where(b => b.IsActive)
             .OrderByDescending(b => b.IsMain)
             .ThenBy(b => b.Code)
-            .Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive))
+            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings })
             .FirstOrDefaultAsync(cancellationToken);
+
+        return main is null ? null : new BranchSummary(main.Id, main.Code, main.Name, main.IsMain, main.IsActive, BranchSettings.Parse(main.Settings));
     }
 
-    public async Task<IReadOnlyList<BranchSummary>> ListActiveAsync(CancellationToken cancellationToken) =>
-        await db.Branches.AsNoTracking()
+    public async Task<IReadOnlyList<BranchSummary>> ListActiveAsync(CancellationToken cancellationToken)
+    {
+        await sqlSession.EnlistAsync(db, cancellationToken);
+
+        var rows = await db.Branches.AsNoTracking()
             .Where(b => b.IsActive)
             .OrderByDescending(b => b.IsMain)
             .ThenBy(b => b.Code)
-            .Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive))
+            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings })
             .ToListAsync(cancellationToken);
+
+        return rows.Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings))).ToList();
+    }
 }
 
 internal sealed class DocumentNumberGenerator(IdentityDbContext db, ISharedSqlSession sqlSession)

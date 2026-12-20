@@ -1,0 +1,44 @@
+@model IReadOnlyList<ReorderItemDto>
+@{
+    ViewData["Title"] = L.Pick("تقرير النواقص وحد الطلب", "Shortages & Reorder Report");
+    bool includeZero = ViewBag.IncludeAllZeroStock is bool z && z;
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <form method="get" class="d-flex align-items-center gap-2">
+        <div class="form-check mb-0">
+            <input type="checkbox" name="includeAllZeroStock" value="true" class="form-check-input" id="incZero" checked="@includeZero" onchange="this.form.submit()" />
+            <label class="form-check-label small" for="incZero">@L.Pick("عرض كل الأصناف اللي رصيدها صفر حتى بدون حد طلب", "Include all zero-stock products")</label>
+        </div>
+    </form>
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع للمخزون", "Back to Stock")</a>
+</div>
+<div class="card card-outline card-danger">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الكود", "Code")</th>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("التصنيف", "Category")</th>
+                    <th>@L.Pick("المتاح حاليًا", "Available")</th>
+                    <th>@L.Pick("حد الطلب", "Reorder Level")</th>
+                    <th>@L.Pick("العجز", "Shortage")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0) { <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد نواقص حاليًا.", "No shortages right now.")</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td><bdi>@item.ProductCode</bdi></td>
+                        <td>@item.ProductNameAr @if (!string.IsNullOrEmpty(item.ProductNameEn)) { <small class="text-secondary">(<bdi>@item.ProductNameEn</bdi>)</small> }</td>
+                        <td>@(item.CategoryNameAr ?? "—")</td>
+                        <td class="fw-semibold @(item.CurrentAvailableQtyBase == 0 ? "text-danger" : "text-warning")">@item.CurrentAvailableQtyBase</td>
+                        <td>@item.ReorderLevelBase</td>
+                        <td class="fw-semibold text-danger">@item.ShortageBase</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,5 +1,7 @@
+using FluentValidation;
 using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Persistence;
+using Medix.Infrastructure.Web;
 using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Inventory.Features;
 using Medix.Modules.Inventory.Infrastructure;
@@ -18,19 +20,127 @@ public static class InventoryModule
     {
         services.AddModuleDbContext<InventoryDbContext>(configuration, InventoryDbContext.SchemaName, order: 40);
         services.AddScoped<IInventoryPoster, InventoryPoster>();
+
         services.AddScoped<ListBatchesHandler>();
+        services.AddScoped<ListStockByBatchHandler>();
+        services.AddScoped<ToggleBatchBlockHandler>();
+        services.AddScoped<RebuildStockBalancesHandler>();
+        services.AddScoped<GetExpiryAlertsHandler>();
+        services.AddScoped<GetReorderReportHandler>();
+
+        services.AddScoped<ListAdjustmentsHandler>();
+        services.AddScoped<GetAdjustmentHandler>();
+        services.AddScoped<CreateAdjustmentHandler>();
+        services.AddScoped<CancelAdjustmentHandler>();
+        services.AddScoped<PostAdjustmentHandler>();
+
+        services.AddScoped<ListStockCountsHandler>();
+        services.AddScoped<GetStockCountHandler>();
+        services.AddScoped<StartStockCountHandler>();
+        services.AddScoped<UpdateStockCountLinesHandler>();
+        services.AddScoped<CancelStockCountHandler>();
+        services.AddScoped<PostStockCountHandler>();
+
+        services.AddScoped<ImportOpeningStockHandler>();
+
+        services.AddValidatorsFromAssemblyContaining<CreateAdjustmentValidator>(includeInternalTypes: true);
         return services;
     }
 
     public static IEndpointRouteBuilder MapInventoryEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/inventory")
-            .WithTags("Inventory")
-            .RequirePermission(Permissions.InventoryView);
+        var group = app.MapGroup("/api/inventory").WithTags("Inventory");
 
-        group.MapGet("/batches", async (Guid? branchId, Guid? productId, ListBatchesHandler handler, CancellationToken ct) =>
+        var view = group.MapGroup("").RequirePermission(Permissions.InventoryView);
+        view.MapGet("/batches", async (Guid? branchId, Guid? productId, ListBatchesHandler handler, CancellationToken ct) =>
                 TypedResults.Ok(await handler.Handle(branchId, productId, ct)))
             .WithName("ListInventoryBatches");
+
+        view.MapGet("/stock", async (
+                Guid? branchId, string? search, bool? onlyInStock, string? expiryStatus, bool? includeBlocked,
+                int? page, int? pageSize, ListStockByBatchHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(
+                    branchId, search, onlyInStock ?? false, expiryStatus, includeBlocked ?? true,
+                    page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListStockByBatch");
+
+        view.MapGet("/alerts/expiry", async (Guid? branchId, GetExpiryAlertsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, ct)))
+            .WithName("GetExpiryAlerts");
+
+        view.MapGet("/reports/shortages", async (Guid? branchId, bool? includeAllZeroStock, GetReorderReportHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, includeAllZeroStock ?? false, ct)))
+            .WithName("GetReorderReport");
+
+        view.MapGet("/adjustments", async (string? reason, string? status, int? page, int? pageSize, ListAdjustmentsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(reason, status, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListAdjustments");
+        view.MapGet("/adjustments/{id:guid}", async (Guid id, GetAdjustmentHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetAdjustment");
+
+        view.MapGet("/counts", async (string? status, int? page, int? pageSize, ListStockCountsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(status, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListStockCounts");
+        view.MapGet("/counts/{id:guid}", async (Guid id, GetStockCountHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetStockCount");
+
+        var adjust = group.MapGroup("").RequirePermission(Permissions.InventoryAdjust);
+        adjust.MapPost("/batches/{id:guid}/toggle-block", async (Guid id, ToggleBatchBlockHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("ToggleBatchBlock");
+
+        adjust.MapPost("/balances/rebuild", async (Guid? branchId, RebuildStockBalancesHandler handler, CancellationToken ct) =>
+                (await handler.Handle(branchId, ct)).ToHttpResult())
+            .WithName("RebuildStockBalances");
+
+        adjust.MapGet("/opening-stock/template", () =>
+                Results.File(
+                    OpeningStockTemplateGenerator.BuildXlsx(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "medix-opening-stock-template.xlsx"))
+            .WithName("DownloadOpeningStockTemplate");
+
+        adjust.MapPost("/opening-stock/import", async (Guid? branchId, IFormFile file, ImportOpeningStockHandler handler, CancellationToken ct) =>
+            {
+                if (file is null || file.Length == 0)
+                {
+                    return Error.Validation("inventory.empty_file", "اختر ملف Excel أو CSV").ToProblem();
+                }
+
+                await using var stream = file.OpenReadStream();
+                return (await handler.Handle(branchId, stream, file.FileName, ct)).ToHttpResult();
+            })
+            .DisableAntiforgery()
+            .WithName("ImportOpeningStock");
+
+        adjust.MapPost("/adjustments", async (CreateAdjustmentRequest request, CreateAdjustmentHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreateAdjustmentRequest>()
+            .WithName("CreateAdjustment");
+        adjust.MapPost("/adjustments/{id:guid}/post", async (Guid id, PostAdjustmentHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("PostAdjustment");
+        adjust.MapPost("/adjustments/{id:guid}/cancel", async (Guid id, CancelAdjustmentHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToNoContentResult())
+            .WithName("CancelAdjustment");
+
+        var count = group.MapGroup("").RequirePermission(Permissions.InventoryCount);
+        count.MapPost("/counts", async (StartStockCountRequest request, StartStockCountHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<StartStockCountRequest>()
+            .WithName("StartStockCount");
+        count.MapPut("/counts/{id:guid}/lines", async (Guid id, UpdateStockCountLinesRequest request, UpdateStockCountLinesHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<UpdateStockCountLinesRequest>()
+            .WithName("UpdateStockCountLines");
+        count.MapPost("/counts/{id:guid}/post", async (Guid id, PostStockCountHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("PostStockCount");
+        count.MapPost("/counts/{id:guid}/cancel", async (Guid id, CancelStockCountHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToNoContentResult())
+            .WithName("CancelStockCount");
 
         return app;
     }

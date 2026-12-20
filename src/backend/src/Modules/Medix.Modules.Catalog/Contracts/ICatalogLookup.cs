@@ -19,7 +19,11 @@ public sealed record ProductCatalogInfo(
     Guid PriceUnitId,
     int PriceUnitFactor,
     decimal? OfficialPrice,
-    IReadOnlyList<ProductUnitInfo> Units);
+    IReadOnlyList<ProductUnitInfo> Units,
+    Guid? CategoryId = null,
+    string? CategoryNameAr = null,
+    int ReorderLevelBase = 0,
+    bool IsActive = true);
 
 public sealed record ProductQuickPickDto(
     Guid Id,
@@ -39,6 +43,14 @@ public interface ICatalogLookup
 {
     Task<IReadOnlyDictionary<Guid, ProductCatalogInfo>> GetProductsByIdsAsync(
         IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, ProductCatalogInfo>> GetProductsByCodesAsync(
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ProductCatalogInfo>> ListActiveProductsAsync(
+        Guid? categoryId,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ProductQuickPickDto>> QuickSearchAsync(

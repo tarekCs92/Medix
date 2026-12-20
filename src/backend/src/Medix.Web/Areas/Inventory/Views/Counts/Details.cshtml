@@ -1,0 +1,88 @@
+@model StockCountDetailDto
+@{
+    ViewData["Title"] = L.Pick($"جرد: {Model.Number}", $"Stock Count: {Model.Number}");
+    bool canCount = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryCount);
+    bool isDraft = Model.Status == StockDocumentStatus.Draft;
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="badge @(Model.Status == StockDocumentStatus.Posted ? "text-bg-success" : "text-bg-warning") fs-6">@Model.Status · @Model.Scope</span>
+    <div class="d-flex gap-2">
+        @if (canCount && isDraft)
+        {
+            <form asp-action="Post" asp-route-id="@Model.Id" method="post" class="d-inline"
+                  onsubmit="return confirm('@L.Pick("ترحيل الجرد وتعديل الأرصدة حسب الفرق؟", "Post count and adjust balances for variances?")');">
+                <button type="submit" class="btn btn-sm btn-success">@L.Pick("ترحيل الجرد", "Post Count")</button>
+            </form>
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="d-inline">
+                <button type="submit" class="btn btn-sm btn-outline-danger">@L.Pick("إلغاء", "Cancel")</button>
+            </form>
+        }
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+    </div>
+</div>
+<form asp-action="SaveLines" asp-route-id="@Model.Id" method="post">
+    <div class="card card-outline card-primary">
+        <div class="card-body p-0 table-responsive">
+            <table class="table table-sm table-bordered align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>@L.Pick("الصنف", "Product")</th>
+                        <th>@L.Pick("التشغيلة", "Batch")</th>
+                        <th>@L.Pick("الصلاحية", "Expiry")</th>
+                        <th>@L.Pick("الدفتري", "System")</th>
+                        <th>@L.Pick("المعدود", "Counted")</th>
+                        <th>@L.Pick("الفرق", "Variance")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < Model.Lines.Count; i++)
+                    {
+                        var l = Model.Lines[i];
+                        <tr>
+                            <td>@l.LineNo</td>
+                            <td>@l.ProductNameAr (<bdi>@l.ProductCode</bdi>)</td>
+                            <td><bdi>@l.BatchNo</bdi></td>
+                            <td>@(l.ExpiryDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                            <td class="sys-qty">@l.SystemQtyBase</td>
+                            <td style="width:130px;">
+                                @if (isDraft && canCount)
+                                {
+                                    <input type="hidden" name="lines[@i].LineId" value="@l.Id" />
+                                    <input type="number" name="lines[@i].CountedQtyBase" value="@l.CountedQtyBase" min="0" class="form-control form-control-sm counted-input" />
+                                }
+                                else
+                                {
+                                    @l.CountedQtyBase
+                                }
+                            </td>
+                            <td class="diff-cell fw-semibold @(l.DiffQtyBase < 0 ? "text-danger" : l.DiffQtyBase > 0 ? "text-success" : "")">@(l.DiffQtyBase > 0 ? "+" : "")@l.DiffQtyBase</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (isDraft && canCount)
+        {
+            <div class="card-footer">
+                <button type="submit" class="btn btn-primary btn-sm">@L.Pick("حفظ الكميات", "Save Quantities")</button>
+            </div>
+        }
+    </div>
+</form>
+@section Scripts {
+    <script>
+        $(function () {
+            $(document).on('input', '.counted-input', function () {
+                var $tr = $(this).closest('tr');
+                var sys = parseInt($tr.find('.sys-qty').text(), 10) || 0;
+                var cnt = parseInt($(this).val(), 10) || 0;
+                var diff = cnt - sys;
+                $tr.find('.diff-cell')
+                    .text((diff > 0 ? '+' : '') + diff)
+                    .toggleClass('text-danger', diff < 0)
+                    .toggleClass('text-success', diff > 0);
+            });
+        });
+    </script>
+}

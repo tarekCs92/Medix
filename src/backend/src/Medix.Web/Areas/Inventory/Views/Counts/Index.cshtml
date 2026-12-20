@@ -1,0 +1,31 @@
+@model PagedResult<StockCountListItemDto>
+@{
+    ViewData["Title"] = L.Pick("الجرد", "Stock Counts");
+    bool canCount = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryCount);
+}
+@if (canCount)
+{
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>@L.Pick("بدء جرد جديد", "Start New Count")</a>
+    </div>
+}
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>@L.Pick("الرقم", "Number")</th><th>@L.Pick("النطاق", "Scope")</th><th>@L.Pick("التشغيلات", "Batches")</th><th>@L.Pick("الحالة", "Status")</th><th>@L.Pick("تاريخ البدء", "Started")</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@c.Number</bdi></td>
+                        <td>@c.Scope</td>
+                        <td>@c.LinesCount</td>
+                        <td><span class="badge @(c.Status == StockDocumentStatus.Posted ? "text-bg-success" : c.Status == StockDocumentStatus.Draft ? "text-bg-warning" : "text-bg-secondary")">@c.Status</span></td>
+                        <td>@c.StartedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="text-end"><a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@L.Pick("فتح", "Open")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
