@@ -1,6 +1,6 @@
 # Schema `treasury`
 
-## treasury.shifts · planned · sync `branch`
+## treasury.shifts · implemented: InitialTreasury · sync `branch`
 BRANCH +
 | column | type | notes |
 |---|---|---|
@@ -17,7 +17,7 @@ BRANCH +
 | notes | text null | |
 One open shift per user per branch. Synced when opened and again when closed.
 
-## treasury.cash_movements · planned · sync `ledger`
+## treasury.cash_movements · implemented: InitialTreasury · sync `ledger`
 LEDGER + `shift_id`, `type` (`sale` `sale_return` `customer_payment` `supplier_payment` `purchase_cash` `expense` `income` `deposit`), `method` (`cash` `card`), `amount numeric(18,2)` (+ in, − out), `doc_type`, `doc_id`, `occurred_at`, `note`.
 
 ## Later

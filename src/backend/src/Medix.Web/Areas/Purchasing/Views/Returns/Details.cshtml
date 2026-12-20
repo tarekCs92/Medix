@@ -1,0 +1,58 @@
+@model PurchaseReturnDetailDto
+@{
+    ViewData["Title"] = L.Pick($"مرتجع شراء {Model.Number}", $"Purchase Return {Model.Number}");
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+        <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع", "Back")
+    </a>
+    @if (Model.Status == PurchaseReturnStatus.Draft)
+    {
+        <div class="d-flex gap-2">
+            <form asp-action="Post" asp-route-id="@Model.Id" method="post">
+                <button type="submit" class="btn btn-success btn-sm">@L.Pick("ترحيل المرتجع", "Post Return")</button>
+            </form>
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post">
+                <button type="submit" class="btn btn-outline-danger btn-sm">@L.Pick("إلغاء", "Cancel")</button>
+            </form>
+        </div>
+    }
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الموزع", "Supplier")</div><div class="fw-bold">@Model.SupplierName</div></div></div>
+    <div class="col-md-3"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("التسوية", "Settlement")</div><div class="fw-bold">@Model.Settlement</div></div></div>
+    <div class="col-md-3"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الحالة", "Status")</div><div class="fw-bold">@Model.Status</div></div></div>
+    <div class="col-md-3"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الإجمالي", "Total")</div><div class="fs-5 fw-bold text-primary">@Model.Total.ToString("0.00")</div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("الوحدة", "Unit")</th>
+                    <th>@L.Pick("الكمية", "Qty")</th>
+                    <th>@L.Pick("التكلفة", "Cost")</th>
+                    <th>@L.Pick("السبب", "Reason")</th>
+                    <th>@L.Pick("الإجمالي", "Total")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Model.Lines)
+                {
+                    <tr>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn)</td>
+                        <td>@l.UnitName</td>
+                        <td>@l.Qty.ToString("0.###")</td>
+                        <td>@l.UnitCost.ToString("0.0000")</td>
+                        <td>@(l.Reason ?? "-")</td>
+                        <td class="fw-bold">@l.LineTotal.ToString("0.00")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,60 @@
+@model PagedResult<SalesReturnListItemDto>
+@{
+    ViewData["Title"] = L.Pick("مرتجعات البيع", "Sales Returns");
+    string? search = ViewBag.Search as string;
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">@L.Pick("بحث برقم المرتجع", "Return Number")</label>
+                <input type="text" name="search" value="@search" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">@L.Pick("بحث", "Search")</button>
+            </div>
+            <div class="col-md-6 text-end">
+                <a asp-action="Create" class="btn btn-primary">
+                    <i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع بيع جديد", "New Sales Return")
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الرقم", "Number")</th>
+                    <th>@L.Pick("التاريخ", "Date")</th>
+                    <th>@L.Pick("طريقة الرد", "Refund")</th>
+                    <th>@L.Pick("الأسطر", "Lines")</th>
+                    <th>@L.Pick("الإجمالي", "Total")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد مرتجعات بيع.", "No sales returns found.")</td></tr>
+                }
+                @foreach (var r in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold"><bdi>@r.Number</bdi></td>
+                        <td class="small">@r.IssuedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@r.RefundMethod</td>
+                        <td>@r.LineCount</td>
+                        <td class="fw-bold text-danger">@r.Total.ToString("0.00")</td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@r.Id" class="btn btn-sm btn-outline-primary">@L.Pick("عرض", "View")</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -18,6 +18,8 @@ public sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> op
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<SupplierLedgerEntry> SupplierLedger => Set<SupplierLedgerEntry>();
+    public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
+    public DbSet<PurchaseReturnLine> PurchaseReturnLines => Set<PurchaseReturnLine>();
 }
 
 internal sealed class SupplierConfiguration : IEntityTypeConfiguration<Supplier>
@@ -145,5 +147,59 @@ internal sealed class SupplierLedgerEntryConfiguration : IEntityTypeConfiguratio
             .WithMany()
             .HasForeignKey(e => e.SupplierId)
             .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class PurchaseReturnConfiguration : IEntityTypeConfiguration<PurchaseReturn>
+{
+    public void Configure(EntityTypeBuilder<PurchaseReturn> builder)
+    {
+        builder.ToTable("purchase_returns", t =>
+        {
+            t.HasCheckConstraint(
+                "ck_purchase_returns_status",
+                $"status IN ({string.Join(", ", PurchaseReturnStatus.All.Select(s => $"'{s}'"))})");
+            t.HasCheckConstraint(
+                "ck_purchase_returns_settlement",
+                $"settlement IN ({string.Join(", ", PurchaseReturnSettlement.All.Select(s => $"'{s}'"))})");
+        });
+
+        builder.Property(r => r.Number).HasMaxLength(64);
+        builder.Property(r => r.Status).HasMaxLength(16);
+        builder.Property(r => r.Settlement).HasMaxLength(16);
+        builder.Property(r => r.Total).HasPrecision(18, 2);
+        builder.Property(r => r.Notes).HasMaxLength(500);
+
+        builder.HasIndex(r => new { r.TenantId, r.Number })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(r => new { r.BranchId, r.ReturnDate });
+        builder.HasIndex(r => r.SupplierId);
+
+        builder.HasOne<Supplier>()
+            .WithMany()
+            .HasForeignKey(r => r.SupplierId)
+            .OnDelete(DeleteBehavior.NoAction);
+
+        builder.HasMany(r => r.Lines)
+            .WithOne()
+            .HasForeignKey(l => l.PurchaseReturnId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PurchaseReturnLineConfiguration : IEntityTypeConfiguration<PurchaseReturnLine>
+{
+    public void Configure(EntityTypeBuilder<PurchaseReturnLine> builder)
+    {
+        builder.ToTable("purchase_return_lines");
+
+        builder.Property(l => l.Qty).HasPrecision(18, 3);
+        builder.Property(l => l.UnitCost).HasPrecision(18, 4);
+        builder.Property(l => l.LineTotal).HasPrecision(18, 2);
+        builder.Property(l => l.Reason).HasMaxLength(200);
+
+        builder.HasIndex(l => l.PurchaseReturnId);
+        builder.HasIndex(l => l.ProductId);
     }
 }

@@ -5,7 +5,10 @@ namespace Medix.Modules.Identity.Contracts;
 public sealed record BranchSettings(
     int NearExpiryDays = 60,
     decimal PriceRounding = 0.25m,
-    bool AllowNegativeStock = false)
+    bool AllowNegativeStock = false,
+    decimal MaxCashierDiscountPercent = 10m,
+    string? ReceiptHeader = null,
+    string? ReceiptFooter = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -33,6 +36,7 @@ public sealed record BranchSettings(
             {
                 NearExpiryDays = parsed.NearExpiryDays > 0 ? parsed.NearExpiryDays : 60,
                 PriceRounding = parsed.PriceRounding > 0m ? parsed.PriceRounding : 0.25m,
+                MaxCashierDiscountPercent = Math.Clamp(parsed.MaxCashierDiscountPercent, 0m, 100m),
             };
         }
         catch (JsonException)
@@ -42,7 +46,15 @@ public sealed record BranchSettings(
     }
 }
 
-public sealed record BranchSummary(Guid Id, string Code, string Name, bool IsMain, bool IsActive, BranchSettings Settings);
+public sealed record BranchSummary(
+    Guid Id,
+    string Code,
+    string Name,
+    bool IsMain,
+    bool IsActive,
+    BranchSettings Settings,
+    string? Address = null,
+    string? Phone = null);
 
 /// <summary>Public read contract for tenant branches.</summary>
 public interface IBranchDirectory

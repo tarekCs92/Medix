@@ -1,0 +1,61 @@
+@model SalesReturnDetailDto
+@{
+    ViewData["Title"] = L.Pick($"مرتجع بيع {Model.Number}", $"Sales Return {Model.Number}");
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+        <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع", "Back")
+    </a>
+    @if (Model.OriginalInvoiceId.HasValue)
+    {
+        <a asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.OriginalInvoiceId" class="btn btn-outline-primary btn-sm">
+            @L.Pick("الفاتورة الأصلية", "Original Invoice")
+        </a>
+    }
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الرقم", "Number")</div><div class="fw-bold"><bdi>@Model.Number</bdi></div></div></div>
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("طريقة رد المبلغ", "Refund Method")</div><div class="fw-bold">@Model.RefundMethod</div></div></div>
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الإجمالي", "Total")</div><div class="fs-5 fw-bold text-danger">@Model.Total.ToString("0.00")</div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("الوحدة", "Unit")</th>
+                    <th>@L.Pick("الكمية", "Qty")</th>
+                    <th>@L.Pick("السعر", "Price")</th>
+                    <th>@L.Pick("إرجاع للمخزون", "Restock")</th>
+                    <th>@L.Pick("الإجمالي", "Total")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Model.Lines)
+                {
+                    <tr>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn)</td>
+                        <td>@l.UnitName</td>
+                        <td>@l.Qty.ToString("0.###")</td>
+                        <td>@l.UnitPrice.ToString("0.00")</td>
+                        <td>
+                            @if (l.Restock)
+                            {
+                                <span class="badge text-bg-success">@L.Pick("نعم", "Yes")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">@L.Pick("تالف / لا", "Damaged")</span>
+                            }
+                        </td>
+                        <td class="fw-bold">@l.LineTotal.ToString("0.00")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

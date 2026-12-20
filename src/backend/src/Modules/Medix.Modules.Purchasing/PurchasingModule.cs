@@ -35,6 +35,12 @@ public static class PurchasingModule
         services.AddScoped<ListSupplierPaymentsHandler>();
         services.AddScoped<CreateSupplierPaymentHandler>();
 
+        services.AddScoped<ListPurchaseReturnsHandler>();
+        services.AddScoped<GetPurchaseReturnHandler>();
+        services.AddScoped<CreatePurchaseReturnHandler>();
+        services.AddScoped<CancelPurchaseReturnHandler>();
+        services.AddScoped<PostPurchaseReturnHandler>();
+
         services.AddValidatorsFromAssemblyContaining<CreateSupplierValidator>(includeInternalTypes: true);
         return services;
     }
@@ -65,6 +71,13 @@ public static class PurchasingModule
                 TypedResults.Ok(await handler.Handle(supplierId, page ?? 1, pageSize ?? 50, ct)))
             .WithName("ListSupplierPayments");
 
+        view.MapGet("/returns", async (Guid? supplierId, string? status, int? page, int? pageSize, ListPurchaseReturnsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(supplierId, status, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListPurchaseReturns");
+        view.MapGet("/returns/{id:guid}", async (Guid id, GetPurchaseReturnHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetPurchaseReturn");
+
         var post = group.MapGroup("").RequirePermission(Permissions.PurchasingPost);
         post.MapPost("/suppliers", async (CreateSupplierRequest request, CreateSupplierHandler handler, CancellationToken ct) =>
                 (await handler.Handle(request, ct)).ToHttpResult())
@@ -94,6 +107,18 @@ public static class PurchasingModule
                 (await handler.Handle(request, ct)).ToHttpResult())
             .WithValidation<CreateSupplierPaymentRequest>()
             .WithName("CreateSupplierPayment");
+
+        var returns = group.MapGroup("").RequirePermission(Permissions.PurchasingReturn);
+        returns.MapPost("/returns", async (CreatePurchaseReturnRequest request, CreatePurchaseReturnHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreatePurchaseReturnRequest>()
+            .WithName("CreatePurchaseReturn");
+        returns.MapPost("/returns/{id:guid}/post", async (Guid id, PostPurchaseReturnHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("PostPurchaseReturn");
+        returns.MapPost("/returns/{id:guid}/cancel", async (Guid id, CancelPurchaseReturnHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToNoContentResult())
+            .WithName("CancelPurchaseReturn");
 
         return app;
     }

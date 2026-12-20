@@ -1,0 +1,79 @@
+@model PagedResult<CustomerPaymentDto>
+@{
+    ViewData["Title"] = L.Pick("تحصيل العملاء", "Customer Payments");
+    var customers = ViewBag.Customers as IReadOnlyList<CustomerDto> ?? [];
+    Guid? selectedCustomerId = ViewBag.CustomerId as Guid?;
+}
+
+<div class="card card-primary card-outline mb-3">
+    <div class="card-header">
+        <h5 class="card-title mb-0">@L.Pick("تسجيل دفعة تحصيل جديدة", "Collect Customer Payment")</h5>
+    </div>
+    <div class="card-body">
+        <form asp-action="CollectPayment" method="post" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">@L.Pick("العميل", "Customer")</label>
+                <select name="customerId" class="form-select" required>
+                    <option value="">@L.Pick("اختر العميل...", "Select customer...")</option>
+                    @foreach (var c in customers)
+                    {
+                        <option value="@c.Id" selected="@(selectedCustomerId == c.Id)">@c.Name (@c.Balance.ToString("0.00"))</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@L.Pick("المبلغ", "Amount")</label>
+                <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@L.Pick("الطريقة", "Method")</label>
+                <select name="method" class="form-select">
+                    <option value="cash">@L.Pick("كاش", "Cash")</option>
+                    <option value="card">@L.Pick("فيزا", "Card")</option>
+                    <option value="wallet">@L.Pick("محفظة", "Wallet")</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@L.Pick("ملاحظات", "Notes")</label>
+                <input type="text" name="notes" class="form-control" maxlength="500" />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-success w-100">@L.Pick("تسجيل التحصيل", "Collect")</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الرقم", "Number")</th>
+                    <th>@L.Pick("التاريخ", "Date")</th>
+                    <th>@L.Pick("العميل", "Customer")</th>
+                    <th>@L.Pick("الطريقة", "Method")</th>
+                    <th>@L.Pick("المبلغ", "Amount")</th>
+                    <th>@L.Pick("ملاحظات", "Notes")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد تحصيلات مسجلة.", "No payments recorded.")</td></tr>
+                }
+                @foreach (var p in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold"><bdi>@p.Number</bdi></td>
+                        <td class="small">@p.ReceivedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@p.CustomerName</td>
+                        <td>@p.Method</td>
+                        <td class="fw-bold text-success">@p.Amount.ToString("0.00")</td>
+                        <td>@(p.Notes ?? "-")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

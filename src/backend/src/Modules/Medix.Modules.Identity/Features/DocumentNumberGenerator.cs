@@ -18,10 +18,10 @@ internal sealed class BranchDirectory(
 
         var b = await db.Branches.AsNoTracking()
             .Where(x => x.Id == branchId)
-            .Select(x => new { x.Id, x.Code, x.Name, x.IsMain, x.IsActive, x.Settings })
+            .Select(x => new { x.Id, x.Code, x.Name, x.IsMain, x.IsActive, x.Settings, x.Address, x.Phone })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return b is null ? null : new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings));
+        return b is null ? null : new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings), b.Address, b.Phone);
     }
 
     public async Task<BranchSummary?> ResolveBranchAsync(Guid? requestedBranchId, CancellationToken cancellationToken)
@@ -46,10 +46,10 @@ internal sealed class BranchDirectory(
             .Where(b => b.IsActive)
             .OrderByDescending(b => b.IsMain)
             .ThenBy(b => b.Code)
-            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings })
+            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings, b.Address, b.Phone })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return main is null ? null : new BranchSummary(main.Id, main.Code, main.Name, main.IsMain, main.IsActive, BranchSettings.Parse(main.Settings));
+        return main is null ? null : new BranchSummary(main.Id, main.Code, main.Name, main.IsMain, main.IsActive, BranchSettings.Parse(main.Settings), main.Address, main.Phone);
     }
 
     public async Task<IReadOnlyList<BranchSummary>> ListActiveAsync(CancellationToken cancellationToken)
@@ -60,10 +60,10 @@ internal sealed class BranchDirectory(
             .Where(b => b.IsActive)
             .OrderByDescending(b => b.IsMain)
             .ThenBy(b => b.Code)
-            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings })
+            .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings, b.Address, b.Phone })
             .ToListAsync(cancellationToken);
 
-        return rows.Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings))).ToList();
+        return rows.Select(b => new BranchSummary(b.Id, b.Code, b.Name, b.IsMain, b.IsActive, BranchSettings.Parse(b.Settings), b.Address, b.Phone)).ToList();
     }
 }
 

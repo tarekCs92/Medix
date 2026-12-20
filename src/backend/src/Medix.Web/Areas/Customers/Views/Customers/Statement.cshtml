@@ -1,0 +1,52 @@
+@model CustomerStatementDto
+@{
+    ViewData["Title"] = L.Pick($"كشف حساب: {Model.Customer.Name}", $"Statement: {Model.Customer.Name}");
+    var c = Model.Customer;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+        <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للعملاء", "Back")
+    </a>
+    <a asp-action="Payments" asp-route-customerId="@c.Id" class="btn btn-success btn-sm">
+        <i class="bi bi-cash-coin me-1"></i>@L.Pick("تحصيل دفعة", "Collect Payment")
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("العميل", "Customer")</div><div class="fw-bold">@c.Name (<bdi>@c.Code</bdi>)</div></div></div>
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("حد الائتمان", "Credit Limit")</div><div class="fw-bold">@(c.CreditLimit?.ToString("0.00") ?? L.Pick("مفتوح", "Unlimited"))</div></div></div>
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الرصيد الحالي", "Current Balance")</div><div class="fs-5 fw-bold @(c.Balance > 0 ? "text-danger" : "text-success")">@c.Balance.ToString("0.00")</div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("التاريخ", "Date")</th>
+                    <th>@L.Pick("النوع", "Type")</th>
+                    <th>@L.Pick("المبلغ", "Amount")</th>
+                    <th>@L.Pick("الرصيد", "Balance")</th>
+                    <th>@L.Pick("البيان", "Note")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Entries.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-secondary py-4">@L.Pick("لا توجد حركات مسجلة.", "No ledger entries.")</td></tr>
+                }
+                @foreach (var e in Model.Entries)
+                {
+                    <tr>
+                        <td class="small">@e.OccurredAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td><bdi>@e.EntryType</bdi></td>
+                        <td class="fw-semibold @(e.Amount > 0 ? "text-danger" : "text-success")">@e.Amount.ToString("0.00")</td>
+                        <td class="fw-bold">@e.RunningBalance.ToString("0.00")</td>
+                        <td><bdi>@(e.Note ?? e.DocType)</bdi></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,56 @@
+@model CustomerDto
+@{
+    ViewData["Title"] = L.Pick($"تعديل عميل: {Model.Name}", $"Edit Customer: {Model.Name}");
+}
+
+<div class="card card-primary card-outline">
+    <div class="card-body">
+        <form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label fw-semibold small">@L.Pick("الكود", "Code")</label>
+                <input type="text" value="@Model.Code" class="form-control" dir="ltr" disabled />
+            </div>
+            <div class="col-md-5">
+                <label class="form-label fw-semibold small">@L.Pick("الاسم", "Name")</label>
+                <input type="text" name="name" value="@Model.Name" class="form-control" required maxlength="200" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold small">@L.Pick("التليفون", "Phone")</label>
+                <input type="text" name="phone" value="@Model.Phone" class="form-control" dir="ltr" maxlength="32" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-semibold small">@L.Pick("تليفون إضافي", "Phone 2")</label>
+                <input type="text" name="phone2" value="@Model.Phone2" class="form-control" dir="ltr" maxlength="32" />
+            </div>
+            <div class="col-md-8">
+                <label class="form-label fw-semibold small">@L.Pick("العنوان", "Address")</label>
+                <input type="text" name="address" value="@Model.Address" class="form-control" maxlength="300" />
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+                <div class="form-check mb-2">
+                    <input type="checkbox" name="allowCredit" value="true" id="allowCredit" class="form-check-input" checked="@Model.AllowCredit" />
+                    <label for="allowCredit" class="form-check-label fw-semibold">@L.Pick("السماح بالبيع الآجل", "Allow Credit")</label>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label fw-semibold small">@L.Pick("حد الائتمان", "Credit Limit")</label>
+                <input type="number" step="0.01" min="0" name="creditLimit" value="@(Model.CreditLimit?.ToString("0.00"))" class="form-control" />
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+                <div class="form-check mb-2">
+                    <input type="checkbox" name="isActive" value="true" id="isActive" class="form-check-input" checked="@Model.IsActive" />
+                    <label for="isActive" class="form-check-label fw-semibold">@L.Pick("نشط", "Active")</label>
+                </div>
+            </div>
+            <div class="col-md-12">
+                <label class="form-label fw-semibold small">@L.Pick("ملاحظات", "Notes")</label>
+                <input type="text" name="notes" value="@Model.Notes" class="form-control" maxlength="500" />
+            </div>
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">@L.Pick("حفظ التعديلات", "Save Changes")</button>
+                <a asp-action="Statement" asp-route-id="@Model.Id" class="btn btn-outline-primary">@L.Pick("كشف حساب", "Statement")</a>
+                <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+            </div>
+        </form>
+    </div>
+</div>

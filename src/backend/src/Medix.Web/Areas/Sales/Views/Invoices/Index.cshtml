@@ -1,0 +1,76 @@
+@model PagedResult<SalesInvoiceListItemDto>
+@{
+    ViewData["Title"] = L.Pick("فواتير البيع", "Sales Invoices");
+    string? search = ViewBag.Search as string;
+    Guid? shiftId = ViewBag.ShiftId as Guid?;
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">@L.Pick("بحث برقم الفاتورة", "Invoice Number")</label>
+                <input type="text" name="search" value="@search" class="form-control" placeholder="B01-S26-..." />
+            </div>
+            @if (shiftId.HasValue)
+            {
+                <input type="hidden" name="shiftId" value="@shiftId" />
+            }
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">@L.Pick("بحث", "Search")</button>
+            </div>
+            <div class="col-md-6 text-end">
+                <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-success">
+                    <i class="bi bi-cart3 me-1"></i>@L.Pick("فاتورة بيع جديدة", "New Sale (POS)")
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الرقم", "Number")</th>
+                    <th>@L.Pick("التاريخ", "Date")</th>
+                    <th>@L.Pick("الأسطر", "Lines")</th>
+                    <th>@L.Pick("الخصم", "Discount")</th>
+                    <th>@L.Pick("الإجمالي", "Total")</th>
+                    <th>@L.Pick("المدفوع", "Paid")</th>
+                    <th>@L.Pick("الباقي", "Change")</th>
+                    <th>@L.Pick("الطباعة", "Prints")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="9" class="text-center text-secondary py-4">@L.Pick("لا توجد فواتير بيع.", "No sales invoices found.")</td></tr>
+                }
+                @foreach (var inv in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold"><bdi>@inv.Number</bdi></td>
+                        <td class="small">@inv.IssuedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@inv.LineCount</td>
+                        <td>@inv.DiscountTotal.ToString("0.00")</td>
+                        <td class="fw-bold">@inv.Total.ToString("0.00")</td>
+                        <td>@inv.PaidTotal.ToString("0.00")</td>
+                        <td>@inv.ChangeDue.ToString("0.00")</td>
+                        <td>@inv.PrintedCount</td>
+                        <td class="text-end text-nowrap">
+                            <a asp-area="Sales" asp-controller="Pos" asp-action="Receipt" asp-route-id="@inv.Id" asp-route-autoprint="true" target="_blank" class="btn btn-sm btn-outline-secondary" title="@L.Pick("طباعة", "Print")">
+                                <i class="bi bi-printer"></i>
+                            </a>
+                            <a asp-action="Details" asp-route-id="@inv.Id" class="btn btn-sm btn-outline-primary">
+                                @L.Pick("عرض", "View")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

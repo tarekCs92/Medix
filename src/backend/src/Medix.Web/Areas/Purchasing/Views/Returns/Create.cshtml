@@ -1,0 +1,154 @@
+@using System.Text.Json
+@using Medix.Modules.Purchasing.Features
+@{
+    ViewData["Title"] = L.Pick("مرتجع شراء جديد", "New Purchase Return");
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    var cfg = new
+    {
+        searchUrl = Url.Action("SearchBatches", "Returns", new { area = "Purchasing" }),
+        createUrl = Url.Action("Create", "Returns", new { area = "Purchasing" }),
+        isRtl = L.IsRtl,
+    };
+}
+
+@Html.AntiForgeryToken()
+
+<div class="card card-primary card-outline mb-3">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">@L.Pick("الموزع", "Supplier")</label>
+                <select id="pr-supplier" class="form-select" required>
+                    <option value="">@L.Pick("اختر الموزع...", "Select supplier...")</option>
+                    @foreach (var s in suppliers)
+                    {
+                        <option value="@s.Id">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@L.Pick("طريقة التسوية", "Settlement")</label>
+                <select id="pr-settlement" class="form-select">
+                    <option value="credit_note">@L.Pick("خصم من حساب الموزع", "Credit Note")</option>
+                    <option value="cash">@L.Pick("استرداد نقدي بالوردية", "Cash Refund")</option>
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">@L.Pick("ملاحظات", "Notes")</label>
+                <input type="text" id="pr-notes" class="form-control" maxlength="500" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <input type="text" id="pr-search" class="form-control mb-2" placeholder="@L.Pick("ابحث عن تشغيلة أو صنف لإضافته...", "Search batch or product...")" />
+        <div id="pr-results" class="list-group mb-3 d-none"></div>
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف / التشغيلة", "Product / Batch")</th>
+                    <th>@L.Pick("الوحدة", "Unit")</th>
+                    <th style="width: 100px;">@L.Pick("الكمية", "Qty")</th>
+                    <th style="width: 120px;">@L.Pick("تكلفة الوحدة", "Unit Cost")</th>
+                    <th>@L.Pick("السبب", "Reason")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="pr-lines"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="d-flex gap-2">
+    <button type="button" class="btn btn-primary" id="btn-save-pr">@L.Pick("حفظ كمسودة", "Save Draft")</button>
+    <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("إلغاء", "Cancel")</a>
+</div>
+<div id="pr-error" class="alert alert-danger d-none mt-3 py-2 small"></div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            var cfg = @Html.Raw(JsonSerializer.Serialize(cfg));
+            var lines = [];
+
+            function render() {
+                var $b = $('#pr-lines').empty();
+                lines.forEach(function (l, i) {
+                    var $sel = $('<select class="form-select form-select-sm">').on('change', function () {
+                        l.unitId = $(this).val();
+                        var u = l.units.find(function (x) { return x.id === l.unitId; });
+                        if (u) l.unitCost = Math.round(l.unitCostBase * u.factor * 10000) / 10000;
+                        render();
+                    });
+                    l.units.forEach(function (u) { $sel.append($('<option>').val(u.id).text(u.name).prop('selected', u.id === l.unitId)); });
+                    var $qty = $('<input type="number" min="1" step="1" class="form-control form-control-sm">').val(l.qty).on('change', function () { l.qty = parseFloat($(this).val()) || 1; });
+                    var $cost = $('<input type="number" min="0" step="0.01" class="form-control form-control-sm">').val(l.unitCost).on('change', function () { l.unitCost = parseFloat($(this).val()) || 0; });
+                    var $reason = $('<input type="text" class="form-control form-control-sm">').val(l.reason || '').on('change', function () { l.reason = $(this).val(); });
+                    var $rm = $('<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1"><i class="bi bi-x"></i></button>').on('click', function () { lines.splice(i, 1); render(); });
+                    $b.append($('<tr>').append($('<td>').text((cfg.isRtl ? l.productNameAr : l.productNameEn) + ' [' + l.batchNo + ']')).append($('<td>').append($sel)).append($('<td>').append($qty)).append($('<td>').append($cost)).append($('<td>').append($reason)).append($('<td>').append($rm)));
+                });
+            }
+
+            var timer = null;
+            $('#pr-search').on('input', function () {
+                clearTimeout(timer);
+                var q = $(this).val();
+                timer = setTimeout(function () {
+                    if (!q.trim()) { $('#pr-results').addClass('d-none').empty(); return; }
+                    $.getJSON(cfg.searchUrl, { q: q }).done(function (items) {
+                        var $res = $('#pr-results').empty();
+                        (items || []).forEach(function (b) {
+                            $('<button type="button" class="list-group-item list-group-item-action py-1">')
+                                .text((cfg.isRtl ? b.productNameAr : b.productNameEn) + ' · ' + b.batchNo + ' (' + b.qtyBase + ')')
+                                .on('click', function () {
+                                    if (!b.units.length) return;
+                                    var u = b.units[0];
+                                    lines.push({
+                                        productId: b.productId, batchId: b.batchId, batchNo: b.batchNo,
+                                        productNameAr: b.productNameAr, productNameEn: b.productNameEn,
+                                        units: b.units, unitId: u.id, qty: 1,
+                                        unitCostBase: b.unitCostBase, unitCost: Math.round(b.unitCostBase * u.factor * 10000) / 10000, reason: ''
+                                    });
+                                    render();
+                                    $res.addClass('d-none').empty();
+                                    $('#pr-search').val('');
+                                }).appendTo($res);
+                        });
+                        $res.toggleClass('d-none', !items || !items.length);
+                    });
+                }, 200);
+            });
+
+            $('#btn-save-pr').on('click', function () {
+                var supplierId = $('#pr-supplier').val();
+                if (!supplierId || !lines.length) {
+                    $('#pr-error').removeClass('d-none').text('اختر الموزع وأضف صنفًا واحدًا على الأقل');
+                    return;
+                }
+                var $btn = $(this).prop('disabled', true);
+                $('#pr-error').addClass('d-none');
+                $.ajax({
+                    url: cfg.createUrl,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({
+                        supplierId: supplierId,
+                        settlement: $('#pr-settlement').val(),
+                        notes: $('#pr-notes').val() || null,
+                        lines: lines.map(function (l) {
+                            return { productId: l.productId, batchId: l.batchId, unitId: l.unitId, qty: l.qty, unitCost: l.unitCost, reason: l.reason || null };
+                        })
+                    })
+                }).done(function (res) {
+                    window.location.href = res.redirectUrl;
+                }).fail(function (xhr) {
+                    $('#pr-error').removeClass('d-none').text((xhr.responseJSON && xhr.responseJSON.error) || 'تعذر حفظ المرتجع');
+                }).always(function () {
+                    $btn.prop('disabled', false);
+                });
+            });
+        });
+    </script>
+}

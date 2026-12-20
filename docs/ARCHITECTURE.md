@@ -1,6 +1,6 @@
 # Architecture
 
-Status: S0–S4 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory + Purchasing modules, `Medix.Web` host (bilingual Razor UI + /api). Other modules/apps below are still planned.
+Status: S0–S6 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory + Purchasing + Treasury + Customers + Sales modules, `Medix.Web` host (bilingual Razor UI + /api + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
 
 ## Topology
 ```mermaid
@@ -26,7 +26,7 @@ flowchart LR
 - Single-PC pharmacy: Edge + POS UI on the same machine. Multi-PC: one PC is the Edge server, others open `http://<edge-host>:5080` on the LAN.
 - Barcode scanners act as keyboards (no driver). Printing: WinForms Print Agent on each cashier PC, jobs relayed by the Edge server (ADR-011).
 
-## Print Agent (planned, S5)
+## Print Agent (implemented, S5)
 ```
 src/agent/Medix.PrintAgent/   .NET 10 WinForms tray app (Windows only)
   - SignalR client → Edge /hubs/print (register terminal + printers, receive jobs)
@@ -58,7 +58,7 @@ src/backend/
   tests/
     Medix.UnitTests/  Medix.IntegrationTests/ (WebApplicationFactory + throwaway SQL Server DB per test class)  Medix.ArchitectureTests/ (planned: module boundaries)
 ```
-Implemented so far: `Medix.SharedKernel`, `Medix.Infrastructure`, `Modules/Medix.Modules.Platform`, `Modules/Medix.Modules.Identity`, `Medix.Web`, both test projects. Tests run on Microsoft.Testing.Platform (global.json) with xUnit v3.
+Implemented so far: `Medix.SharedKernel`, `Medix.Infrastructure`, `Platform`, `Identity`, `Catalog`, `Inventory`, `Purchasing`, `Treasury`, `Customers`, `Sales`, `Medix.Web`, both test projects, and `src/agent/Medix.PrintAgent`. Tests run on Microsoft.Testing.Platform (global.json) with xUnit v3.
 
 Each module project: `Domain/` (entities), `Features/` (one file per use case: request, validator, handler), `Infrastructure/` (DbContext, EF configs, Migrations), `Contracts/` (the only public API for other modules), and `<Module>Module.cs` (DI registration + `Map<Module>Endpoints`). Modules reference only SharedKernel and other modules' `Contracts`.
 

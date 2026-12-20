@@ -1,0 +1,735 @@
+@using Medix.Modules.Identity.Contracts
+@using Medix.Web.Printing
+@{
+    ViewData["Title"] = L.Pick("نقطة البيع", "POS");
+    var branch = ViewBag.Branch as BranchSummary;
+    var currentShift = ViewBag.CurrentShift as ShiftSummaryDto;
+    var heldCarts = ViewBag.HeldCarts as IReadOnlyList<HeldCartDto> ?? [];
+    var terminals = ViewBag.Terminals as IReadOnlyList<PrintTerminalDto> ?? [];
+    decimal maxDiscountPct = ViewBag.MaxDiscountPercent is decimal d ? d : 0m;
+    bool canPriceOverride = ViewBag.CanPriceOverride is true;
+    bool canCredit = ViewBag.CanCredit is true;
+
+    var posConfig = new
+    {
+        branchId = branch?.Id,
+        hasOpenShift = currentShift is not null,
+        maxDiscountPct,
+        priceRounding = branch?.Settings.PriceRounding ?? 0.25m,
+        canPriceOverride,
+        canCredit,
+        isRtl = L.IsRtl,
+        searchUrl = Url.Action("Search", "Pos", new { area = "Sales" }),
+        searchCustomersUrl = Url.Action("SearchCustomers", "Pos", new { area = "Sales" }),
+        checkoutUrl = Url.Action("Checkout", "Pos", new { area = "Sales" }),
+        heldListUrl = Url.Action("HeldCarts", "Pos", new { area = "Sales" }),
+        holdUrl = Url.Action("HoldCart", "Pos", new { area = "Sales" }),
+        deleteHeldUrl = Url.Action("DeleteHeldCart", "Pos", new { area = "Sales" }),
+        terminalsUrl = Url.Action("Terminals", "Pos", new { area = "Sales" }),
+        printAgentUrl = Url.Action("PrintToAgent", "Pos", new { area = "Sales" }),
+        drawerUrl = Url.Action("OpenDrawer", "Pos", new { area = "Sales" }),
+        receiptBaseUrl = Url.Action("Receipt", "Pos", new { area = "Sales" }),
+        msgEmptyCart = L.Pick("السلة فارغة", "Cart is empty"),
+        msgNotFound = L.Pick("لم يتم العثور على الصنف", "Product not found"),
+        msgNearExpiry = L.Pick("قرب انتهاء", "Near expiry"),
+        msgNoStock = L.Pick("نفد", "Out"),
+        msgSaved = L.Pick("تم حفظ الفاتورة رقم ", "Saved invoice "),
+        msgHeld = L.Pick("تم تعليق الفاتورة", "Cart held"),
+        msgDrawerSent = L.Pick("تم إرسال أمر فتح الدرج", "Drawer command sent"),
+        msgSelectTerminal = L.Pick("اختر جهاز Print Agent متصل أولًا", "Select a connected Print Agent terminal first"),
+        msgHoldLabel = L.Pick("اسم اختياري للفاتورة المعلقة:", "Optional label for held cart:"),
+    };
+}
+
+@Html.AntiForgeryToken()
+
+@if (currentShift is null)
+{
+    <div class="card card-warning card-outline mb-3">
+        <div class="card-body">
+            <h5 class="mb-2"><i class="bi bi-exclamation-triangle me-1"></i>@L.Pick("افتح وردية لبدء البيع", "Open a shift to start selling")</h5>
+            <form asp-area="Treasury" asp-controller="Shifts" asp-action="Open" method="post" class="row g-2 align-items-end">
+                <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">@L.Pick("الرصيد الافتتاحي بالدرج", "Opening Cash")</label>
+                    <input type="number" step="0.01" min="0" name="openingCash" value="0" class="form-control" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">@L.Pick("اسم الجهاز", "Terminal")</label>
+                    <input type="text" name="terminalName" class="form-control" maxlength="100" />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-door-open me-1"></i>@L.Pick("فتح الوردية", "Open Shift")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3">
+            <div class="card-body py-2">
+                <div class="row g-2 align-items-center">
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                            <input type="text" id="pos-search" class="form-control form-control-lg" autocomplete="off"
+                                   placeholder="@L.Pick("امسح الباركود أو ابحث بالاسم (F2)", "Scan barcode or search product (F2)")" />
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <select id="pos-terminal" class="form-select form-select-sm" title="@L.Pick("جهاز الطباعة", "Print Terminal")">
+                            <option value="">@L.Pick("طباعة المتصفح (80mm احتياطي)", "Browser 80mm fallback")</option>
+                            @foreach (var t in terminals)
+                            {
+                                <option value="@t.TerminalName">@t.TerminalName (@t.Printers.Count)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex gap-1 justify-content-end">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-refresh-terminals" title="@L.Pick("تحديث الطابعات", "Refresh terminals")">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-dark" id="btn-open-drawer" title="@L.Pick("فتح الدرج", "Open cash drawer")">
+                            <i class="bi bi-inbox"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="pos-search-results" class="list-group mt-2 d-none" style="max-height: 260px; overflow-y: auto;"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body table-responsive p-0" style="min-height: 360px;">
+                <table class="table table-hover align-middle mb-0" id="pos-cart-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th>@L.Pick("الصنف", "Product")</th>
+                            <th style="width: 130px;">@L.Pick("الوحدة (F4)", "Unit (F4)")</th>
+                            <th style="width: 90px;">@L.Pick("الكمية", "Qty")</th>
+                            <th style="width: 100px;">@L.Pick("السعر", "Price")</th>
+                            <th style="width: 85px;">@L.Pick("خصم %", "Disc %")</th>
+                            <th style="width: 100px;">@L.Pick("الإجمالي", "Total")</th>
+                            <th style="width: 44px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="pos-cart-body">
+                        <tr id="pos-empty-row">
+                            <td colspan="7" class="text-center text-secondary py-5">
+                                @L.Pick("امسح باركود أو ابحث عن صنف للبدء", "Scan a barcode or search to add items")
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer small text-secondary d-flex flex-wrap gap-3">
+                <span><kbd>F2</kbd> @L.Pick("بحث", "Search")</span>
+                <span><kbd>F4</kbd> @L.Pick("تغيير الوحدة", "Unit")</span>
+                <span><kbd>F6</kbd> @L.Pick("خصم", "Discount")</span>
+                <span><kbd>F8</kbd> @L.Pick("تعليق", "Hold")</span>
+                <span><kbd>F10</kbd> @L.Pick("دفع", "Pay")</span>
+                <span><kbd>Esc</kbd> @L.Pick("مسح/إغلاق", "Clear/Close")</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card card-primary card-outline mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="card-title mb-0">@L.Pick("ملخص الفاتورة", "Summary")</h5>
+                @if (currentShift is not null)
+                {
+                    <span class="badge text-bg-success"><bdi>@currentShift.Number</bdi></span>
+                }
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">@L.Pick("الإجمالي الفرعي", "Subtotal")</span>
+                    <span class="fw-semibold" id="sum-subtotal">0.00</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                    <span class="text-secondary">@L.Pick("خصم الفاتورة %", "Discount % (F6)")</span>
+                    <input type="number" step="0.5" min="0" max="@maxDiscountPct" value="0" id="pos-inv-discount"
+                           class="form-control form-control-sm text-end" style="width: 90px;"
+                           @(maxDiscountPct <= 0 ? "disabled" : "") />
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">@L.Pick("الضريبة", "Tax")</span>
+                    <span id="sum-tax">0.00</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">@L.Pick("التقريب", "Rounding")</span>
+                    <span id="sum-rounding">0.00</span>
+                </div>
+                <hr class="my-2" />
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="fs-5 fw-bold">@L.Pick("الإجمالي النهائي", "Total")</span>
+                    <span class="fs-3 fw-bold text-primary" id="sum-total">0.00</span>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-primary btn-lg fw-bold" id="btn-open-pay" @(currentShift is null ? "disabled" : "")>
+                        <i class="bi bi-cash-stack me-1"></i>@L.Pick("دفع وحفظ (F10)", "Pay & Save (F10)")
+                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-warning flex-fill" id="btn-hold-cart">
+                            <i class="bi bi-pause-circle me-1"></i>@L.Pick("تعليق (F8)", "Hold (F8)")
+                        </button>
+                        <button type="button" class="btn btn-outline-danger flex-fill" id="btn-clear-cart">
+                            <i class="bi bi-trash me-1"></i>@L.Pick("مسح", "Clear")
+                        </button>
+                    </div>
+                </div>
+                <div id="pos-alert" class="alert d-none mt-3 mb-0 py-2 small"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="card-title mb-0">@L.Pick("فواتير معلقة", "Held Carts")</h6>
+                <span class="badge text-bg-secondary" id="held-count">@heldCarts.Count</span>
+            </div>
+            <div class="list-group list-group-flush" id="held-carts-list">
+                @foreach (var h in heldCarts)
+                {
+                    <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-held-id="@h.Id">
+                        <button type="button" class="btn btn-link btn-sm text-start p-0 text-decoration-none btn-resume-held"
+                                data-held-id="@h.Id" data-payload="@h.Payload">
+                            <i class="bi bi-play-circle me-1"></i>@h.Label
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 btn-delete-held" data-held-id="@h.Id">
+                            <i class="bi bi-x"></i>
+                        </button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Payment Modal -->
+<div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">@L.Pick("إتمام الدفع", "Complete Payment")</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L.Pick("إغلاق", "Close")"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center bg-body-tertiary rounded p-3 mb-3">
+                    <span class="fw-semibold">@L.Pick("المطلوب سداده", "Amount Due")</span>
+                    <span class="fs-3 fw-bold text-primary" id="modal-due">0.00</span>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">@L.Pick("كاش", "Cash")</label>
+                        <input type="number" step="0.01" min="0" id="pay-cash" class="form-control form-control-lg text-end" value="0" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">@L.Pick("فيزا / بطاقة", "Card")</label>
+                        <input type="number" step="0.01" min="0" id="pay-card" class="form-control form-control-lg text-end" value="0" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">@L.Pick("محفظة إلكترونية", "Wallet")</label>
+                        <input type="number" step="0.01" min="0" id="pay-wallet" class="form-control text-end" value="0" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-semibold">@L.Pick("مرجع البطاقة (اختياري)", "Card Ref")</label>
+                        <input type="text" id="pay-ref" class="form-control" maxlength="100" />
+                    </div>
+                    @if (canCredit)
+                    {
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">@L.Pick("آجل (على العميل)", "Credit")</label>
+                            <input type="number" step="0.01" min="0" id="pay-credit" class="form-control text-end" value="0" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">@L.Pick("العميل", "Customer")</label>
+                            <select id="pay-customer" class="form-select">
+                                <option value="">@L.Pick("بدون عميل", "Walk-in")</option>
+                            </select>
+                        </div>
+                    }
+                </div>
+                <div class="d-flex gap-2 mb-3 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash" data-mode="exact">@L.Pick("المبلغ بالضبط", "Exact")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash" data-amount="50">50</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash" data-amount="100">100</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash" data-amount="200">200</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary quick-cash" data-amount="500">500</button>
+                </div>
+                <div class="d-flex justify-content-between fs-5 fw-bold">
+                    <span>@L.Pick("الباقي للعميل", "Change Due")</span>
+                    <span id="modal-change" class="text-success">0.00</span>
+                </div>
+                <div id="modal-error" class="alert alert-danger d-none mt-2 mb-0 py-2 small"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@L.Pick("إلغاء", "Cancel")</button>
+                <button type="button" class="btn btn-primary btn-lg fw-bold" id="btn-confirm-pay">
+                    <i class="bi bi-check2-circle me-1"></i>@L.Pick("تأكيد وحفظ", "Confirm & Print")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            var cfg = @Html.Raw(JsonSerializer.Serialize(posConfig));
+            var cart = [];
+            var activeHeldId = null;
+            var selectedIdx = -1;
+            var searchTimer = null;
+            var payModal = new bootstrap.Modal(document.getElementById('payModal'));
+            var TERMINAL_KEY = 'medix.print.terminal';
+
+            var savedTerminal = localStorage.getItem(TERMINAL_KEY);
+            if (savedTerminal && $('#pos-terminal option[value="' + CSS.escape(savedTerminal) + '"]').length) {
+                $('#pos-terminal').val(savedTerminal);
+            }
+            $('#pos-terminal').on('change', function () {
+                localStorage.setItem(TERMINAL_KEY, $(this).val() || '');
+            });
+
+            function showAlert(msg, kind) {
+                var $a = $('#pos-alert');
+                $a.removeClass('d-none alert-success alert-danger alert-warning')
+                  .addClass('alert-' + (kind || 'success'))
+                  .text(msg);
+                setTimeout(function () { $a.addClass('d-none'); }, 4500);
+            }
+
+            function roundMoney(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
+            function roundToStep(v, step) {
+                if (!step || step <= 0) return roundMoney(v);
+                return roundMoney(Math.round(v / step) * step);
+            }
+
+            function computeTotals() {
+                var subtotal = 0, lineDisc = 0, tax = 0;
+                cart.forEach(function (item) {
+                    var unit = item.units.find(function (u) { return u.unitId === item.unitId; }) || item.units[0];
+                    var price = item.priceOverride != null ? item.priceOverride : unit.sellPrice;
+                    var gross = roundMoney(item.qty * price);
+                    var disc = roundMoney(gross * (item.discountPct || 0) / 100);
+                    var net = roundMoney(gross - disc);
+                    var t = roundMoney(net * (item.taxRate || 0) / 100);
+                    subtotal += gross;
+                    lineDisc += disc;
+                    tax += t;
+                });
+                subtotal = roundMoney(subtotal);
+                var invDiscPct = parseFloat($('#pos-inv-discount').val()) || 0;
+                if (invDiscPct > cfg.maxDiscountPct) { invDiscPct = cfg.maxDiscountPct; $('#pos-inv-discount').val(invDiscPct); }
+                var invDisc = roundMoney((subtotal - lineDisc) * invDiscPct / 100);
+                var rawTotal = roundMoney(subtotal - lineDisc - invDisc + tax);
+                var total = roundToStep(rawTotal, cfg.priceRounding);
+                var rounding = roundMoney(total - rawTotal);
+                return { subtotal: subtotal, totalDisc: roundMoney(lineDisc + invDisc), tax: roundMoney(tax), rounding: rounding, total: total };
+            }
+
+            function renderCart() {
+                var $body = $('#pos-cart-body');
+                $body.empty();
+                if (cart.length === 0) {
+                    $body.append('<tr id="pos-empty-row"><td colspan="7" class="text-center text-secondary py-5">' + cfg.msgEmptyCart + '</td></tr>');
+                    selectedIdx = -1;
+                } else {
+                    cart.forEach(function (item, idx) {
+                        var unit = item.units.find(function (u) { return u.unitId === item.unitId; }) || item.units[0];
+                        var price = item.priceOverride != null ? item.priceOverride : unit.sellPrice;
+                        var gross = roundMoney(item.qty * price);
+                        var disc = roundMoney(gross * (item.discountPct || 0) / 100);
+                        var lineTotal = roundMoney(gross - disc);
+
+                        var $tr = $('<tr>').toggleClass('table-active', idx === selectedIdx).on('click', function () {
+                            selectedIdx = idx;
+                            $('#pos-cart-body tr').removeClass('table-active');
+                            $(this).addClass('table-active');
+                        });
+
+                        var $nameTd = $('<td>').append($('<div class="fw-semibold">').text(cfg.isRtl ? item.nameAr : item.nameEn));
+                        var $meta = $('<div class="small text-secondary">').text(item.code + ' · ' + (item.totalSellableBase || 0));
+                        if (item.hasNearExpiry) {
+                            $meta.append(' ').append($('<span class="badge text-bg-warning">').text(cfg.msgNearExpiry));
+                        }
+                        $nameTd.append($meta);
+
+                        var $unitSelect = $('<select class="form-select form-select-sm">').on('change', function () {
+                            item.unitId = $(this).val();
+                            item.priceOverride = null;
+                            renderCart();
+                        });
+                        item.units.forEach(function (u) {
+                            $unitSelect.append($('<option>').val(u.unitId).text(u.name + ' (' + u.sellPrice.toFixed(2) + ')').prop('selected', u.unitId === item.unitId));
+                        });
+
+                        var $qty = $('<input type="number" min="0.001" step="1" class="form-control form-control-sm text-center">')
+                            .val(item.qty)
+                            .on('change', function () {
+                                var v = parseFloat($(this).val()) || 1;
+                                item.qty = v > 0 ? v : 1;
+                                renderCart();
+                            });
+
+                        var $price = $('<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end">')
+                            .val(price.toFixed(2))
+                            .prop('readonly', !cfg.canPriceOverride)
+                            .on('change', function () {
+                                item.priceOverride = parseFloat($(this).val()) || 0;
+                                renderCart();
+                            });
+
+                        var $disc = $('<input type="number" min="0" step="0.5" class="form-control form-control-sm text-end">')
+                            .attr('max', cfg.maxDiscountPct)
+                            .val(item.discountPct || 0)
+                            .prop('disabled', cfg.maxDiscountPct <= 0)
+                            .on('change', function () {
+                                var v = parseFloat($(this).val()) || 0;
+                                item.discountPct = Math.min(Math.max(v, 0), cfg.maxDiscountPct);
+                                renderCart();
+                            });
+
+                        var $rm = $('<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1"><i class="bi bi-x"></i></button>')
+                            .on('click', function (e) {
+                                e.stopPropagation();
+                                cart.splice(idx, 1);
+                                if (selectedIdx >= cart.length) selectedIdx = cart.length - 1;
+                                renderCart();
+                                $('#pos-search').trigger('focus');
+                            });
+
+                        $tr.append($nameTd)
+                           .append($('<td>').append($unitSelect))
+                           .append($('<td>').append($qty))
+                           .append($('<td>').append($price))
+                           .append($('<td>').append($disc))
+                           .append($('<td class="fw-bold text-end">').text(lineTotal.toFixed(2)))
+                           .append($('<td class="text-end">').append($rm));
+                        $body.append($tr);
+                    });
+                }
+
+                var t = computeTotals();
+                $('#sum-subtotal').text(t.subtotal.toFixed(2));
+                $('#sum-tax').text(t.tax.toFixed(2));
+                $('#sum-rounding').text(t.rounding.toFixed(2));
+                $('#sum-total').text(t.total.toFixed(2));
+            }
+
+            function addProduct(p) {
+                var unitId = p.matchedUnitId || p.defaultUnitId || (p.units[0] && p.units[0].unitId);
+                var existing = cart.find(function (c) { return c.productId === p.productId && c.unitId === unitId && c.priceOverride == null; });
+                if (existing) {
+                    existing.qty += 1;
+                    selectedIdx = cart.indexOf(existing);
+                } else {
+                    cart.push({
+                        productId: p.productId,
+                        code: p.code,
+                        nameAr: p.nameAr,
+                        nameEn: p.nameEn,
+                        taxRate: p.taxRate || 0,
+                        unitId: unitId,
+                        qty: 1,
+                        discountPct: 0,
+                        priceOverride: null,
+                        totalSellableBase: p.totalSellableBase || 0,
+                        hasNearExpiry: p.hasNearExpiry || false,
+                        units: p.units || []
+                    });
+                    selectedIdx = cart.length - 1;
+                }
+                renderCart();
+                $('#pos-search-results').addClass('d-none').empty();
+                $('#pos-search').val('').trigger('focus');
+            }
+
+            function runSearch(q, autoPickExact) {
+                q = (q || '').trim();
+                if (!q) { $('#pos-search-results').addClass('d-none').empty(); return; }
+                $.getJSON(cfg.searchUrl, { q: q, limit: 12 }).done(function (items) {
+                    var $res = $('#pos-search-results').empty();
+                    if (!items || items.length === 0) {
+                        if (autoPickExact) showAlert(cfg.msgNotFound, 'warning');
+                        $res.addClass('d-none');
+                        return;
+                    }
+                    if (autoPickExact && (items.length === 1 || items[0].matchedUnitId)) {
+                        addProduct(items[0]);
+                        return;
+                    }
+                    items.forEach(function (p) {
+                        var $btn = $('<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-2">');
+                        var $left = $('<div>').append($('<span class="fw-semibold">').text(cfg.isRtl ? p.nameAr : p.nameEn))
+                            .append(' ').append($('<small class="text-secondary">').text(p.code));
+                        var $right = $('<div class="text-end small">');
+                        var firstUnit = p.units.find(function (u) { return u.unitId === p.defaultUnitId; }) || p.units[0];
+                        if (firstUnit) $right.append($('<span class="fw-bold me-2">').text(firstUnit.sellPrice.toFixed(2)));
+                        $right.append($('<span class="badge ' + (p.totalSellableBase > 0 ? (p.hasNearExpiry ? 'text-bg-warning' : 'text-bg-success') : 'text-bg-danger') + '">')
+                            .text(p.totalSellableBase > 0 ? p.totalSellableBase : cfg.msgNoStock));
+                        $btn.append($left).append($right).on('click', function () { addProduct(p); });
+                        $res.append($btn);
+                    });
+                    $res.removeClass('d-none');
+                });
+            }
+
+            $('#pos-search').on('input', function () {
+                clearTimeout(searchTimer);
+                var val = $(this).val();
+                searchTimer = setTimeout(function () { runSearch(val, false); }, 180);
+            }).on('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(searchTimer);
+                    runSearch($(this).val(), true);
+                }
+            }).trigger('focus');
+
+            $('#pos-inv-discount').on('change', function () { renderCart(); });
+
+            function updateModalChange() {
+                var due = computeTotals().total;
+                var cash = parseFloat($('#pay-cash').val()) || 0;
+                var card = parseFloat($('#pay-card').val()) || 0;
+                var wallet = parseFloat($('#pay-wallet').val()) || 0;
+                var credit = parseFloat($('#pay-credit').val()) || 0;
+                var change = roundMoney((cash + card + wallet + credit) - due);
+                $('#modal-change').text(change.toFixed(2))
+                    .toggleClass('text-danger', change < 0)
+                    .toggleClass('text-success', change >= 0);
+            }
+
+            function loadPosCustomers() {
+                if (!cfg.canCredit) return;
+                $.getJSON(cfg.searchCustomersUrl, { limit: 50 }).done(function (list) {
+                    var $sel = $('#pay-customer');
+                    var prev = $sel.val();
+                    $sel.find('option:not(:first)').remove();
+                    (list || []).forEach(function (c) {
+                        var label = c.name + (c.allowCredit ? ' (' + c.currentBalance.toFixed(2) + ')' : '');
+                        $sel.append($('<option>').val(c.id).text(label));
+                    });
+                    if (prev) $sel.val(prev);
+                });
+            }
+
+            function openPayModal() {
+                if (!cfg.hasOpenShift) return;
+                if (cart.length === 0) { showAlert(cfg.msgEmptyCart, 'warning'); return; }
+                var due = computeTotals().total;
+                $('#modal-due').text(due.toFixed(2));
+                $('#pay-cash').val(due.toFixed(2));
+                $('#pay-card').val('0');
+                $('#pay-wallet').val('0');
+                $('#pay-credit').val('0');
+                $('#pay-ref').val('');
+                $('#modal-error').addClass('d-none').text('');
+                loadPosCustomers();
+                updateModalChange();
+                payModal.show();
+                setTimeout(function () { $('#pay-cash').trigger('select'); }, 200);
+            }
+
+            $('#btn-open-pay').on('click', openPayModal);
+            $('#pay-cash, #pay-card, #pay-wallet, #pay-credit').on('input', updateModalChange);
+            $('.quick-cash').on('click', function () {
+                var mode = $(this).data('mode');
+                var val = mode === 'exact'
+                    ? Math.max(0, computeTotals().total - (parseFloat($('#pay-card').val()) || 0) - (parseFloat($('#pay-wallet').val()) || 0) - (parseFloat($('#pay-credit').val()) || 0))
+                    : parseFloat($(this).data('amount'));
+                $('#pay-cash').val(roundMoney(val).toFixed(2));
+                updateModalChange();
+            });
+
+            function dispatchPrint(invoiceId) {
+                var terminal = $('#pos-terminal').val();
+                if (terminal) {
+                    $.ajax({
+                        url: cfg.printAgentUrl,
+                        method: 'POST',
+                        contentType: 'application/json',
+                        data: JSON.stringify({ invoiceId: invoiceId, terminalName: terminal, printerName: null })
+                    }).fail(function () {
+                        window.open(cfg.receiptBaseUrl + '/' + invoiceId + '?autoprint=true', '_blank', 'width=360,height=640');
+                    });
+                } else {
+                    window.open(cfg.receiptBaseUrl + '/' + invoiceId + '?autoprint=true', '_blank', 'width=360,height=640');
+                }
+            }
+
+            $('#btn-confirm-pay').on('click', function () {
+                var $btn = $(this);
+                var payments = [];
+                var cash = parseFloat($('#pay-cash').val()) || 0;
+                var card = parseFloat($('#pay-card').val()) || 0;
+                var wallet = parseFloat($('#pay-wallet').val()) || 0;
+                var credit = parseFloat($('#pay-credit').val()) || 0;
+                var customerId = ($('#pay-customer').val() || '') || null;
+                var ref = ($('#pay-ref').val() || '').trim() || null;
+                if (cash > 0) payments.push({ method: 'cash', amount: cash });
+                if (card > 0) payments.push({ method: 'card', amount: card, reference: ref });
+                if (wallet > 0) payments.push({ method: 'wallet', amount: wallet, reference: ref });
+                if (credit > 0) payments.push({ method: 'credit', amount: credit });
+
+                var payload = {
+                    branchId: cfg.branchId,
+                    customerId: customerId,
+                    invoiceDiscountPercent: parseFloat($('#pos-inv-discount').val()) || 0,
+                    invoiceDiscountAmount: 0,
+                    notes: null,
+                    heldCartId: activeHeldId,
+                    lines: cart.map(function (c) {
+                        return {
+                            productId: c.productId,
+                            unitId: c.unitId,
+                            qty: c.qty,
+                            discountPercent: c.discountPct || 0,
+                            unitPriceOverride: c.priceOverride
+                        };
+                    }),
+                    payments: payments
+                };
+
+                $btn.prop('disabled', true);
+                $('#modal-error').addClass('d-none');
+
+                $.ajax({
+                    url: cfg.checkoutUrl,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(payload)
+                }).done(function (res) {
+                    payModal.hide();
+                    if (activeHeldId) {
+                        $('[data-held-id="' + activeHeldId + '"]').closest('.list-group-item').remove();
+                        $('#held-count').text($('#held-carts-list .list-group-item').length);
+                    }
+                    activeHeldId = null;
+                    cart = [];
+                    $('#pos-inv-discount').val('0');
+                    renderCart();
+                    showAlert(cfg.msgSaved + res.number, 'success');
+                    dispatchPrint(res.id);
+                    $('#pos-search').trigger('focus');
+                }).fail(function (xhr) {
+                    var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'تعذر حفظ الفاتورة';
+                    $('#modal-error').removeClass('d-none').text(msg);
+                }).always(function () {
+                    $btn.prop('disabled', false);
+                });
+            });
+
+            function holdCurrentCart() {
+                if (cart.length === 0) { showAlert(cfg.msgEmptyCart, 'warning'); return; }
+                var label = prompt(cfg.msgHoldLabel, '');
+                if (label === null) return;
+                $.ajax({
+                    url: cfg.holdUrl,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ branchId: cfg.branchId, label: label, payload: JSON.stringify(cart) })
+                }).done(function (h) {
+                    var $item = $('<div class="list-group-item d-flex justify-content-between align-items-center py-2">').attr('data-held-id', h.id);
+                    var $resume = $('<button type="button" class="btn btn-link btn-sm text-start p-0 text-decoration-none btn-resume-held">')
+                        .attr('data-held-id', h.id).attr('data-payload', h.payload)
+                        .append('<i class="bi bi-play-circle me-1"></i>').append(document.createTextNode(h.label));
+                    var $del = $('<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 btn-delete-held"><i class="bi bi-x"></i></button>')
+                        .attr('data-held-id', h.id);
+                    $item.append($resume).append($del);
+                    $('#held-carts-list').prepend($item);
+                    $('#held-count').text($('#held-carts-list .list-group-item').length);
+                    cart = [];
+                    activeHeldId = null;
+                    renderCart();
+                    showAlert(cfg.msgHeld, 'success');
+                });
+            }
+
+            $('#btn-hold-cart').on('click', holdCurrentCart);
+            $('#btn-clear-cart').on('click', function () {
+                cart = [];
+                activeHeldId = null;
+                $('#pos-inv-discount').val('0');
+                renderCart();
+                $('#pos-search').trigger('focus');
+            });
+
+            $(document).on('click', '.btn-resume-held', function () {
+                try {
+                    cart = JSON.parse($(this).attr('data-payload') || '[]');
+                    activeHeldId = $(this).attr('data-held-id');
+                    selectedIdx = cart.length - 1;
+                    renderCart();
+                } catch (e) { }
+            });
+
+            $(document).on('click', '.btn-delete-held', function () {
+                var id = $(this).attr('data-held-id');
+                var $row = $(this).closest('.list-group-item');
+                $.post(cfg.deleteHeldUrl + '?id=' + encodeURIComponent(id)).done(function () {
+                    $row.remove();
+                    if (activeHeldId === id) activeHeldId = null;
+                    $('#held-count').text($('#held-carts-list .list-group-item').length);
+                });
+            });
+
+            $('#btn-refresh-terminals').on('click', function () {
+                $.getJSON(cfg.terminalsUrl).done(function (list) {
+                    var cur = $('#pos-terminal').val();
+                    var $sel = $('#pos-terminal');
+                    $sel.find('option:not(:first)').remove();
+                    (list || []).forEach(function (t) {
+                        $sel.append($('<option>').val(t.terminalName).text(t.terminalName + ' (' + t.printers.length + ')'));
+                    });
+                    if (cur && $sel.find('option[value="' + CSS.escape(cur) + '"]').length) $sel.val(cur);
+                });
+            });
+
+            $('#btn-open-drawer').on('click', function () {
+                var terminal = $('#pos-terminal').val();
+                if (!terminal) { showAlert(cfg.msgSelectTerminal, 'warning'); return; }
+                $.ajax({
+                    url: cfg.drawerUrl,
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ terminalName: terminal, printerName: null })
+                }).done(function () {
+                    showAlert(cfg.msgDrawerSent, 'success');
+                }).fail(function (xhr) {
+                    showAlert((xhr.responseJSON && xhr.responseJSON.error) || 'Failed', 'danger');
+                });
+            });
+
+            $(document).on('keydown', function (e) {
+                if (e.key === 'F2') { e.preventDefault(); $('#pos-search').trigger('focus').trigger('select'); }
+                else if (e.key === 'F4') {
+                    e.preventDefault();
+                    if (selectedIdx >= 0 && cart[selectedIdx] && cart[selectedIdx].units.length > 1) {
+                        var item = cart[selectedIdx];
+                        var i = item.units.findIndex(function (u) { return u.unitId === item.unitId; });
+                        item.unitId = item.units[(i + 1) % item.units.length].unitId;
+                        item.priceOverride = null;
+                        renderCart();
+                    }
+                }
+                else if (e.key === 'F6') { e.preventDefault(); $('#pos-inv-discount').trigger('focus').trigger('select'); }
+                else if (e.key === 'F8') { e.preventDefault(); holdCurrentCart(); }
+                else if (e.key === 'F10') {
+                    e.preventDefault();
+                    if ($('#payModal').hasClass('show')) $('#btn-confirm-pay').trigger('click');
+                    else openPayModal();
+                }
+                else if (e.key === 'Escape') {
+                    $('#pos-search-results').addClass('d-none').empty();
+                }
+            });
+        });
+    </script>
+}

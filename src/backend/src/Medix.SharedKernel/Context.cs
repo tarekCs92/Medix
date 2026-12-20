@@ -29,4 +29,7 @@ public interface ITenantContext
     Guid? TenantId { get; }
     Guid? UserId { get; }
     Guid? BranchId { get; }
+    bool IsOwner { get; }
+    string? FullName { get; }
+    bool HasPermission(string permission);
 }

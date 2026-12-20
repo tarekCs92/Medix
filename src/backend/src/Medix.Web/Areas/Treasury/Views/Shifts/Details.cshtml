@@ -1,0 +1,145 @@
+@model ShiftDetailDto
+@{
+    ViewData["Title"] = L.Pick($"وردية {Model.Shift.Number}", $"Shift {Model.Shift.Number}");
+    var s = Model.Shift;
+    decimal expectedNow = s.ExpectedCash ?? (s.OpeningCash + s.CashNet);
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+        <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للورديات", "Back to Shifts")
+    </a>
+    <a asp-area="Sales" asp-controller="Invoices" asp-action="Index" asp-route-shiftId="@s.Id" class="btn btn-outline-primary btn-sm">
+        <i class="bi bi-receipt me-1"></i>@L.Pick("فواتير هذه الوردية", "Shift Invoices")
+    </a>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("الافتتاحي", "Opening")</div>
+            <div class="fs-5 fw-bold">@s.OpeningCash.ToString("0.00")</div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("صافي الكاش", "Cash Net")</div>
+            <div class="fs-5 fw-bold text-success">@s.CashNet.ToString("0.00")</div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("فيزا / بطاقة", "Card")</div>
+            <div class="fs-5 fw-bold">@s.CardNet.ToString("0.00")</div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("محفظة", "Wallet")</div>
+            <div class="fs-5 fw-bold">@s.WalletNet.ToString("0.00")</div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("المتوقع بالدرج", "Expected")</div>
+            <div class="fs-5 fw-bold text-primary">@expectedNow.ToString("0.00")</div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card card-body text-center py-3">
+            <div class="small text-secondary">@L.Pick("الفرق", "Difference")</div>
+            <div class="fs-5 fw-bold @(s.Difference is < 0 ? "text-danger" : s.Difference is > 0 ? "text-success" : "")">
+                @(s.Difference?.ToString("0.00") ?? "-")
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (s.Status == ShiftStatuses.Open)
+{
+    <div class="card card-warning card-outline mb-3">
+        <div class="card-header">
+            <h5 class="card-title mb-0">@L.Pick("إغلاق الوردية وجرد الدرج", "Close Shift & Count Cash")</h5>
+        </div>
+        <div class="card-body">
+            <form asp-action="Close" asp-route-id="@s.Id" method="post" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">@L.Pick("المبلغ الفعلي بالدرج", "Counted Cash")</label>
+                    <input type="number" step="0.01" min="0" name="countedCash" id="counted-cash" value="@expectedNow.ToString("0.00")" class="form-control" required />
+                </div>
+                <div class="col-md-2">
+                    <div class="small text-secondary">@L.Pick("الفرق المتوقع", "Live Diff")</div>
+                    <div class="fs-5 fw-bold" id="live-diff">0.00</div>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label fw-semibold small">@L.Pick("ملاحظات الإغلاق", "Closing Notes")</label>
+                    <input type="text" name="notes" class="form-control" maxlength="500" />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-warning w-100 fw-semibold">
+                        <i class="bi bi-lock me-1"></i>@L.Pick("إغلاق الوردية", "Close Shift")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-header">
+        <h5 class="card-title mb-0">@L.Pick("حركات الخزنة", "Cash Movements") (@Model.Movements.Count)</h5>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الوقت", "Time")</th>
+                    <th>@L.Pick("النوع", "Type")</th>
+                    <th>@L.Pick("الطريقة", "Method")</th>
+                    <th>@L.Pick("المبلغ", "Amount")</th>
+                    <th>@L.Pick("المستند", "Doc")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Movements.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-secondary py-4">@L.Pick("لا توجد حركات بعد.", "No movements yet.")</td></tr>
+                }
+                @foreach (var m in Model.Movements)
+                {
+                    <tr>
+                        <td class="small">@m.OccurredAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td><bdi>@m.Type</bdi></td>
+                        <td>
+                            <span class="badge text-bg-light border">
+                                @(m.Method switch {
+                                    "cash" => L.Pick("كاش", "Cash"),
+                                    "card" => L.Pick("فيزا", "Card"),
+                                    "wallet" => L.Pick("محفظة", "Wallet"),
+                                    _ => m.Method
+                                })
+                            </span>
+                        </td>
+                        <td class="fw-semibold @(m.Amount < 0 ? "text-danger" : "text-success")">@m.Amount.ToString("0.00")</td>
+                        <td><bdi>@(m.Note ?? m.DocType)</bdi></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            var expected = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(expectedNow));
+            $('#counted-cash').on('input', function () {
+                var val = parseFloat($(this).val()) || 0;
+                var diff = val - expected;
+                var $el = $('#live-diff');
+                $el.text(diff.toFixed(2));
+                $el.toggleClass('text-danger', diff < 0).toggleClass('text-success', diff > 0);
+            });
+        });
+    </script>
+}

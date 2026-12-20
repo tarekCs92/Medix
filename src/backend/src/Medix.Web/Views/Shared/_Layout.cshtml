@@ -10,10 +10,19 @@
     bool canPurchasingPost = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.PurchasingPost);
     bool canInventoryView = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.InventoryView);
     bool canInventoryAdjust = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.InventoryAdjust);
+    bool canSalesSell = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SalesSell);
+    bool canSalesReturn = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SalesReturn);
+    bool canPurchasingReturn = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.PurchasingReturn);
+    bool canCustomers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CustomersManage) || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CustomersCredit);
+    bool canTreasuryShift = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.TreasuryShift);
     bool canSettings = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SettingsManage);
     bool canUsers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.UsersManage);
+    string currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
+    bool salesOpen = currentArea.Equals("Sales", StringComparison.OrdinalIgnoreCase);
+    bool customersOpen = currentArea.Equals("Customers", StringComparison.OrdinalIgnoreCase);
+    bool treasuryOpen = current is "Shifts";
     bool catalogOpen = current is "Products" or "Categories";
-    bool purchasingOpen = current is "Invoices" or "Suppliers" or "Payments";
+    bool purchasingOpen = currentArea.Equals("Purchasing", StringComparison.OrdinalIgnoreCase);
     bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
     bool settingsOpen = current is "Branches" or "Users" or "Roles";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
@@ -87,7 +96,43 @@
                             <i class="nav-icon bi bi-house"></i><p>@L.Pick("الرئيسية", "Home")</p>
                         </a>
                     </li>
-                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-cart3"></i><p>@L.Pick("نقطة البيع", "POS")</p></a></li>
+                    @if (canSalesSell)
+                    {
+                        <li class="nav-item @(salesOpen ? "menu-open" : "")">
+                            <a href="#" class="nav-link @(salesOpen ? "active" : "")">
+                                <i class="nav-icon bi bi-cart3"></i>
+                                <p>@L.Pick("نقطة البيع", "POS & Sales") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
+                            </a>
+                            <ul class="nav nav-treeview">
+                                <li class="nav-item">
+                                    <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="nav-link @(current == "Pos" ? "active" : "")">
+                                        <i class="nav-icon bi bi-upc-scan"></i><p>@L.Pick("شاشة البيع", "POS Screen")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Sales" asp-controller="Invoices" asp-action="Index" class="nav-link @(salesOpen && current == "Invoices" ? "active" : "")">
+                                        <i class="nav-icon bi bi-receipt-cutoff"></i><p>@L.Pick("فواتير البيع", "Sales Invoices")</p>
+                                    </a>
+                                </li>
+                                @if (canSalesReturn)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Sales" asp-controller="Returns" asp-action="Index" class="nav-link @(salesOpen && current == "Returns" ? "active" : "")">
+                                            <i class="nav-icon bi bi-arrow-return-left"></i><p>@L.Pick("مرتجعات البيع", "Sales Returns")</p>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                    @if (canTreasuryShift)
+                    {
+                        <li class="nav-item @(treasuryOpen ? "menu-open" : "")">
+                            <a asp-area="Treasury" asp-controller="Shifts" asp-action="Index" class="nav-link @(treasuryOpen ? "active" : "")">
+                                <i class="nav-icon bi bi-safe"></i><p>@L.Pick("الورديات", "Shifts")</p>
+                            </a>
+                        </li>
+                    }
                     @if (canCatalogView)
                     {
                         <li class="nav-item @(catalogOpen ? "menu-open" : "")">
@@ -131,14 +176,14 @@
                             </a>
                             <ul class="nav nav-treeview">
                                 <li class="nav-item">
-                                    <a asp-area="Purchasing" asp-controller="Invoices" asp-action="Index" class="nav-link @(current == "Invoices" && currentAction != "Create" ? "active" : "")">
+                                    <a asp-area="Purchasing" asp-controller="Invoices" asp-action="Index" class="nav-link @(purchasingOpen && current == "Invoices" && currentAction != "Create" ? "active" : "")">
                                         <i class="nav-icon bi bi-receipt"></i><p>@L.Pick("فواتير الشراء", "Purchase Invoices")</p>
                                     </a>
                                 </li>
                                 @if (canPurchasingPost)
                                 {
                                     <li class="nav-item">
-                                        <a asp-area="Purchasing" asp-controller="Invoices" asp-action="Create" class="nav-link @(current == "Invoices" && currentAction == "Create" ? "active" : "")">
+                                        <a asp-area="Purchasing" asp-controller="Invoices" asp-action="Create" class="nav-link @(purchasingOpen && current == "Invoices" && currentAction == "Create" ? "active" : "")">
                                             <i class="nav-icon bi bi-plus-circle"></i><p>@L.Pick("فاتورة شراء جديدة", "New Invoice")</p>
                                         </a>
                                     </li>
@@ -153,6 +198,14 @@
                                         <i class="nav-icon bi bi-cash-coin"></i><p>@L.Pick("سداد الموزعين", "Supplier Payments")</p>
                                     </a>
                                 </li>
+                                @if (canPurchasingReturn)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Purchasing" asp-controller="Returns" asp-action="Index" class="nav-link @(purchasingOpen && current == "Returns" ? "active" : "")">
+                                            <i class="nav-icon bi bi-arrow-return-right"></i><p>@L.Pick("مرتجعات الشراء", "Purchase Returns")</p>
+                                        </a>
+                                    </li>
+                                }
                             </ul>
                         </li>
                     }
@@ -200,7 +253,27 @@
                             </ul>
                         </li>
                     }
-                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-people"></i><p>@L.Pick("العملاء", "Customers")</p></a></li>
+                    @if (canCustomers)
+                    {
+                        <li class="nav-item @(customersOpen ? "menu-open" : "")">
+                            <a href="#" class="nav-link @(customersOpen ? "active" : "")">
+                                <i class="nav-icon bi bi-people"></i>
+                                <p>@L.Pick("العملاء", "Customers") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
+                            </a>
+                            <ul class="nav nav-treeview">
+                                <li class="nav-item">
+                                    <a asp-area="Customers" asp-controller="Customers" asp-action="Index" class="nav-link @(customersOpen && currentAction != "Payments" ? "active" : "")">
+                                        <i class="nav-icon bi bi-person-lines-fill"></i><p>@L.Pick("دليل العملاء", "Customers")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Customers" asp-controller="Customers" asp-action="Payments" class="nav-link @(customersOpen && currentAction == "Payments" ? "active" : "")">
+                                        <i class="nav-icon bi bi-cash-coin"></i><p>@L.Pick("تحصيل العملاء", "Collections")</p>
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+                    }
                     <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-bar-chart"></i><p>@L.Pick("التقارير", "Reports")</p></a></li>
                     @if (canSettings || canUsers)
                     {

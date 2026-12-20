@@ -1,0 +1,86 @@
+@model IReadOnlyList<CustomerDto>
+@{
+    ViewData["Title"] = L.Pick("العملاء", "Customers");
+    string? search = ViewBag.Search as string;
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">@L.Pick("بحث بالاسم / الكود / التليفون", "Search name, code, or phone")</label>
+                <input type="text" name="search" value="@search" class="form-control" />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">@L.Pick("بحث", "Search")</button>
+            </div>
+            <div class="col-md-5 text-end d-flex gap-2 justify-content-end">
+                <a asp-action="Payments" class="btn btn-outline-success">
+                    <i class="bi bi-cash-coin me-1"></i>@L.Pick("تحصيل من العملاء", "Collections")
+                </a>
+                <a asp-action="Create" class="btn btn-primary">
+                    <i class="bi bi-person-plus me-1"></i>@L.Pick("عميل جديد", "New Customer")
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الكود", "Code")</th>
+                    <th>@L.Pick("الاسم", "Name")</th>
+                    <th>@L.Pick("التليفون", "Phone")</th>
+                    <th>@L.Pick("البيع الآجل", "Credit")</th>
+                    <th>@L.Pick("حد الائتمان", "Credit Limit")</th>
+                    <th>@L.Pick("الرصيد", "Balance")</th>
+                    <th>@L.Pick("الحالة", "Status")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-secondary py-4">@L.Pick("لا يوجد عملاء مسجلون.", "No customers found.")</td></tr>
+                }
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td><bdi>@c.Code</bdi></td>
+                        <td class="fw-semibold">@c.Name</td>
+                        <td><bdi>@(c.Phone ?? "-")</bdi></td>
+                        <td>
+                            @if (c.AllowCredit)
+                            {
+                                <span class="badge text-bg-info">@L.Pick("مفعّل", "Allowed")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-light border">@L.Pick("نقدي فقط", "Cash Only")</span>
+                            }
+                        </td>
+                        <td>@(c.CreditLimit?.ToString("0.00") ?? L.Pick("مفتوح", "Unlimited"))</td>
+                        <td class="fw-bold @(c.Balance > 0 ? "text-danger" : c.Balance < 0 ? "text-success" : "")">@c.Balance.ToString("0.00")</td>
+                        <td>
+                            @if (c.IsActive)
+                            {
+                                <span class="badge text-bg-success">@L.Pick("نشط", "Active")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">@L.Pick("موقوف", "Inactive")</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a asp-action="Statement" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@L.Pick("كشف حساب", "Statement")</a>
+                            <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-sm btn-outline-secondary">@L.Pick("تعديل", "Edit")</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

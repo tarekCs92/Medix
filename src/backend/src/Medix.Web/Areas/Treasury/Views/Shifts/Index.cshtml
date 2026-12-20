@@ -1,0 +1,144 @@
+@model PagedResult<ShiftSummaryDto>
+@{
+    ViewData["Title"] = L.Pick("الورديات", "Shifts");
+    var currentShift = ViewBag.CurrentShift as ShiftSummaryDto;
+    string? statusFilter = ViewBag.Status as string;
+}
+
+@if (currentShift is null)
+{
+    <div class="card card-primary card-outline mb-3">
+        <div class="card-header">
+            <h5 class="card-title mb-0">@L.Pick("فتح وردية جديدة", "Open New Shift")</h5>
+        </div>
+        <div class="card-body">
+            <form asp-action="Open" method="post" class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">@L.Pick("الرصيد الافتتاحي (ج.م)", "Opening Cash (EGP)")</label>
+                    <input type="number" step="0.01" min="0" name="openingCash" value="0" class="form-control" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small">@L.Pick("اسم الجهاز (اختياري)", "Terminal Name (optional)")</label>
+                    <input type="text" name="terminalName" class="form-control" maxlength="100" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold small">@L.Pick("ملاحظات", "Notes")</label>
+                    <input type="text" name="notes" class="form-control" maxlength="500" />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-door-open me-1"></i>@L.Pick("فتح الوردية", "Open Shift")
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card border-success mb-3">
+        <div class="card-header bg-success-subtle d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">
+                <i class="bi bi-check-circle me-1"></i>
+                @L.Pick("ورديتك المفتوحة الآن:", "Active Shift:") <bdi>@currentShift.Number</bdi>
+            </span>
+            <div class="d-flex gap-2">
+                <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-sm btn-primary">
+                    <i class="bi bi-cart3 me-1"></i>@L.Pick("شاشة البيع", "POS")
+                </a>
+                <a asp-action="Details" asp-route-id="@currentShift.Id" class="btn btn-sm btn-outline-dark">
+                    @L.Pick("التفاصيل والإغلاق", "Details & Close")
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-md-3">
+                    <div class="small text-secondary">@L.Pick("الرصيد الافتتاحي", "Opening Cash")</div>
+                    <div class="fs-5 fw-bold">@currentShift.OpeningCash.ToString("0.00")</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-secondary">@L.Pick("صافي النقدية", "Cash Net")</div>
+                    <div class="fs-5 fw-bold text-success">@currentShift.CashNet.ToString("0.00")</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-secondary">@L.Pick("الفيزا / البطاقات", "Card")</div>
+                    <div class="fs-5 fw-bold">@currentShift.CardNet.ToString("0.00")</div>
+                </div>
+                <div class="col-md-3">
+                    <div class="small text-secondary">@L.Pick("المتوقع بالدرج", "Expected Cash")</div>
+                    <div class="fs-5 fw-bold text-primary">@((currentShift.OpeningCash + currentShift.CashNet).ToString("0.00"))</div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">@L.Pick("سجل الورديات", "Shift History")</h5>
+        <form method="get" class="d-flex gap-2">
+            <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="" selected="@(string.IsNullOrEmpty(statusFilter))">@L.Pick("الكل", "All")</option>
+                <option value="@ShiftStatuses.Open" selected="@(statusFilter == ShiftStatuses.Open)">@L.Pick("مفتوحة", "Open")</option>
+                <option value="@ShiftStatuses.Closed" selected="@(statusFilter == ShiftStatuses.Closed)">@L.Pick("مغلقة", "Closed")</option>
+            </select>
+        </form>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الرقم", "Number")</th>
+                    <th>@L.Pick("الجهاز", "Terminal")</th>
+                    <th>@L.Pick("الفتح", "Opened")</th>
+                    <th>@L.Pick("الافتتاحي", "Opening")</th>
+                    <th>@L.Pick("النقدي", "Cash")</th>
+                    <th>@L.Pick("الفيزا", "Card")</th>
+                    <th>@L.Pick("المتوقع", "Expected")</th>
+                    <th>@L.Pick("الفعلي", "Counted")</th>
+                    <th>@L.Pick("الفرق", "Diff")</th>
+                    <th>@L.Pick("الحالة", "Status")</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="11" class="text-center text-secondary py-4">@L.Pick("لا توجد ورديات مسجلة.", "No shifts found.")</td></tr>
+                }
+                @foreach (var s in Model.Items)
+                {
+                    <tr>
+                        <td class="fw-semibold"><bdi>@s.Number</bdi></td>
+                        <td><bdi>@(s.TerminalName ?? "-")</bdi></td>
+                        <td class="small">@s.OpenedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@s.OpeningCash.ToString("0.00")</td>
+                        <td>@s.CashNet.ToString("0.00")</td>
+                        <td>@s.CardNet.ToString("0.00")</td>
+                        <td>@((s.ExpectedCash ?? (s.OpeningCash + s.CashNet)).ToString("0.00"))</td>
+                        <td>@(s.CountedCash?.ToString("0.00") ?? "-")</td>
+                        <td class="@(s.Difference is < 0 ? "text-danger fw-semibold" : s.Difference is > 0 ? "text-success fw-semibold" : "")">
+                            @(s.Difference?.ToString("0.00") ?? "-")
+                        </td>
+                        <td>
+                            @if (s.Status == ShiftStatuses.Open)
+                            {
+                                <span class="badge text-bg-success">@L.Pick("مفتوحة", "Open")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">@L.Pick("مغلقة", "Closed")</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="Details" asp-route-id="@s.Id" class="btn btn-sm btn-outline-primary">
+                                @L.Pick("عرض", "View")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

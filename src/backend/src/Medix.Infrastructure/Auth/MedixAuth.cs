@@ -13,6 +13,9 @@ public static class MedixAuth
     public static bool IsApiRequest(HttpRequest request) =>
         request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsHubRequest(HttpRequest request) =>
+        request.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsAdminPath(HttpRequest request) =>
         request.Path.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase);
 

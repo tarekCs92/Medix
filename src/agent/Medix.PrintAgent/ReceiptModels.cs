@@ -1,0 +1,45 @@
+namespace Medix.PrintAgent;
+
+public sealed record ReceiptLinePayload(
+    string ProductNameAr,
+    string ProductNameEn,
+    string UnitName,
+    decimal Qty,
+    decimal UnitPrice,
+    decimal DiscountAmount,
+    decimal LineTotal,
+    string? ExpiryDate,
+    string BatchNo);
+
+public sealed record ReceiptPaymentPayload(
+    string Method,
+    decimal Amount,
+    string? Reference);
+
+public sealed record ReceiptPayload(
+    Guid InvoiceId,
+    string Number,
+    DateTimeOffset IssuedAt,
+    string PharmacyNameAr,
+    string? PharmacyNameEn,
+    string BranchName,
+    string BranchCode,
+    string? BranchAddress,
+    string? BranchPhone,
+    string CashierName,
+    IReadOnlyList<ReceiptLinePayload> Lines,
+    decimal Subtotal,
+    decimal DiscountTotal,
+    decimal TaxTotal,
+    decimal Rounding,
+    decimal Total,
+    decimal PaidTotal,
+    decimal ChangeDue,
+    IReadOnlyList<ReceiptPaymentPayload> Payments,
+    string? ReceiptHeader,
+    string? ReceiptFooter,
+    string? Notes,
+    int PrintedCount);
+
+public sealed record PrintReceiptJob(string? PrinterName, ReceiptPayload Receipt);
+public sealed record OpenDrawerJob(string? PrinterName);

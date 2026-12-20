@@ -58,6 +58,24 @@ public sealed class HttpTenantContext(IHttpContextAccessor accessor, IOptions<Me
     public Guid? BranchId =>
         options.Value.Mode == AppMode.Edge ? options.Value.EdgeBranchId : ClaimGuid(MedixClaims.BranchId);
 
+    public bool IsOwner =>
+        string.Equals(accessor.HttpContext?.User?.FindFirst(MedixClaims.IsOwner)?.Value, "true", StringComparison.OrdinalIgnoreCase);
+
+    public string? FullName =>
+        accessor.HttpContext?.User?.FindFirst(MedixClaims.FullName)?.Value
+        ?? accessor.HttpContext?.User?.FindFirst(MedixClaims.UserName)?.Value;
+
+    public bool HasPermission(string permission)
+    {
+        if (IsOwner)
+        {
+            return true;
+        }
+
+        ClaimsPrincipal? user = accessor.HttpContext?.User;
+        return user is not null && user.HasClaim(MedixClaims.Permission, permission);
+    }
+
     private Guid? ClaimGuid(string type)
     {
         ClaimsPrincipal? user = accessor.HttpContext?.User;

@@ -6,10 +6,13 @@
   </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/Medix.Modules.Catalog/Medix.Modules.Catalog.csproj" />
+    <Project Path="src/Modules/Medix.Modules.Customers/Medix.Modules.Customers.csproj" />
     <Project Path="src/Modules/Medix.Modules.Identity/Medix.Modules.Identity.csproj" />
     <Project Path="src/Modules/Medix.Modules.Inventory/Medix.Modules.Inventory.csproj" />
     <Project Path="src/Modules/Medix.Modules.Platform/Medix.Modules.Platform.csproj" />
     <Project Path="src/Modules/Medix.Modules.Purchasing/Medix.Modules.Purchasing.csproj" />
+    <Project Path="src/Modules/Medix.Modules.Treasury/Medix.Modules.Treasury.csproj" />
+    <Project Path="src/Modules/Medix.Modules.Sales/Medix.Modules.Sales.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Medix.IntegrationTests/Medix.IntegrationTests.csproj" />

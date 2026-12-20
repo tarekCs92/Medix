@@ -42,10 +42,10 @@ Draft is editable; only posted invoices sync (draft stays local).
 Post: `unit_cost_base = line_total / ((qty + bonus_qty) × unit_factor)` → bonus lowers the real cost.
 Post writes: batch (create/merge) + `purchase` movement + supplier_ledger (+invoice total, −paid_amount) + cash movement if paid.
 
-## purchasing.purchase_returns · planned · sync `branch`
+## purchasing.purchase_returns · implemented: AddPurchaseReturns · sync `branch`
 BRANCH + `number`, `supplier_id`, `original_invoice_id null`, `return_date`, `status` (`draft` `posted`), `total`, `settlement` (`cash` `credit_note`), `posted_at`, `notes`.
 
-## purchasing.purchase_return_lines · planned · LINE
+## purchasing.purchase_return_lines · implemented: AddPurchaseReturns · LINE
 `product_id`, `batch_id`, `unit_id`, `unit_factor`, `qty`, `unit_cost`, `line_total`, `reason text null`.
 Post: `purchase_return` movement (−) + supplier_ledger (−total) or cash in.
 

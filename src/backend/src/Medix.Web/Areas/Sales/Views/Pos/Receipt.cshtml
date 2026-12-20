@@ -1,0 +1,144 @@
+@model ReceiptDto
+@{
+    Layout = null;
+    bool autoPrint = ViewBag.AutoPrint is true;
+    var cairoTime = Model.IssuedAt.ToOffset(TimeSpan.FromHours(2));
+}
+<!DOCTYPE html>
+<html lang="@L.Lang" dir="@L.Dir">
+<head>
+    <meta charset="utf-8" />
+    <title>@Model.Number · Medix</title>
+    <style>
+        @@page { size: 80mm auto; margin: 2mm; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+            width: 76mm;
+            margin: 0 auto;
+            padding: 2mm;
+            color: #000;
+            font-size: 11px;
+            line-height: 1.35;
+        }
+        .center { text-align: center; }
+        .logo { max-height: 36px; margin-bottom: 4px; }
+        .title { font-size: 14px; font-weight: 700; margin: 2px 0; }
+        .muted { font-size: 10px; color: #333; }
+        .divider { border-top: 1px dashed #000; margin: 5px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 2px 1px; vertical-align: top; }
+        th { border-bottom: 1px solid #000; font-size: 10px; text-align: start; }
+        .num { text-align: end; white-space: nowrap; }
+        .total-row td { font-weight: 700; font-size: 13px; padding-top: 3px; }
+        .no-print { margin-top: 12px; text-align: center; }
+        @@media print { .no-print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="center">
+        <img src="~/img/logo-core.svg" alt="Medix" class="logo" />
+        <div class="title">@L.Pick(Model.PharmacyNameAr, Model.PharmacyNameEn ?? Model.PharmacyNameAr)</div>
+        <div>@Model.BranchName</div>
+        @if (!string.IsNullOrWhiteSpace(Model.BranchAddress))
+        {
+            <div class="muted">@Model.BranchAddress</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.BranchPhone))
+        {
+            <div class="muted">@Model.BranchPhone</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.ReceiptHeader))
+        {
+            <div class="muted">@Model.ReceiptHeader</div>
+        }
+    </div>
+
+    <div class="divider"></div>
+    <table>
+        <tr><td>@L.Pick("فاتورة:", "Invoice:")</td><td class="num"><bdi>@Model.Number</bdi></td></tr>
+        <tr><td>@L.Pick("التاريخ:", "Date:")</td><td class="num">@cairoTime.ToString("yyyy-MM-dd HH:mm")</td></tr>
+        @if (!string.IsNullOrWhiteSpace(Model.CashierName))
+        {
+            <tr><td>@L.Pick("الكاشير:", "Cashier:")</td><td class="num">@Model.CashierName</td></tr>
+        }
+    </table>
+
+    <div class="divider"></div>
+    <table>
+        <thead>
+            <tr>
+                <th>@L.Pick("الصنف", "Item")</th>
+                <th class="num">@L.Pick("ك", "Q")</th>
+                <th class="num">@L.Pick("س", "P")</th>
+                <th class="num">@L.Pick("ج", "Tot")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Model.Lines)
+            {
+                <tr>
+                    <td>
+                        @L.Pick(line.ProductNameAr, line.ProductNameEn)
+                        <div class="muted">@line.UnitName</div>
+                    </td>
+                    <td class="num">@line.Qty.ToString("0.###")</td>
+                    <td class="num">@line.UnitPrice.ToString("0.00")</td>
+                    <td class="num">@line.LineTotal.ToString("0.00")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="divider"></div>
+    <table>
+        <tr><td>@L.Pick("المجموع:", "Subtotal:")</td><td class="num">@Model.Subtotal.ToString("0.00")</td></tr>
+        @if (Model.DiscountTotal > 0)
+        {
+            <tr><td>@L.Pick("الخصم:", "Discount:")</td><td class="num">-@Model.DiscountTotal.ToString("0.00")</td></tr>
+        }
+        @if (Model.TaxTotal > 0)
+        {
+            <tr><td>@L.Pick("الضريبة:", "Tax:")</td><td class="num">@Model.TaxTotal.ToString("0.00")</td></tr>
+        }
+        @if (Model.Rounding != 0)
+        {
+            <tr><td>@L.Pick("التقريب:", "Rounding:")</td><td class="num">@Model.Rounding.ToString("0.00")</td></tr>
+        }
+        <tr class="total-row">
+            <td>@L.Pick("الإجمالي:", "Total:")</td>
+            <td class="num">@Model.Total.ToString("0.00")</td>
+        </tr>
+        @foreach (var p in Model.Payments)
+        {
+            <tr>
+                <td>@(p.Method switch { "cash" => L.Pick("كاش", "Cash"), "card" => L.Pick("فيزا", "Card"), "wallet" => L.Pick("محفظة", "Wallet"), "credit" => L.Pick("آجل", "Credit"), _ => p.Method })</td>
+                <td class="num">@p.Amount.ToString("0.00")</td>
+            </tr>
+        }
+        @if (Model.ChangeDue > 0)
+        {
+            <tr><td>@L.Pick("الباقي:", "Change:")</td><td class="num">@Model.ChangeDue.ToString("0.00")</td></tr>
+        }
+    </table>
+
+    <div class="divider"></div>
+    <div class="center muted">
+        @if (!string.IsNullOrWhiteSpace(Model.ReceiptFooter))
+        {
+            <div>@Model.ReceiptFooter</div>
+        }
+        <div>@L.Pick("شكرًا لزيارتكم", "Thank you for visiting")</div>
+        <div>Powered by Medix</div>
+    </div>
+
+    <div class="no-print">
+        <button type="button" onclick="window.print()">@L.Pick("طباعة", "Print")</button>
+    </div>
+
+    @if (autoPrint)
+    {
+        <script>window.addEventListener('load', function () { window.print(); });</script>
+    }
+</body>
+</html>

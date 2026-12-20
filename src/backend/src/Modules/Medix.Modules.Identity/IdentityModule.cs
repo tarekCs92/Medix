@@ -69,7 +69,7 @@ public static class IdentityModule
             .AddPolicyScheme(MedixAuth.Scheme, "Cookie for UI/Admin, bearer for /api", policy =>
                 policy.ForwardDefaultSelector = context =>
                 {
-                    if (MedixAuth.IsApiRequest(context.Request))
+                    if (MedixAuth.IsApiRequest(context.Request) || MedixAuth.IsHubRequest(context.Request))
                     {
                         return JwtBearerDefaults.AuthenticationScheme;
                     }
@@ -125,6 +125,17 @@ public static class IdentityModule
                 };
                 bearer.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = context =>
+                    {
+                        if (MedixAuth.IsHubRequest(context.Request)
+                            && context.Request.Query.TryGetValue("access_token", out var token)
+                            && !string.IsNullOrEmpty(token))
+                        {
+                            context.Token = token;
+                        }
+
+                        return Task.CompletedTask;
+                    },
                     OnTokenValidated = ValidateJwtStampAsync,
                 };
             });

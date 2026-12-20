@@ -5,12 +5,17 @@ using Medix.Infrastructure;
 using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Persistence;
 using Medix.Modules.Catalog;
+using Medix.Modules.Customers;
 using Medix.Modules.Identity;
 using Medix.Modules.Inventory;
 using Medix.Modules.Platform;
 using Medix.Modules.Purchasing;
+using Medix.Modules.Sales;
+using Medix.Modules.Sales.Features;
+using Medix.Modules.Treasury;
 using Medix.SharedKernel;
 using Medix.Web.Localization;
+using Medix.Web.Printing;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -38,6 +43,9 @@ builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new T
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IPrintTerminalRegistry, PrintTerminalRegistry>();
+builder.Services.AddSingleton<IPrintJobDispatcher, PrintJobDispatcher>();
 builder.Services.AddControllersWithViews(mvc =>
     mvc.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
@@ -48,6 +56,9 @@ builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddCatalogModule(builder.Configuration);
 builder.Services.AddInventoryModule(builder.Configuration);
 builder.Services.AddPurchasingModule(builder.Configuration);
+builder.Services.AddTreasuryModule(builder.Configuration);
+builder.Services.AddCustomersModule(builder.Configuration);
+builder.Services.AddSalesModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -119,6 +130,55 @@ app.MapIdentityEndpoints();
 app.MapCatalogEndpoints();
 app.MapInventoryEndpoints();
 app.MapPurchasingEndpoints();
+app.MapTreasuryEndpoints();
+app.MapCustomersEndpoints();
+app.MapSalesEndpoints();
+app.MapHub<PrintHub>("/hubs/print");
+
+var printApi = app.MapGroup("/api/print").WithTags("Print").RequirePermission(Permissions.SalesSell);
+printApi.MapGet("/terminals", (ITenantContext ctx, IPrintJobDispatcher dispatcher) =>
+    ctx.TenantId is { } tenantId
+        ? Results.Ok(dispatcher.ListTerminals(tenantId, ctx.BranchId))
+        : Results.Unauthorized());
+printApi.MapPost("/drawer", async (OpenDrawerRequest req, ITenantContext ctx, IPrintJobDispatcher dispatcher, CancellationToken ct) =>
+{
+    if (ctx.TenantId is not { } tenantId)
+    {
+        return Results.Unauthorized();
+    }
+
+    var res = await dispatcher.DispatchOpenDrawerAsync(tenantId, ctx.BranchId, req.TerminalName, req.PrinterName, ct);
+    return res.IsSuccess ? Results.NoContent() : Results.Problem(title: res.Error!.Message, statusCode: StatusCodes.Status404NotFound);
+});
+printApi.MapPost("/receipt/{invoiceId:guid}", async (
+    Guid invoiceId,
+    PrintReceiptApiRequest req,
+    ITenantContext ctx,
+    GetReceiptDataHandler getReceipt,
+    IPrintJobDispatcher dispatcher,
+    MarkInvoicePrintedHandler markPrinted,
+    CancellationToken ct) =>
+{
+    if (ctx.TenantId is not { } tenantId)
+    {
+        return Results.Unauthorized();
+    }
+
+    var receiptResult = await getReceipt.Handle(invoiceId, ct);
+    if (!receiptResult.IsSuccess)
+    {
+        return Results.Problem(title: receiptResult.Error!.Message, statusCode: StatusCodes.Status404NotFound);
+    }
+
+    var dispatch = await dispatcher.DispatchReceiptAsync(tenantId, ctx.BranchId, req.TerminalName, req.PrinterName, receiptResult.Value!, ct);
+    if (!dispatch.IsSuccess)
+    {
+        return Results.Problem(title: dispatch.Error!.Message, statusCode: StatusCodes.Status404NotFound);
+    }
+
+    await markPrinted.Handle(invoiceId, ct);
+    return Results.NoContent();
+});
 
 // MVC areas (Admin, Identity) before the default route.
 app.MapControllerRoute("areas", "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}")
@@ -130,5 +190,7 @@ await app.InitializeDatabaseAsync();
 await app.RunAsync();
 
 public sealed record SystemInfo(string Mode, string Version);
+public sealed record OpenDrawerRequest(string TerminalName, string? PrinterName);
+public sealed record PrintReceiptApiRequest(string TerminalName, string? PrinterName);
 
 public partial class Program;
