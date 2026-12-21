@@ -14,6 +14,7 @@ public sealed class MasterDrug : Entity, IAuditable, ISyncable
     public required string TradeNameEn { get; set; }
     public required string TradeNameAr { get; set; }
     public required string GenericName { get; set; }
+    public string? TherapeuticClass { get; set; }
     public string? Strength { get; set; }
     public string? DosageForm { get; set; }
     public string? Manufacturer { get; set; }
@@ -40,7 +41,7 @@ public sealed class MasterDrug : Entity, IAuditable, ISyncable
     public void RebuildSearchText()
     {
         string text = ArabicText.BuildSearchText(
-            Code, TradeNameAr, TradeNameEn, GenericName, Strength, Manufacturer, EdaRegNo);
+            Code, TradeNameAr, TradeNameEn, GenericName, TherapeuticClass, Strength, Manufacturer, EdaRegNo);
         SearchText = text.Length <= SearchTextMaxLength ? text : text[..SearchTextMaxLength];
     }
 }

@@ -23,7 +23,11 @@ public sealed record ProductCatalogInfo(
     Guid? CategoryId = null,
     string? CategoryNameAr = null,
     int ReorderLevelBase = 0,
-    bool IsActive = true);
+    bool IsActive = true,
+    string? GenericName = null,
+    string? TherapeuticClass = null,
+    int AlternativeSearchCount = 0,
+    DateTimeOffset? LastAlternativeSearchedAt = null);
 
 public sealed record ProductQuickPickDto(
     Guid Id,
@@ -53,8 +57,15 @@ public interface ICatalogLookup
         Guid? categoryId,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ProductCatalogInfo>> ListActiveForAlternativesAsync(
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ProductQuickPickDto>> QuickSearchAsync(
         string query,
         int limit,
+        CancellationToken cancellationToken);
+
+    Task RecordAlternativeSearchAsync(
+        Guid productId,
         CancellationToken cancellationToken);
 }

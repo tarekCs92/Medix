@@ -1,6 +1,6 @@
 # Architecture
 
-Status: S0–S6 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory + Purchasing + Treasury + Customers + Sales modules, `Medix.Web` host (bilingual Razor UI + /api + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
+Status: S0–S7 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory + Purchasing + Treasury + Customers + Sales modules, `Medix.Web` host (bilingual Razor UI incl. `Areas/Reports` + `/` dashboard + `/api` incl. `/api/reports/*` + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
 
 ## Topology
 ```mermaid

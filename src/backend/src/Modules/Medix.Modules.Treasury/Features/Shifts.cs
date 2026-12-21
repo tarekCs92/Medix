@@ -39,7 +39,9 @@ public sealed record CashMovementDto(
 
 public sealed record ShiftDetailDto(
     ShiftSummaryDto Shift,
-    IReadOnlyList<CashMovementDto> Movements);
+    IReadOnlyList<CashMovementDto> Movements,
+    IReadOnlyList<ShiftMovementBreakdownDto>? BreakdownByType = null,
+    string? CashierName = null);
 
 public sealed record OpenShiftRequest(
     Guid? BranchId,
@@ -289,7 +291,10 @@ public sealed class ListShiftsHandler(TreasuryDbContext db, ITenantContext conte
     }
 }
 
-public sealed class GetShiftDetailsHandler(TreasuryDbContext db, ITenantContext context)
+public sealed class GetShiftDetailsHandler(
+    TreasuryDbContext db,
+    IUserDirectory users,
+    ITenantContext context)
 {
     public async Task<Result<ShiftDetailDto>> Handle(Guid shiftId, CancellationToken ct)
     {
@@ -299,7 +304,7 @@ public sealed class GetShiftDetailsHandler(TreasuryDbContext db, ITenantContext 
             return Error.NotFound("treasury.shift_not_found", "الوردية غير موجودة");
         }
 
-        if (shift.UserId != context.UserId && !context.HasPermission(Permissions.TreasuryViewAllShifts))
+        if (shift.UserId != context.UserId && !context.IsOwner && !context.HasPermission(Permissions.TreasuryViewAllShifts))
         {
             return Error.Forbidden("treasury.shift_forbidden", "لا تملك صلاحية عرض هذه الوردية");
         }
@@ -314,6 +319,24 @@ public sealed class GetShiftDetailsHandler(TreasuryDbContext db, ITenantContext 
         decimal cardNet = movements.Where(m => m.Method == PaymentMethods.Card).Sum(m => m.Amount);
         decimal walletNet = movements.Where(m => m.Method == PaymentMethods.Wallet).Sum(m => m.Amount);
 
-        return new ShiftDetailDto(OpenShiftHandler.MapSummary(shift, cashNet, cardNet, walletNet), movements);
+        var breakdown = movements
+            .GroupBy(m => m.Type)
+            .OrderBy(g => g.Key)
+            .Select(g => new ShiftMovementBreakdownDto(
+                g.Key,
+                g.Where(x => x.Method == PaymentMethods.Cash).Sum(x => x.Amount),
+                g.Where(x => x.Method == PaymentMethods.Card).Sum(x => x.Amount),
+                g.Where(x => x.Method == PaymentMethods.Wallet).Sum(x => x.Amount),
+                g.Count()))
+            .ToList();
+
+        var nameMap = await users.GetUserFullNamesAsync([shift.UserId], ct);
+        string? cashierName = nameMap.TryGetValue(shift.UserId, out string? n) ? n : null;
+
+        return new ShiftDetailDto(
+            OpenShiftHandler.MapSummary(shift, cashNet, cardNet, walletNet),
+            movements,
+            breakdown,
+            cashierName);
     }
 }

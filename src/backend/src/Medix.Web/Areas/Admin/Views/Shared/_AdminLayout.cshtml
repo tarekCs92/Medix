@@ -17,7 +17,8 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<body class="layout-fixed sidebar-expand-lg sidebar-mini sidebar-collapse sidebar-without-hover bg-body-tertiary">
+<script>try { if (localStorage.getItem('medix.sidebar') === 'open') { document.body.classList.remove('sidebar-collapse'); } } catch (e) { }</script>
 <div class="app-wrapper">
     <nav class="app-header navbar navbar-expand bg-body">
         <div class="container-fluid">
@@ -61,28 +62,29 @@
         <div class="sidebar-brand">
             <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="brand-link">
                 <img src="~/img/logo-core-on-dark.svg" alt="Medix Admin" class="brand-logo" />
+                <img src="~/img/favicon.svg" alt="Medix" class="brand-logo-mini" />
             </a>
         </div>
         <div class="sidebar-wrapper">
             <nav class="mt-2">
                 <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" data-accordion="false">
                     <li class="nav-item">
-                        <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="nav-link @(current == "Dashboard" ? "active" : "")">
+                        <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="nav-link @(current == "Dashboard" ? "active" : "")" aria-label="@L.Pick("الرئيسية", "Dashboard")">
                             <i class="nav-icon bi bi-speedometer2"></i><p>@L.Pick("الرئيسية", "Dashboard")</p>
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="nav-link @(current == "Tenants" ? "active" : "")">
+                        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="nav-link @(current == "Tenants" ? "active" : "")" aria-label="@L.Pick("الصيدليات", "Pharmacies")">
                             <i class="nav-icon bi bi-buildings"></i><p>@L.Pick("الصيدليات", "Pharmacies")</p>
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="nav-link @(current == "Plans" ? "active" : "")">
+                        <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="nav-link @(current == "Plans" ? "active" : "")" aria-label="@L.Pick("الباقات", "Plans")">
                             <i class="nav-icon bi bi-layers"></i><p>@L.Pick("الباقات", "Plans")</p>
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a asp-area="Admin" asp-controller="MasterDrugs" asp-action="Index" class="nav-link @(current == "MasterDrugs" ? "active" : "")">
+                        <a asp-area="Admin" asp-controller="MasterDrugs" asp-action="Index" class="nav-link @(current == "MasterDrugs" ? "active" : "")" aria-label="@L.Pick("قاعدة الأدوية", "Master Drugs")">
                             <i class="nav-icon bi bi-capsule-pill"></i><p>@L.Pick("قاعدة الأدوية", "Master Drugs")</p>
                         </a>
                     </li>

@@ -3,6 +3,8 @@ using Medix.Infrastructure.Persistence;
 using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Purchasing.Domain;
 using Medix.Modules.Purchasing.Infrastructure;
+using Medix.Modules.Treasury.Contracts;
+using Medix.Modules.Treasury.Domain;
 using Medix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -85,6 +87,8 @@ public sealed class CreateSupplierPaymentHandler(
     ISharedSqlSession sqlSession,
     IBranchDirectory branches,
     IDocumentNumberGenerator numbers,
+    ITreasuryService treasury,
+    ITenantContext context,
     TimeProvider clock)
 {
     public async Task<Result<SupplierPaymentDto>> Handle(CreateSupplierPaymentRequest request, CancellationToken ct)
@@ -108,6 +112,12 @@ public sealed class CreateSupplierPaymentHandler(
         string number = await numbers.NextNumberAsync(branch.Id, DocumentTypes.SupplierPayment, now, ct);
         decimal amount = PurchaseCalculator.RoundMoney(request.Amount);
 
+        OpenShiftInfo? openShift = null;
+        if (request.Method == SupplierPaymentMethod.Cash && context.UserId is { } userId)
+        {
+            openShift = await treasury.GetOpenShiftAsync(branch.Id, userId, ct);
+        }
+
         var payment = new SupplierPayment
         {
             BranchId = branch.Id,
@@ -117,6 +127,7 @@ public sealed class CreateSupplierPaymentHandler(
             Method = request.Method,
             Reference = string.IsNullOrWhiteSpace(request.Reference) ? null : request.Reference.Trim(),
             PaidAt = now,
+            ShiftId = openShift?.Id,
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
         };
         db.SupplierPayments.Add(payment);
@@ -134,6 +145,25 @@ public sealed class CreateSupplierPaymentHandler(
         });
 
         await db.SaveChangesAsync(ct);
+
+        if (openShift is not null)
+        {
+            await treasury.RecordCashMovementsAsync(
+                [
+                    new RecordCashMovementInput(
+                        branch.Id,
+                        openShift.Id,
+                        CashMovementTypes.SupplierPayment,
+                        PaymentMethods.Cash,
+                        -amount,
+                        "supplier_payment",
+                        payment.Id,
+                        now,
+                        $"{number} · {supplier.Name}"),
+                ],
+                ct);
+        }
+
         await tx.CommitAsync(ct);
 
         return new SupplierPaymentDto(

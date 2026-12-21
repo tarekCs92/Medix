@@ -24,7 +24,8 @@ public sealed record MasterDrugDto(
     string? EdaRegNo,
     bool IsActive,
     IReadOnlyList<MasterDrugBarcodeInfo> Barcodes,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    string? TherapeuticClass = null)
 {
     public static MasterDrugDto From(MasterDrug m) => new(
         m.Id,
@@ -43,7 +44,8 @@ public sealed record MasterDrugDto(
         m.EdaRegNo,
         m.IsActive,
         m.Barcodes.OrderByDescending(b => b.UnitFactor).Select(b => new MasterDrugBarcodeInfo(b.Barcode, b.UnitFactor)).ToList(),
-        m.UpdatedAt);
+        m.UpdatedAt,
+        m.TherapeuticClass);
 }
 
 public sealed record CreateMasterDrugRequest(
@@ -61,7 +63,8 @@ public sealed record CreateMasterDrugRequest(
     bool RequiresPrescription,
     string? EdaRegNo,
     bool IsActive,
-    IReadOnlyList<MasterDrugBarcodeInfo>? Barcodes);
+    IReadOnlyList<MasterDrugBarcodeInfo>? Barcodes,
+    string? TherapeuticClass = null);
 
 public sealed record UpdateMasterDrugRequest(
     string TradeNameAr,
@@ -77,7 +80,8 @@ public sealed record UpdateMasterDrugRequest(
     bool RequiresPrescription,
     string? EdaRegNo,
     bool IsActive,
-    IReadOnlyList<MasterDrugBarcodeInfo>? Barcodes);
+    IReadOnlyList<MasterDrugBarcodeInfo>? Barcodes,
+    string? TherapeuticClass = null);
 
 public sealed class CreateMasterDrugValidator : AbstractValidator<CreateMasterDrugRequest>
 {
@@ -222,6 +226,7 @@ public sealed class CreateMasterDrugHandler(PlatformDbContext db)
             TradeNameAr = request.TradeNameAr.Trim(),
             TradeNameEn = request.TradeNameEn.Trim(),
             GenericName = request.GenericName.Trim(),
+            TherapeuticClass = Clean(request.TherapeuticClass),
             Strength = Clean(request.Strength),
             DosageForm = Clean(request.DosageForm),
             Manufacturer = Clean(request.Manufacturer),
@@ -323,6 +328,7 @@ public sealed class UpdateMasterDrugHandler(PlatformDbContext db)
         drug.TradeNameAr = request.TradeNameAr.Trim();
         drug.TradeNameEn = request.TradeNameEn.Trim();
         drug.GenericName = request.GenericName.Trim();
+        drug.TherapeuticClass = CreateMasterDrugHandler.Clean(request.TherapeuticClass);
         drug.Strength = CreateMasterDrugHandler.Clean(request.Strength);
         drug.DosageForm = CreateMasterDrugHandler.Clean(request.DosageForm);
         drug.Manufacturer = CreateMasterDrugHandler.Clean(request.Manufacturer);
@@ -386,6 +392,56 @@ internal sealed class MasterDrugCatalog(PlatformDbContext db) : IMasterDrugCatal
         return items.Select(ToLookup).ToList();
     }
 
+    public async Task<IReadOnlyList<MasterDrugLookupDto>> FindByGenericOrClassAsync(
+        IReadOnlyCollection<string> genericTerms,
+        string? therapeuticClass,
+        Guid? excludeId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        limit = Math.Clamp(limit, 1, 100);
+        var cleanTerms = genericTerms
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        string? cleanClass = string.IsNullOrWhiteSpace(therapeuticClass) ? null : therapeuticClass.Trim();
+
+        if (cleanTerms.Count == 0 && cleanClass is null)
+        {
+            return [];
+        }
+
+        var q = db.MasterDrugs.AsNoTracking().Include(m => m.Barcodes).Where(m => m.IsActive);
+        if (excludeId is { } ex && ex != Guid.Empty)
+        {
+            q = q.Where(m => m.Id != ex);
+        }
+
+        // Pull matching candidates by class or any generic term substring (capped to keep Edge fast).
+        if (cleanClass is not null && cleanTerms.Count > 0)
+        {
+            string first = cleanTerms[0];
+            string? second = cleanTerms.Count > 1 ? cleanTerms[1] : null;
+            q = q.Where(m => m.TherapeuticClass == cleanClass
+                             || m.GenericName.Contains(first)
+                             || (second != null && m.GenericName.Contains(second)));
+        }
+        else if (cleanClass is not null)
+        {
+            q = q.Where(m => m.TherapeuticClass == cleanClass);
+        }
+        else
+        {
+            string first = cleanTerms[0];
+            string? second = cleanTerms.Count > 1 ? cleanTerms[1] : null;
+            q = q.Where(m => m.GenericName.Contains(first) || (second != null && m.GenericName.Contains(second)));
+        }
+
+        var items = await q.OrderBy(m => m.TradeNameAr).Take(limit).ToListAsync(cancellationToken);
+        return items.Select(ToLookup).ToList();
+    }
+
     public async Task<MasterDrugLookupDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var item = await db.MasterDrugs.AsNoTracking()
@@ -425,5 +481,6 @@ internal sealed class MasterDrugCatalog(PlatformDbContext db) : IMasterDrugCatal
         m.EdaRegNo,
         m.Barcodes.OrderByDescending(b => b.UnitFactor)
             .Select(b => new MasterDrugBarcodeInfo(b.Barcode, b.UnitFactor))
-            .ToList());
+            .ToList(),
+        m.TherapeuticClass);
 }

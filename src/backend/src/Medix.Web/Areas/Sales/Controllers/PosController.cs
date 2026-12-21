@@ -6,6 +6,7 @@ using Medix.Modules.Sales.Features;
 using Medix.Modules.Treasury.Features;
 using Medix.SharedKernel;
 using Medix.Web.Printing;
+using Medix.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Medix.Web.Areas.Sales.Controllers;
@@ -24,6 +25,7 @@ public sealed class PosController(
     DeleteHeldCartHandler deleteHeld,
     IPrintJobDispatcher printDispatcher,
     ICustomerCreditService customers,
+    DrugAlternativesService alternatives,
     ITenantContext context) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -61,6 +63,10 @@ public sealed class PosController(
     [HttpGet]
     public async Task<IActionResult> SearchCustomers(string? q, int limit = 15, CancellationToken ct = default) =>
         Json(await customers.QuickSearchAsync(q, limit, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> Alternatives(string? q, Guid? productId, bool includeOnline = true, CancellationToken ct = default) =>
+        Json(await alternatives.FindAsync(q, productId, includeOnline, ct));
 
     [HttpPost]
     public async Task<IActionResult> Checkout([FromBody] CreateSaleRequest request, CancellationToken ct)

@@ -48,9 +48,11 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.NameAr).HasMaxLength(200);
         builder.Property(p => p.NameEn).HasMaxLength(200);
         builder.Property(p => p.GenericName).HasMaxLength(300);
+        builder.Property(p => p.TherapeuticClass).HasMaxLength(120);
         builder.Property(p => p.Manufacturer).HasMaxLength(200);
         builder.Property(p => p.ProductType).HasMaxLength(16);
         builder.Property(p => p.TaxRate).HasPrecision(5, 2);
+        builder.Property(p => p.AlternativeSearchCount).HasDefaultValue(0);
         builder.Property(p => p.SearchText).HasMaxLength(Product.SearchTextMaxLength);
 
         builder.HasIndex(p => new { p.TenantId, p.Code })
@@ -58,6 +60,8 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasFilter("is_deleted = 0");
 
         builder.HasIndex(p => new { p.TenantId, p.SearchText });
+        builder.HasIndex(p => new { p.TenantId, p.TherapeuticClass });
+        builder.HasIndex(p => new { p.TenantId, p.AlternativeSearchCount, p.LastAlternativeSearchedAt });
 
         builder.HasIndex(p => new { p.TenantId, p.MasterDrugId })
             .IsUnique()

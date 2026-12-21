@@ -14,6 +14,7 @@ public sealed class ShiftsController(
     GetShiftDetailsHandler getDetails,
     OpenShiftHandler openShift,
     CloseShiftHandler closeShift,
+    RecordManualCashMovementHandler addMovement,
     IUiLocalizer localizer) : Controller
 {
     public async Task<IActionResult> Index(string? status, int page = 1, CancellationToken ct = default)
@@ -52,6 +53,17 @@ public sealed class ShiftsController(
         var result = await closeShift.Handle(id, new CloseShiftRequest(countedCash, notes), ct);
         TempData[result.IsSuccess ? "Success" : "Error"] = result.IsSuccess
             ? localizer.Pick($"تم إغلاق الوردية. الفرق: {result.Value!.Difference:0.00}", $"Shift closed. Difference: {result.Value!.Difference:0.00}")
+            : result.Error!.Message;
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> AddMovement(Guid id, string type, decimal amount, string? note, CancellationToken ct)
+    {
+        var result = await addMovement.Handle(id, new RecordManualCashMovementRequest(type, amount, note), ct);
+        TempData[result.IsSuccess ? "Success" : "Error"] = result.IsSuccess
+            ? localizer.Pick("تم تسجيل حركة الخزنة.", "Cash movement recorded.")
             : result.Error!.Message;
 
         return RedirectToAction(nameof(Details), new { id });

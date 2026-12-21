@@ -107,6 +107,8 @@ internal sealed class MasterDrugConfiguration : IEntityTypeConfiguration<MasterD
         builder.Property(m => m.TradeNameEn).HasMaxLength(200);
         builder.Property(m => m.TradeNameAr).HasMaxLength(200);
         builder.Property(m => m.GenericName).HasMaxLength(300);
+        builder.Property(m => m.TherapeuticClass).HasMaxLength(120);
+        builder.HasIndex(m => m.TherapeuticClass);
         builder.Property(m => m.Strength).HasMaxLength(100);
         builder.Property(m => m.DosageForm).HasMaxLength(100);
         builder.Property(m => m.Manufacturer).HasMaxLength(200);

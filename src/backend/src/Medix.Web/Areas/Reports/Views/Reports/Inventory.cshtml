@@ -1,0 +1,151 @@
+@model ExpiryAlertsDto
+@{
+    ViewData["Title"] = L.Pick("تقرير الصلاحية والنواقص", "Expiry & Shortages Report");
+    var shortages = ViewBag.Shortages as IReadOnlyList<ReorderItemDto> ?? [];
+    string currency = L.Pick("ج.م", "EGP");
+    decimal expiredCost = Model.Expired.Sum(b => b.QtyBase * b.UnitCostBase);
+    decimal nearCost = Model.NearExpiry.Sum(b => b.QtyBase * b.UnitCostBase);
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-exclamation-triangle text-warning-emphasis me-1"></i>@ViewData["Title"]</h1>
+        <div class="small text-secondary">@L.Pick($"نافذة قرب الانتهاء: {Model.NearExpiryDays} يوم", $"Near-expiry window: {Model.NearExpiryDays} days")</div>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")
+    </button>
+</div>
+
+<div class="dash-kpi-grid mb-3">
+    <div class="dash-kpi-card accent-red">
+        <div class="dash-kpi-label">@L.Pick("تشغيلات منتهية", "Expired Batches")</div>
+        <div class="dash-kpi-value text-danger">@Model.Expired.Count</div>
+        <div class="dash-kpi-sub">@L.Pick("التكلفة:", "Cost:") @expiredCost.ToString("0.00") @currency</div>
+    </div>
+    <div class="dash-kpi-card accent-amber">
+        <div class="dash-kpi-label">@L.Pick("قرب انتهاء", "Near Expiry")</div>
+        <div class="dash-kpi-value text-warning-emphasis">@Model.NearExpiry.Count</div>
+        <div class="dash-kpi-sub">@L.Pick("التكلفة:", "Cost:") @nearCost.ToString("0.00") @currency</div>
+    </div>
+    <div class="dash-kpi-card accent-navy">
+        <div class="dash-kpi-label">@L.Pick("إجمالي التكلفة المعرضة", "Total Cost at Risk")</div>
+        <div class="dash-kpi-value">@((expiredCost + nearCost).ToString("0.00")) <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+    </div>
+    <div class="dash-kpi-card accent-teal">
+        <div class="dash-kpi-label">@L.Pick("أصناف وصلت لحد الطلب", "Shortages")</div>
+        <div class="dash-kpi-value">@shortages.Count</div>
+    </div>
+</div>
+
+<div class="card border mb-3">
+    <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-danger"><i class="bi bi-x-octagon me-1"></i>@L.Pick("منتهي الصلاحية", "Expired")</h6>
+        <span class="badge text-bg-danger">@Model.Expired.Count</span>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("التشغيلة", "Batch")</th>
+                    <th>@L.Pick("الانتهاء", "Expiry")</th>
+                    <th class="text-end">@L.Pick("الكمية (أساسي)", "Qty Base")</th>
+                    <th class="text-end">@L.Pick("التكلفة المقدرة", "Est. Cost")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Expired.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات منتهية.", "No expired batches.")</td></tr>
+                }
+                @foreach (var b in Model.Expired)
+                {
+                    <tr>
+                        <td class="fw-semibold">@L.Pick(b.ProductNameAr, b.ProductNameEn) <span class="text-secondary">(<bdi>@b.ProductCode</bdi>)</span></td>
+                        <td><bdi>@b.BatchNo</bdi></td>
+                        <td class="text-danger fw-semibold"><bdi>@b.ExpiryDate?.ToString("yyyy-MM-dd")</bdi></td>
+                        <td class="text-end">@b.QtyBase</td>
+                        <td class="text-end fw-semibold">@((b.QtyBase * b.UnitCostBase).ToString("0.00"))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border mb-3">
+    <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold text-warning-emphasis"><i class="bi bi-clock-history me-1"></i>@L.Pick("قرب انتهاء الصلاحية", "Near Expiry")</h6>
+        <span class="badge text-bg-warning">@Model.NearExpiry.Count</span>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th>@L.Pick("التشغيلة", "Batch")</th>
+                    <th>@L.Pick("الانتهاء", "Expiry")</th>
+                    <th class="text-center">@L.Pick("الأيام المتبقية", "Days Left")</th>
+                    <th class="text-end">@L.Pick("الكمية (أساسي)", "Qty Base")</th>
+                    <th class="text-end">@L.Pick("التكلفة المقدرة", "Est. Cost")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.NearExpiry.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات قريبة من الانتهاء.", "No near-expiry batches.")</td></tr>
+                }
+                @foreach (var b in Model.NearExpiry)
+                {
+                    <tr>
+                        <td class="fw-semibold">@L.Pick(b.ProductNameAr, b.ProductNameEn) <span class="text-secondary">(<bdi>@b.ProductCode</bdi>)</span></td>
+                        <td><bdi>@b.BatchNo</bdi></td>
+                        <td class="text-warning-emphasis fw-semibold"><bdi>@b.ExpiryDate?.ToString("yyyy-MM-dd")</bdi></td>
+                        <td class="text-center">@(b.DaysToExpiry?.ToString() ?? "-")</td>
+                        <td class="text-end">@b.QtyBase</td>
+                        <td class="text-end fw-semibold">@((b.QtyBase * b.UnitCostBase).ToString("0.00"))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border">
+    <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold"><i class="bi bi-arrow-down-circle text-primary me-1"></i>@L.Pick("النواقص وحد الطلب", "Shortages / Reorder List")</h6>
+        <span class="badge text-bg-primary">@shortages.Count</span>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th class="text-end">@L.Pick("المتاح (أساسي)", "Available")</th>
+                    <th class="text-end">@L.Pick("حد الطلب", "Reorder Level")</th>
+                    <th class="text-end">@L.Pick("العجز", "Shortage")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (shortages.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center text-secondary py-3">@L.Pick("لا توجد نواقص حالياً.", "No shortages currently.")</td></tr>
+                }
+                @foreach (var item in shortages)
+                {
+                    <tr>
+                        <td class="fw-semibold">@L.Pick(item.ProductNameAr, item.ProductNameEn) <span class="text-secondary">(<bdi>@item.ProductCode</bdi>)</span></td>
+                        <td class="text-end @(item.CurrentAvailableQtyBase == 0 ? "text-danger fw-bold" : "")">@item.CurrentAvailableQtyBase</td>
+                        <td class="text-end">@item.ReorderLevelBase</td>
+                        <td class="text-end fw-bold text-danger">@item.ShortageBase</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

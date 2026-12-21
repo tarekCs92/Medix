@@ -26,4 +26,7 @@ public sealed class LoginViewModel
 
     /// <summary>Hidden on Edge: the branch server already knows its pharmacy.</summary>
     public bool AskTenantCode { get; set; } = true;
+
+    /// <summary>Configured Medix:DefaultTenantCode, pre-filled and optional on submit.</summary>
+    public string? DefaultTenantCode { get; set; }
 }

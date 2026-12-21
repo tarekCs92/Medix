@@ -32,6 +32,8 @@ public static class SalesModule
         services.AddScoped<CreateSalesReturnHandler>();
         services.AddScoped<ListSalesReturnsHandler>();
         services.AddScoped<GetSalesReturnHandler>();
+        services.AddScoped<GetSalesProfitReportHandler>();
+        services.AddScoped<GetTopSellingProductsHandler>();
 
         services.AddValidatorsFromAssemblyContaining<CreateSaleValidator>(includeInternalTypes: true);
         return services;
@@ -101,6 +103,18 @@ public static class SalesModule
                 (await handler.Handle(request, ct)).ToHttpResult())
             .WithValidation<CreateSalesReturnRequest>()
             .WithName("CreateSalesReturn");
+
+        var reports = app.MapGroup("/api/reports")
+            .WithTags("Reports")
+            .RequirePermission(Permissions.ReportsView);
+
+        reports.MapGet("/sales-profit", async (Guid? branchId, DateOnly? from, DateOnly? to, GetSalesProfitReportHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, from, to, ct)))
+            .WithName("GetSalesProfitReport");
+
+        reports.MapGet("/top-products", async (Guid? branchId, DateOnly? from, DateOnly? to, string? sortBy, int? limit, GetTopSellingProductsHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, from, to, sortBy, limit ?? 25, ct)))
+            .WithName("GetTopSellingProductsReport");
 
         return app;
     }

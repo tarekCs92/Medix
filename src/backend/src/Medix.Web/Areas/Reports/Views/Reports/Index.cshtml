@@ -1,0 +1,160 @@
+@model SalesProfitReportDto
+@{
+    ViewData["Title"] = L.Pick("تقرير المبيعات والأرباح", "Sales & Profit Report");
+    var from = (DateOnly)ViewBag.From;
+    var to = (DateOnly)ViewBag.To;
+    string preset = ViewBag.Preset as string ?? "7d";
+    string currency = L.Pick("ج.م", "EGP");
+    var chartDays = Model.Days.OrderBy(d => d.Date).ToList();
+    decimal maxBar = chartDays.Count > 0 ? Math.Max(1m, chartDays.Max(d => Math.Max(0m, d.NetSales))) : 1m;
+
+    string MethodLabel(string m) => m switch
+    {
+        "cash" => L.Pick("كاش", "Cash"),
+        "card" => L.Pick("فيزا / بطاقة", "Card"),
+        "wallet" => L.Pick("محفظة", "Wallet"),
+        "credit" => L.Pick("آجل", "Credit"),
+        _ => m,
+    };
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-graph-up text-primary me-1"></i>@ViewData["Title"]</h1>
+        <div class="small text-secondary"><bdi>@Model.FromDate.ToString("yyyy-MM-dd")</bdi> → <bdi>@Model.ToDate.ToString("yyyy-MM-dd")</bdi></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")
+    </button>
+</div>
+
+<div class="rpt-filter-card no-print">
+    <div class="d-flex flex-wrap gap-1">
+        <a asp-action="Index" asp-route-preset="today" class="rpt-preset @(preset == "today" ? "active" : "")">@L.Pick("اليوم", "Today")</a>
+        <a asp-action="Index" asp-route-preset="7d" class="rpt-preset @(preset == "7d" ? "active" : "")">@L.Pick("آخر 7 أيام", "7 Days")</a>
+        <a asp-action="Index" asp-route-preset="month" class="rpt-preset @(preset == "month" ? "active" : "")">@L.Pick("هذا الشهر", "This Month")</a>
+        <a asp-action="Index" asp-route-preset="prev_month" class="rpt-preset @(preset == "prev_month" ? "active" : "")">@L.Pick("الشهر السابق", "Last Month")</a>
+    </div>
+    <form method="get" asp-action="Index" class="d-flex align-items-center flex-wrap gap-2">
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <span class="small text-secondary">→</span>
+        <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <button type="submit" class="btn btn-sm btn-primary">@L.Pick("عرض", "Apply")</button>
+    </form>
+</div>
+
+<div class="dash-kpi-grid mb-3">
+    <div class="dash-kpi-card accent-teal">
+        <div class="dash-kpi-label">@L.Pick("إجمالي المبيعات", "Gross Sales")</div>
+        <div class="dash-kpi-value">@Model.GrossSales.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@Model.InvoiceCount @L.Pick("فاتورة", "invoices") · @L.Pick("خصم:", "disc:") @Model.Discounts.ToString("0.00")</div>
+    </div>
+    <div class="dash-kpi-card accent-amber">
+        <div class="dash-kpi-label">@L.Pick("مرتجعات البيع", "Sales Returns")</div>
+        <div class="dash-kpi-value text-danger">@Model.SalesReturns.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@Model.ReturnCount @L.Pick("مرتجع", "returns")</div>
+    </div>
+    <div class="dash-kpi-card accent-navy">
+        <div class="dash-kpi-label">@L.Pick("صافي المبيعات", "Net Sales")</div>
+        <div class="dash-kpi-value">@Model.NetSales.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@L.Pick("ضريبة:", "tax:") @Model.TaxTotal.ToString("0.00")</div>
+    </div>
+    @if (Model.IncludesProfit)
+    {
+        <div class="dash-kpi-card accent-green">
+            <div class="dash-kpi-label">@L.Pick("مجمل الربح", "Gross Profit")</div>
+            <div class="dash-kpi-value @(Model.GrossProfit < 0m ? "text-danger" : "text-success")">@(Model.GrossProfit?.ToString("0.00") ?? "0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+            <div class="dash-kpi-sub">@L.Pick("التكلفة:", "COGS:") @(Model.NetCogs?.ToString("0.00") ?? "0.00") · @L.Pick("الهامش:", "Margin:") @(Model.MarginPct?.ToString("0.0") ?? "0.0")%</div>
+        </div>
+    }
+</div>
+
+@if (Model.PaymentsByMethod.Count > 0)
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        @foreach (var pm in Model.PaymentsByMethod)
+        {
+            <div class="bg-white border rounded px-3 py-2 small">
+                <span class="text-secondary me-1">@MethodLabel(pm.Method):</span>
+                <strong class="@(pm.NetAmount < 0m ? "text-danger" : "text-dark")">@pm.NetAmount.ToString("0.00") @currency</strong>
+                <span class="text-secondary ms-1">(@pm.Count)</span>
+            </div>
+        }
+    </div>
+}
+
+@if (chartDays.Count > 1 && chartDays.Any(d => d.NetSales > 0m))
+{
+    <div class="card border mb-3">
+        <div class="card-header bg-white py-2">
+            <h6 class="mb-0 fw-bold small">@L.Pick("توزيع المبيعات اليومية", "Daily Net Sales")</h6>
+        </div>
+        <div class="card-body">
+            <div class="rpt-bar-chart">
+                @foreach (var d in chartDays)
+                {
+                    int pct = (int)Math.Round(Math.Max(0m, d.NetSales) / maxBar * 100m);
+                    <div class="rpt-bar-col" title="@d.Date.ToString("yyyy-MM-dd"): @d.NetSales.ToString("0.00") @currency">
+                        <div class="rpt-bar-val">@(d.NetSales > 0 ? d.NetSales.ToString("0") : "")</div>
+                        <div class="rpt-bar-track">
+                            <div class="rpt-bar-fill" style="height:@(Math.Max(pct, d.NetSales > 0 ? 4 : 0))%"></div>
+                        </div>
+                        <div class="rpt-bar-lbl"><bdi>@d.Date.ToString("MM/dd")</bdi></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card border">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>@L.Pick("التاريخ", "Date")</th>
+                    <th class="text-center">@L.Pick("فواتير", "Inv")</th>
+                    <th class="text-end">@L.Pick("المبيعات", "Gross")</th>
+                    <th class="text-end">@L.Pick("المرتجع", "Returns")</th>
+                    <th class="text-end">@L.Pick("الصافي", "Net")</th>
+                    <th class="text-end">@L.Pick("الخصم", "Disc")</th>
+                    <th class="text-end">@L.Pick("الضريبة", "Tax")</th>
+                    @if (Model.IncludesProfit)
+                    {
+                        <th class="text-end">@L.Pick("التكلفة", "COGS")</th>
+                        <th class="text-end">@L.Pick("الربح", "Profit")</th>
+                        <th class="text-end">@L.Pick("الهامش", "Margin")</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Days.Count == 0)
+                {
+                    <tr><td colspan="@(Model.IncludesProfit ? 10 : 7)" class="text-center text-secondary py-4">@L.Pick("لا توجد بيانات.", "No data.")</td></tr>
+                }
+                @foreach (var d in Model.Days)
+                {
+                    <tr>
+                        <td class="fw-semibold text-nowrap"><bdi>@d.Date.ToString("yyyy-MM-dd")</bdi></td>
+                        <td class="text-center">@d.InvoiceCount@(d.ReturnCount > 0 ? $" (-{d.ReturnCount})" : "")</td>
+                        <td class="text-end">@d.GrossSales.ToString("0.00")</td>
+                        <td class="text-end @(d.SalesReturns > 0 ? "text-danger" : "text-secondary")">@d.SalesReturns.ToString("0.00")</td>
+                        <td class="text-end fw-bold">@d.NetSales.ToString("0.00")</td>
+                        <td class="text-end text-secondary">@d.Discounts.ToString("0.00")</td>
+                        <td class="text-end text-secondary">@d.TaxTotal.ToString("0.00")</td>
+                        @if (Model.IncludesProfit)
+                        {
+                            <td class="text-end">@(d.NetCogs?.ToString("0.00") ?? "-")</td>
+                            <td class="text-end fw-bold @(d.GrossProfit < 0m ? "text-danger" : "text-success")">@(d.GrossProfit?.ToString("0.00") ?? "-")</td>
+                            <td class="text-end">@(d.MarginPct.HasValue ? $"{d.MarginPct.Value:0.0}%" : "-")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

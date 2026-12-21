@@ -21,6 +21,12 @@ public sealed class MedixOptions
 
     /// <summary>Edge only: the branch this node writes for.</summary>
     public Guid? EdgeBranchId { get; set; }
+
+    /// <summary>Optional default pharmacy code (tenant slug) for local/Edge login so users don't re-enter it.</summary>
+    public string? DefaultTenantCode { get; set; }
+
+    /// <summary>Optional default branch code (e.g. B01) when no explicit branch is requested or assigned.</summary>
+    public string? DefaultBranchCode { get; set; }
 }
 
 /// <summary>Who is calling. Resolved per request from the JWT (Cloud) or pinned by config (Edge).</summary>

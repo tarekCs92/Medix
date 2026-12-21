@@ -58,7 +58,8 @@ public sealed record ProductDetailDto(
     bool IsActive,
     IReadOnlyList<ProductUnitDto> Units,
     IReadOnlyList<ProductBarcodeDto> Barcodes,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? TherapeuticClass = null);
 
 public sealed record BarcodeLookupDto(
     Guid ProductId,
@@ -97,7 +98,8 @@ public sealed record CreateProductRequest(
     int? DefaultSaleUnitFactor,
     bool IsActive,
     IReadOnlyList<ProductUnitInput> Units,
-    IReadOnlyList<ProductBarcodeInput>? Barcodes);
+    IReadOnlyList<ProductBarcodeInput>? Barcodes,
+    string? TherapeuticClass = null);
 
 public sealed record UpdateProductRequest(
     string? NameAr,
@@ -114,7 +116,8 @@ public sealed record UpdateProductRequest(
     int? DefaultSaleUnitFactor,
     bool IsActive,
     IReadOnlyList<ProductUnitInput> Units,
-    IReadOnlyList<ProductBarcodeInput>? Barcodes);
+    IReadOnlyList<ProductBarcodeInput>? Barcodes,
+    string? TherapeuticClass = null);
 
 internal static class ProductMapping
 {
@@ -141,7 +144,7 @@ internal static class ProductMapping
             p.Id, p.MasterDrugId, p.Code, p.NameAr, p.NameEn, p.GenericName, p.Manufacturer,
             p.CategoryId, categoryName, p.ProductType, p.RequiresPrescription, p.TrackExpiry,
             p.TaxRate, p.PriceUnitId, p.DefaultSaleUnitId, p.ReorderLevelBase, p.IsActive,
-            units, barcodes, p.UpdatedAt);
+            units, barcodes, p.UpdatedAt, p.TherapeuticClass);
     }
 
     public static string? ValidateUnits(IReadOnlyList<ProductUnitInput>? units)
@@ -390,6 +393,7 @@ public sealed class CreateProductHandler(CatalogDbContext db)
             NameAr = request.NameAr?.Trim() ?? string.Empty,
             NameEn = request.NameEn?.Trim() ?? string.Empty,
             GenericName = ProductMapping.Clean(request.GenericName),
+            TherapeuticClass = ProductMapping.Clean(request.TherapeuticClass),
             Manufacturer = ProductMapping.Clean(request.Manufacturer),
             CategoryId = request.CategoryId,
             ProductType = ProductTypes.Normalize(request.ProductType),
@@ -529,6 +533,7 @@ public sealed class UpdateProductHandler(CatalogDbContext db)
         product.NameAr = request.NameAr?.Trim() ?? string.Empty;
         product.NameEn = request.NameEn?.Trim() ?? string.Empty;
         product.GenericName = ProductMapping.Clean(request.GenericName);
+        product.TherapeuticClass = ProductMapping.Clean(request.TherapeuticClass);
         product.Manufacturer = ProductMapping.Clean(request.Manufacturer);
         product.CategoryId = request.CategoryId;
         product.ProductType = ProductTypes.Normalize(request.ProductType);

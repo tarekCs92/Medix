@@ -1,0 +1,106 @@
+@model TopSellingProductsReportDto
+@{
+    ViewData["Title"] = L.Pick("الأكثر مبيعاً", "Top Selling Products");
+    var from = (DateOnly)ViewBag.From;
+    var to = (DateOnly)ViewBag.To;
+    string preset = ViewBag.Preset as string ?? "7d";
+    int limit = ViewBag.Limit is int l ? l : 25;
+    string currency = L.Pick("ج.م", "EGP");
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-trophy text-warning-emphasis me-1"></i>@ViewData["Title"]</h1>
+        <div class="small text-secondary"><bdi>@Model.FromDate.ToString("yyyy-MM-dd")</bdi> → <bdi>@Model.ToDate.ToString("yyyy-MM-dd")</bdi></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")
+    </button>
+</div>
+
+<div class="rpt-filter-card no-print">
+    <div class="d-flex flex-wrap gap-1">
+        <a asp-action="TopProducts" asp-route-preset="today" asp-route-sortBy="@Model.SortBy" class="rpt-preset @(preset == "today" ? "active" : "")">@L.Pick("اليوم", "Today")</a>
+        <a asp-action="TopProducts" asp-route-preset="7d" asp-route-sortBy="@Model.SortBy" class="rpt-preset @(preset == "7d" ? "active" : "")">@L.Pick("آخر 7 أيام", "7 Days")</a>
+        <a asp-action="TopProducts" asp-route-preset="month" asp-route-sortBy="@Model.SortBy" class="rpt-preset @(preset == "month" ? "active" : "")">@L.Pick("هذا الشهر", "This Month")</a>
+        <a asp-action="TopProducts" asp-route-preset="prev_month" asp-route-sortBy="@Model.SortBy" class="rpt-preset @(preset == "prev_month" ? "active" : "")">@L.Pick("الشهر السابق", "Last Month")</a>
+    </div>
+    <form method="get" asp-action="TopProducts" class="d-flex align-items-center flex-wrap gap-2">
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <span class="small text-secondary">→</span>
+        <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <select name="sortBy" class="form-select form-select-sm" style="width: auto;">
+            <option value="revenue" selected="@(Model.SortBy == "revenue")">@L.Pick("الأعلى مبيعاً (قيمة)", "By Revenue")</option>
+            <option value="qty" selected="@(Model.SortBy == "qty")">@L.Pick("الأكثر كمية", "By Quantity")</option>
+            @if (Model.IncludesProfit)
+            {
+                <option value="profit" selected="@(Model.SortBy == "profit")">@L.Pick("الأعلى ربحاً", "By Profit")</option>
+            }
+        </select>
+        <input type="hidden" name="limit" value="@limit" />
+        <button type="submit" class="btn btn-sm btn-primary">@L.Pick("عرض", "Apply")</button>
+    </form>
+</div>
+
+<div class="card border">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>@L.Pick("الصنف", "Product")</th>
+                    <th class="text-center">@L.Pick("الفواتير", "Invoices")</th>
+                    <th class="text-end">@L.Pick("صافي الكمية", "Net Qty")</th>
+                    <th class="text-end">@L.Pick("صافي المبيعات", "Net Revenue")</th>
+                    @if (Model.IncludesProfit)
+                    {
+                        <th class="text-end">@L.Pick("التكلفة", "COGS")</th>
+                        <th class="text-end">@L.Pick("الربح", "Profit")</th>
+                        <th class="text-end">@L.Pick("الهامش", "Margin")</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="@(Model.IncludesProfit ? 8 : 5)" class="text-center text-secondary py-4">@L.Pick("لا توجد مبيعات في هذه الفترة.", "No sales in this period.")</td></tr>
+                }
+                @{ int rank = 1; }
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td class="text-secondary fw-semibold">@(rank++)</td>
+                        <td>
+                            <div class="fw-bold">@L.Pick(item.NameAr, item.NameEn)</div>
+                            <div class="text-secondary"><bdi>@item.Code</bdi> · <bdi>@item.NameEn</bdi></div>
+                        </td>
+                        <td class="text-center">@item.InvoiceCount</td>
+                        <td class="text-end text-nowrap">
+                            @if (item.DefaultUnitFactor > 1 && !string.IsNullOrWhiteSpace(item.DefaultUnitName))
+                            {
+                                decimal packs = (decimal)item.NetQtyBase / item.DefaultUnitFactor;
+                                <strong>@packs.ToString("0.##") @item.DefaultUnitName</strong>
+                                <div class="text-secondary">(@item.NetQtyBase @L.Pick("وحدة", "base"))</div>
+                            }
+                            else
+                            {
+                                <strong>@item.NetQtyBase</strong>
+                            }
+                        </td>
+                        <td class="text-end fw-bold text-nowrap">@item.NetRevenue.ToString("0.00") @currency</td>
+                        @if (Model.IncludesProfit)
+                        {
+                            <td class="text-end text-nowrap">@(item.NetCogs?.ToString("0.00") ?? "-")</td>
+                            <td class="text-end fw-bold text-nowrap @(item.GrossProfit < 0m ? "text-danger" : "text-success")">@(item.GrossProfit?.ToString("0.00") ?? "-")</td>
+                            <td class="text-end text-nowrap">@(item.MarginPct.HasValue ? $"{item.MarginPct.Value:0.0}%" : "-")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,16 +1,19 @@
 using Medix.Infrastructure.Persistence;
 using Medix.Modules.Identity.Contracts;
+using Medix.Modules.Identity.Domain;
 using Medix.Modules.Identity.Infrastructure;
 using Medix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Medix.Modules.Identity.Features;
 
 internal sealed class BranchDirectory(
     IdentityDbContext db,
     ITenantContext context,
-    ISharedSqlSession sqlSession) : IBranchDirectory
+    ISharedSqlSession sqlSession,
+    IOptions<MedixOptions> options) : IBranchDirectory
 {
     public async Task<BranchSummary?> FindByIdAsync(Guid branchId, CancellationToken cancellationToken)
     {
@@ -39,6 +42,20 @@ internal sealed class BranchDirectory(
             if (found is { IsActive: true })
             {
                 return found;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.Value.DefaultBranchCode))
+        {
+            string normalizedCode = Branch.NormalizeCode(options.Value.DefaultBranchCode);
+            var configured = await db.Branches.AsNoTracking()
+                .Where(b => b.IsActive && b.Code == normalizedCode)
+                .Select(b => new { b.Id, b.Code, b.Name, b.IsMain, b.IsActive, b.Settings, b.Address, b.Phone })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (configured is not null)
+            {
+                return new BranchSummary(configured.Id, configured.Code, configured.Name, configured.IsMain, configured.IsActive, BranchSettings.Parse(configured.Settings), configured.Address, configured.Phone);
             }
         }
 

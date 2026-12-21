@@ -28,11 +28,15 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
             return RedirectToLocal(returnUrl);
         }
 
+        string? lastTenant = Request.Cookies[LastTenantCookie];
+        string? defaultTenant = options.Value.DefaultTenantCode;
+
         return View(new LoginViewModel
         {
             ReturnUrl = returnUrl,
             AskTenantCode = AskTenantCode,
-            TenantCode = Request.Cookies[LastTenantCookie],
+            DefaultTenantCode = defaultTenant,
+            TenantCode = string.IsNullOrWhiteSpace(lastTenant) ? defaultTenant : lastTenant,
         });
     }
 
@@ -41,7 +45,12 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
     public async Task<IActionResult> Login(LoginViewModel model, CancellationToken ct)
     {
         model.AskTenantCode = AskTenantCode;
-        if (model.AskTenantCode && string.IsNullOrWhiteSpace(model.TenantCode))
+        model.DefaultTenantCode = options.Value.DefaultTenantCode;
+        string? effectiveTenantCode = string.IsNullOrWhiteSpace(model.TenantCode)
+            ? options.Value.DefaultTenantCode
+            : model.TenantCode;
+
+        if (model.AskTenantCode && string.IsNullOrWhiteSpace(effectiveTenantCode))
         {
             ModelState.AddModelError(nameof(model.TenantCode), localizer.Pick("اكتب كود الصيدلية", "Enter the pharmacy code"));
         }
@@ -52,7 +61,7 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
         }
 
         var result = await signIn.AuthenticateAsync(
-            new LoginRequest(model.TenantCode?.Trim(), model.UserName, model.Password), ct);
+            new LoginRequest(effectiveTenantCode?.Trim(), model.UserName, model.Password), ct);
 
         if (!result.IsSuccess)
         {

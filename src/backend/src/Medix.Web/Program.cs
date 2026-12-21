@@ -16,6 +16,7 @@ using Medix.Modules.Treasury;
 using Medix.SharedKernel;
 using Medix.Web.Localization;
 using Medix.Web.Printing;
+using Medix.Web.Services;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -43,6 +44,15 @@ builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new T
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(RxNavOnlineDrugLookup.ClientName, client =>
+{
+    client.BaseAddress = new Uri("https://rxnav.nlm.nih.gov/REST/");
+    client.Timeout = TimeSpan.FromSeconds(4);
+});
+builder.Services.AddScoped<IOnlineDrugLookup, RxNavOnlineDrugLookup>();
+builder.Services.AddScoped<DrugAlternativesService>();
+builder.Services.AddScoped<DashboardService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IPrintTerminalRegistry, PrintTerminalRegistry>();
 builder.Services.AddSingleton<IPrintJobDispatcher, PrintJobDispatcher>();
@@ -128,11 +138,30 @@ app.MapGet("/api/system/info", (IOptions<MedixOptions> options) => new SystemInf
 app.MapPlatformEndpoints();
 app.MapIdentityEndpoints();
 app.MapCatalogEndpoints();
+app.MapGet("/api/catalog/alternatives", async (
+        string? q,
+        Guid? productId,
+        bool? includeOnline,
+        DrugAlternativesService service,
+        CancellationToken ct) =>
+        TypedResults.Ok(await service.FindAsync(q, productId, includeOnline ?? false, ct)))
+    .WithTags("Catalog")
+    .RequirePermission(Permissions.CatalogView)
+    .WithName("FindDrugAlternatives");
 app.MapInventoryEndpoints();
 app.MapPurchasingEndpoints();
 app.MapTreasuryEndpoints();
 app.MapCustomersEndpoints();
 app.MapSalesEndpoints();
+var reportsApi = app.MapGroup("/api/reports").WithTags("Reports");
+reportsApi.MapGet("/balances", async (bool? onlyNonZero, DashboardService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.GetBalancesReportAsync(onlyNonZero ?? true, ct)))
+    .RequirePermission(Permissions.ReportsView)
+    .WithName("GetBalancesReport");
+reportsApi.MapGet("/dashboard", async (DashboardService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.GetDashboardAsync(ct)))
+    .RequireAuthorization()
+    .WithName("GetDashboardSummary");
 app.MapHub<PrintHub>("/hubs/print");
 
 var printApi = app.MapGroup("/api/print").WithTags("Print").RequirePermission(Permissions.SalesSell);

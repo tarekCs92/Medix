@@ -15,15 +15,17 @@
     bool canPurchasingReturn = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.PurchasingReturn);
     bool canCustomers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CustomersManage) || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CustomersCredit);
     bool canTreasuryShift = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.TreasuryShift);
+    bool canReportsView = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.ReportsView);
     bool canSettings = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SettingsManage);
     bool canUsers = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.UsersManage);
     string currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "";
     bool salesOpen = currentArea.Equals("Sales", StringComparison.OrdinalIgnoreCase);
     bool customersOpen = currentArea.Equals("Customers", StringComparison.OrdinalIgnoreCase);
     bool treasuryOpen = current is "Shifts";
-    bool catalogOpen = current is "Products" or "Categories";
+    bool catalogOpen = current is "Products" or "Categories" or "Alternatives";
     bool purchasingOpen = currentArea.Equals("Purchasing", StringComparison.OrdinalIgnoreCase);
     bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
+    bool reportsOpen = currentArea.Equals("Reports", StringComparison.OrdinalIgnoreCase);
     bool settingsOpen = current is "Branches" or "Users" or "Roles";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
     string nextCulture = L.IsRtl ? MedixCulture.English : MedixCulture.Arabic;
@@ -41,7 +43,8 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="layout-fixed sidebar-expand-lg bg-body-tertiary">
+<body class="layout-fixed sidebar-expand-lg sidebar-mini sidebar-collapse sidebar-without-hover bg-body-tertiary">
+<script>try { if (localStorage.getItem('medix.sidebar') === 'open') { document.body.classList.remove('sidebar-collapse'); } } catch (e) { }</script>
 <div class="app-wrapper">
     <nav class="app-header navbar navbar-expand bg-body">
         <div class="container-fluid">
@@ -86,20 +89,21 @@
         <div class="sidebar-brand">
             <a asp-area="" asp-controller="Home" asp-action="Index" class="brand-link">
                 <img src="~/img/logo-core-on-dark.svg" alt="Medix Core" class="brand-logo" />
+                <img src="~/img/favicon.svg" alt="Medix" class="brand-logo-mini" />
             </a>
         </div>
         <div class="sidebar-wrapper">
             <nav class="mt-2">
                 <ul class="nav sidebar-menu flex-column" data-lte-toggle="treeview" role="navigation" data-accordion="false">
                     <li class="nav-item">
-                        <a asp-area="" asp-controller="Home" asp-action="Index" class="nav-link @(current == "Home" ? "active" : "")">
+                        <a asp-area="" asp-controller="Home" asp-action="Index" class="nav-link @(current == "Home" ? "active" : "")" aria-label="@L.Pick("الرئيسية", "Home")">
                             <i class="nav-icon bi bi-house"></i><p>@L.Pick("الرئيسية", "Home")</p>
                         </a>
                     </li>
                     @if (canSalesSell)
                     {
                         <li class="nav-item @(salesOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(salesOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(salesOpen ? "active" : "")" aria-label="@L.Pick("نقطة البيع", "POS & Sales")">
                                 <i class="nav-icon bi bi-cart3"></i>
                                 <p>@L.Pick("نقطة البيع", "POS & Sales") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>
@@ -128,7 +132,7 @@
                     @if (canTreasuryShift)
                     {
                         <li class="nav-item @(treasuryOpen ? "menu-open" : "")">
-                            <a asp-area="Treasury" asp-controller="Shifts" asp-action="Index" class="nav-link @(treasuryOpen ? "active" : "")">
+                            <a asp-area="Treasury" asp-controller="Shifts" asp-action="Index" class="nav-link @(treasuryOpen ? "active" : "")" aria-label="@L.Pick("الورديات", "Shifts")">
                                 <i class="nav-icon bi bi-safe"></i><p>@L.Pick("الورديات", "Shifts")</p>
                             </a>
                         </li>
@@ -136,7 +140,7 @@
                     @if (canCatalogView)
                     {
                         <li class="nav-item @(catalogOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(catalogOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(catalogOpen ? "active" : "")" aria-label="@L.Pick("الأصناف", "Catalog")">
                                 <i class="nav-icon bi bi-capsule"></i>
                                 <p>@L.Pick("الأصناف", "Catalog") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>
@@ -164,13 +168,18 @@
                                         <i class="nav-icon bi bi-tags"></i><p>@L.Pick("التصنيفات", "Categories")</p>
                                     </a>
                                 </li>
+                                <li class="nav-item">
+                                    <a asp-area="Catalog" asp-controller="Alternatives" asp-action="Index" class="nav-link @(current == "Alternatives" ? "active" : "")" title="@L.Pick("البدائل والمثائل", "Alternatives")">
+                                        <i class="nav-icon bi bi-arrow-left-right"></i><p>@L.Pick("البدائل والمثائل", "Alternatives")</p>
+                                    </a>
+                                </li>
                             </ul>
                         </li>
                     }
                     @if (canPurchasingView)
                     {
                         <li class="nav-item @(purchasingOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(purchasingOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(purchasingOpen ? "active" : "")" aria-label="@L.Pick("المشتريات", "Purchasing")">
                                 <i class="nav-icon bi bi-truck"></i>
                                 <p>@L.Pick("المشتريات", "Purchasing") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>
@@ -212,7 +221,7 @@
                     @if (canInventoryView)
                     {
                         <li class="nav-item @(inventoryOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(inventoryOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(inventoryOpen ? "active" : "")" aria-label="@L.Pick("المخزون", "Inventory")">
                                 <i class="nav-icon bi bi-box-seam"></i>
                                 <p>@L.Pick("المخزون", "Inventory") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>
@@ -256,7 +265,7 @@
                     @if (canCustomers)
                     {
                         <li class="nav-item @(customersOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(customersOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(customersOpen ? "active" : "")" aria-label="@L.Pick("العملاء", "Customers")">
                                 <i class="nav-icon bi bi-people"></i>
                                 <p>@L.Pick("العملاء", "Customers") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>
@@ -274,11 +283,46 @@
                             </ul>
                         </li>
                     }
-                    <li class="nav-item"><a class="nav-link disabled"><i class="nav-icon bi bi-bar-chart"></i><p>@L.Pick("التقارير", "Reports")</p></a></li>
+                    @if (canReportsView)
+                    {
+                        <li class="nav-item @(reportsOpen ? "menu-open" : "")">
+                            <a href="#" class="nav-link @(reportsOpen ? "active" : "")" aria-label="@L.Pick("التقارير", "Reports")">
+                                <i class="nav-icon bi bi-bar-chart"></i>
+                                <p>@L.Pick("التقارير", "Reports") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
+                            </a>
+                            <ul class="nav nav-treeview">
+                                <li class="nav-item">
+                                    <a asp-area="Reports" asp-controller="Reports" asp-action="Index" class="nav-link @(reportsOpen && currentAction == "Index" ? "active" : "")">
+                                        <i class="nav-icon bi bi-graph-up"></i><p>@L.Pick("المبيعات والأرباح", "Sales & Profit")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Reports" asp-controller="Reports" asp-action="TopProducts" class="nav-link @(reportsOpen && currentAction == "TopProducts" ? "active" : "")">
+                                        <i class="nav-icon bi bi-trophy"></i><p>@L.Pick("الأكثر مبيعاً", "Top Products")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Reports" asp-controller="Reports" asp-action="Shifts" class="nav-link @(reportsOpen && currentAction == "Shifts" ? "active" : "")">
+                                        <i class="nav-icon bi bi-safe"></i><p>@L.Pick("الورديات والخزنة", "Shifts & Cash")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Reports" asp-controller="Reports" asp-action="Inventory" class="nav-link @(reportsOpen && currentAction == "Inventory" ? "active" : "")">
+                                        <i class="nav-icon bi bi-exclamation-triangle"></i><p>@L.Pick("الصلاحية والنواقص", "Expiry & Shortages")</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a asp-area="Reports" asp-controller="Reports" asp-action="Balances" class="nav-link @(reportsOpen && currentAction == "Balances" ? "active" : "")">
+                                        <i class="nav-icon bi bi-wallet2"></i><p>@L.Pick("أرصدة العملاء والموزعين", "Balances")</p>
+                                    </a>
+                                </li>
+                            </ul>
+                        </li>
+                    }
                     @if (canSettings || canUsers)
                     {
                         <li class="nav-item @(settingsOpen ? "menu-open" : "")">
-                            <a href="#" class="nav-link @(settingsOpen ? "active" : "")">
+                            <a href="#" class="nav-link @(settingsOpen ? "active" : "")" aria-label="@L.Pick("الإعدادات", "Settings")">
                                 <i class="nav-icon bi bi-gear"></i>
                                 <p>@L.Pick("الإعدادات", "Settings") <i class="nav-arrow bi @(L.IsRtl ? "bi-chevron-left" : "bi-chevron-right")"></i></p>
                             </a>

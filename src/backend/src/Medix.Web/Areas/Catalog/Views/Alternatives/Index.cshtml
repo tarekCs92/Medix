@@ -1,0 +1,798 @@
+@using System.Text.Json
+@using Medix.Web.Services
+@model DrugAlternativesResponse
+@{
+    ViewData["Title"] = L.Pick("البدائل والمثائل", "Alternatives & Generics");
+    string? query = ViewBag.Query as string;
+    bool includeOnline = ViewBag.IncludeOnline is true;
+    bool hasQuery = !string.IsNullOrWhiteSpace(query) || Model.SourceProductId.HasValue;
+    var mostSearched = ViewBag.MostSearched as MostSearchedAlternativesDto;
+    bool isOwner = User.HasClaim(MedixClaims.IsOwner, "true");
+    bool canManage = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.CatalogManage);
+    bool canSell = isOwner || User.HasClaim(MedixClaims.Permission, Medix.SharedKernel.Permissions.SalesSell);
+    string currency = L.Pick("ج.م", "EGP");
+
+    int exactInStock = Model.ExactGenerics.Count(x => x.TotalSellableBase > 0);
+    int therapeuticInStock = Model.TherapeuticAlternatives.Count(x => x.TotalSellableBase > 0);
+
+    var altConfig = new
+    {
+        suggestUrl = Url.Action("Suggest", "Alternatives", new { area = "Catalog" }),
+        indexUrl = Url.Action("Index", "Alternatives", new { area = "Catalog" }),
+        isRtl = L.IsRtl,
+        noSuggest = L.Pick("لا توجد أصناف مطابقة محليًا — اضغط بحث للمتابعة", "No local matches — press Find to continue"),
+        currency,
+    };
+
+    string FormatStockSummary(int totalBase, int unitFactor, string? unitName)
+    {
+        if (unitFactor > 1 && !string.IsNullOrWhiteSpace(unitName))
+        {
+            int packs = totalBase / unitFactor;
+            return $"{packs} {unitName}";
+        }
+        return $"{totalBase} {L.Pick("وحدة", "unit")}";
+    }
+}
+
+@section Styles {
+    <style>
+        .app-content-header { display: none; }
+        .app-content { padding-top: .75rem; }
+    </style>
+}
+
+<!-- Compact Single-Row Top Bar -->
+<div class="alt-topbar">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <h1 class="alt-topbar-title">
+            <i class="bi bi-arrow-left-right text-primary me-1"></i>@L.Pick("البدائل والمثائل", "Alternatives & Generics")
+        </h1>
+        <span class="alt-topbar-sub d-none d-sm-inline">
+            @L.Pick("فحص سريع للمثيل والبديل المتاح بالفرع", "Quick lookup for generics and branch stock")
+        </span>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        @if (hasQuery)
+        {
+            <a asp-action="Index" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>@L.Pick("بحث جديد", "New Search")
+            </a>
+        }
+        @if (canSell)
+        {
+            <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-cart3 me-1"></i>@L.Pick("نقطة البيع", "POS")
+            </a>
+        }
+    </div>
+</div>
+
+<!-- Unified Search Card -->
+<div class="alt-search-card">
+    <form id="alt-search-form" method="get" asp-action="Index">
+        <input type="hidden" name="productId" id="alt-product-id" value="" />
+        <input type="hidden" name="includeOnline" id="alt-include-online" value="@(includeOnline ? "true" : "false")" />
+
+        <div class="alt-search-wrap">
+            <div class="input-group alt-search-bar">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" id="alt-q" name="q" value="@query" class="form-control" autocomplete="off"
+                       placeholder="@L.Pick("اكتب اسم الدواء، المادة الفعالة، الكود أو الباركود (F2)", "Search drug name, active ingredient, code or barcode (F2)")" />
+                @if (!string.IsNullOrWhiteSpace(query))
+                {
+                    <a asp-action="Index" class="btn btn-outline-secondary d-flex align-items-center" title="@L.Pick("مسح البحث", "Clear")">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                }
+                <button type="submit" class="btn btn-primary alt-submit-btn">
+                    @L.Pick("بحث", "Find")
+                </button>
+            </div>
+            <div id="alt-suggest" class="alt-suggest-dropdown d-none" role="listbox"></div>
+        </div>
+
+        <div class="alt-search-footer">
+            <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="small text-secondary">
+                    <kbd class="bg-light text-dark border px-1 rounded">F2</kbd>
+                    @L.Pick("للبحث السريع · اسم الدواء، المادة الفعالة، أو الباركود", "quick search · drug name, active ingredient, or barcode")
+                </span>
+            </div>
+            <div class="form-check form-switch mb-0">
+                <input type="checkbox" id="chk-online" class="form-check-input" checked="@includeOnline" />
+                <label for="chk-online" class="form-check-label small text-secondary">
+                    @L.Pick("بحث أونلاين (RxNav) لو مش موجود محليًا", "Online lookup (RxNav) if missing locally")
+                </label>
+            </div>
+        </div>
+    </form>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Notice))
+{
+    <div class="alert @(Model.OnlineAvailable ? "alert-info" : "alert-warning") py-2 small">
+        <i class="bi @(Model.OnlineAvailable ? "bi-cloud-check" : "bi-wifi-off") me-1"></i>@Model.Notice
+    </div>
+}
+
+@if (!hasQuery)
+{
+    @if (mostSearched is not null && mostSearched.Drugs.Count > 0)
+    {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold small text-dark">
+                    <i class="bi bi-fire text-primary me-1"></i>@L.Pick("الأكثر بحثاً", "Most Searched")
+                </span>
+                <span class="badge bg-light text-dark border">@mostSearched.Drugs.Count</span>
+            </div>
+            <span class="small text-secondary">
+                @L.Pick("أكثر 20 دواء بحثاً في الصيدلية", "Top 20 most searched drugs")
+            </span>
+        </div>
+
+        <div class="alt-popular-grid" id="alt-popular-grid">
+            @foreach (var drug in mostSearched.Drugs)
+            {
+                <a asp-action="Index" asp-route-productId="@drug.ProductId" asp-route-includeOnline="@includeOnline"
+                   class="alt-drug-card">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div class="min-w-0">
+                            <div class="fw-bold text-truncate">@L.Pick(drug.NameAr, drug.NameEn)</div>
+                            <div class="small text-secondary text-truncate"><bdi>@drug.Code</bdi> · <bdi>@drug.NameEn</bdi></div>
+                        </div>
+                        @if (drug.TotalSellableBase > 0)
+                        {
+                            <span class="badge flex-shrink-0 @(drug.HasNearExpiry ? "text-bg-warning" : "text-bg-success")">
+                                @FormatStockSummary(drug.TotalSellableBase, drug.DefaultUnitFactor, drug.DefaultUnitName)
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge flex-shrink-0 text-bg-danger">@L.Pick("نفد", "Out")</span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(drug.GenericName))
+                    {
+                        <div class="small text-primary text-truncate"><i class="bi bi-eyedropper me-1"></i><bdi>@drug.GenericName</bdi></div>
+                    }
+                    <div class="d-flex justify-content-between align-items-center mt-auto pt-1 border-top small gap-2">
+                        <div class="d-flex gap-1 flex-wrap align-items-center">
+                            <span class="alt-search-count" title="@L.Pick("عدد مرات البحث", "Search count")">
+                                <i class="bi bi-search"></i>@drug.SearchCount
+                            </span>
+                            @if (drug.ExactGenericCount > 0)
+                            {
+                                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                    @drug.ExactGenericCount @L.Pick("مثيل", "exact")
+                                </span>
+                            }
+                            @if (drug.TherapeuticAltCount > 0)
+                            {
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                    @drug.TherapeuticAltCount @L.Pick("بديل", "alt")
+                                </span>
+                            }
+                        </div>
+                        <span class="fw-semibold text-dark text-nowrap">
+                            @(drug.SellPrice.HasValue ? $"{drug.SellPrice.Value:0.00} {currency}" : "-")
+                        </span>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="alt-empty-state">
+            <i class="bi bi-search fs-1 d-block mb-2 text-primary opacity-50"></i>
+            <div class="fw-bold text-dark mb-1">
+                @L.Pick("ابحث عن أي دواء لعرض المثائل والبدائل المتاحة", "Search any drug to view available generics and alternatives")
+            </div>
+            <div class="small text-secondary">
+                @L.Pick("ستظهر هنا تلقائياً أكثر 20 دواء بحثاً في الصيدلية لسرعة الوصول.", "Your pharmacy's top 20 most searched drugs will appear here automatically.")
+            </div>
+        </div>
+    }
+
+    <!-- Clinical Legend -->
+    <div class="alt-legend-grid">
+        <div class="alt-legend-card alt-legend-exact">
+            <div class="fw-bold small text-success mb-1">
+                <i class="bi bi-check2-circle me-1"></i>@L.Pick("المثائل (Exact Generics)", "Exact Generics")
+            </div>
+            <div class="small text-secondary">
+                @L.Pick("نفس المادة الفعالة بالظبط حتى لو اختلف الاسم التجاري أو ترتيب المواد.", "Same active ingredient(s) regardless of brand name or order.")
+            </div>
+        </div>
+        <div class="alt-legend-card alt-legend-therapeutic">
+            <div class="fw-bold small text-warning-emphasis mb-1">
+                <i class="bi bi-exclamation-circle me-1"></i>@L.Pick("البدائل العلاجية (Therapeutic)", "Therapeutic Alternatives")
+            </div>
+            <div class="small text-secondary">
+                @L.Pick("نفس المجموعة العلاجية لكن بمادة فعالة مختلفة — تحتاج مراجعة الصيدلي قبل الصرف.", "Same therapeutic class with a different active ingredient — review before dispensing.")
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <!-- Source Drug Summary Card -->
+    <div class="alt-source-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="small text-secondary">@L.Pick("الصنف المطلوب", "Source Drug")</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.SourceCode))
+                    {
+                        <span class="badge text-bg-light border text-dark"><bdi>@Model.SourceCode</bdi></span>
+                    }
+                    @if (Model.UsedOnlineLookup)
+                    {
+                        <span class="badge text-bg-info"><i class="bi bi-cloud-check me-1"></i>@L.Pick("نتيجة أونلاين", "Online")</span>
+                    }
+                </div>
+                <div class="fs-4 fw-bold text-dark lh-sm">
+                    @if (!string.IsNullOrWhiteSpace(Model.SourceNameAr))
+                    {
+                        <span>@L.Pick(Model.SourceNameAr, Model.SourceNameEn ?? Model.SourceNameAr)</span>
+                        @if (L.IsRtl && !string.IsNullOrWhiteSpace(Model.SourceNameEn))
+                        {
+                            <span class="text-secondary fs-6 fw-normal ms-1">(<bdi>@Model.SourceNameEn</bdi>)</span>
+                        }
+                    }
+                    else
+                    {
+                        <span>@Model.Query</span>
+                    }
+                </div>
+                <div class="mt-2 d-flex flex-wrap gap-2 align-items-center">
+                    @if (!string.IsNullOrWhiteSpace(Model.ActiveIngredient))
+                    {
+                        <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle px-2 py-1">
+                            <i class="bi bi-eyedropper me-1"></i><bdi>@Model.ActiveIngredient</bdi>
+                        </span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.TherapeuticClass))
+                    {
+                        <span class="badge text-bg-light border text-dark px-2 py-1">
+                            <i class="bi bi-diagram-3 me-1"></i><bdi>@Model.TherapeuticClass</bdi>
+                        </span>
+                    }
+                </div>
+            </div>
+
+            <div class="alt-kpi-strip">
+                <div class="alt-kpi-tile">
+                    <div class="alt-kpi-label">@L.Pick("الرصيد الحالي", "Current Stock")</div>
+                    <div class="alt-kpi-value @(Model.SourceStockBase > 0 ? "text-success" : Model.SourceStockBase == 0 ? "text-danger" : "")">
+                        @if (Model.SourceStockBase.HasValue)
+                        {
+                            if (Model.SourceStockBase.Value > 0)
+                            {
+                                @FormatStockSummary(Model.SourceStockBase.Value, Model.SourceDefaultUnitFactor ?? 1, Model.SourceDefaultUnitName)
+                            }
+                            else
+                            {
+                                @L.Pick("نفد", "Out")
+                            }
+                        }
+                        else
+                        {
+                            <span>-</span>
+                        }
+                    </div>
+                    @if (Model.SourceSellPrice.HasValue)
+                    {
+                        <div class="small text-secondary">@Model.SourceSellPrice.Value.ToString("0.00") @currency</div>
+                    }
+                </div>
+                <div class="alt-kpi-tile">
+                    <div class="alt-kpi-label">@L.Pick("مثائل متاحة", "Generics in Stock")</div>
+                    <div class="alt-kpi-value text-success">@exactInStock <span class="text-secondary fw-normal small">/ @Model.ExactGenerics.Count</span></div>
+                    <div class="small text-secondary">@L.Pick("نفس المادة الفعالة", "Exact match")</div>
+                </div>
+                <div class="alt-kpi-tile">
+                    <div class="alt-kpi-label">@L.Pick("بدائل علاجية متاحة", "Class Alts in Stock")</div>
+                    <div class="alt-kpi-value text-warning-emphasis">@therapeuticInStock <span class="text-secondary fw-normal small">/ @Model.TherapeuticAlternatives.Count</span></div>
+                    <div class="small text-secondary">@L.Pick("نفس المجموعة", "Same class")</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Client-Side Filter & Sort Toolbar -->
+    <div class="alt-toolbar">
+        <div class="alt-section-tabs" id="alt-section-tabs">
+            <button type="button" class="alt-section-tab active" data-section="all">
+                @L.Pick("الكل", "All") (@(Model.ExactGenerics.Count + Model.TherapeuticAlternatives.Count))
+            </button>
+            <button type="button" class="alt-section-tab" data-section="exact">
+                @L.Pick("المثائل", "Exact") (@Model.ExactGenerics.Count)
+            </button>
+            <button type="button" class="alt-section-tab" data-section="therapeutic">
+                @L.Pick("البدائل العلاجية", "Therapeutic") (@Model.TherapeuticAlternatives.Count)
+            </button>
+        </div>
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <div class="form-check form-switch mb-0">
+                <input type="checkbox" class="form-check-input" id="alt-only-instock" />
+                <label class="form-check-label small fw-semibold" for="alt-only-instock">
+                    @L.Pick("المتاح بالمخزون فقط", "In stock only")
+                </label>
+            </div>
+            <select id="alt-sort" class="form-select form-select-sm" style="width: auto;">
+                <option value="default">@L.Pick("ترتيب: المتاح أولًا", "Sort: Available first")</option>
+                <option value="price-asc">@L.Pick("ترتيب: الأقل سعرًا", "Sort: Lowest price")</option>
+                <option value="expiry-asc">@L.Pick("ترتيب: الأقرب صلاحية", "Sort: Nearest expiry")</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Exact Generics -->
+    <div class="alt-section-card is-exact" id="alt-sec-exact">
+        <div class="alt-section-head">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-check2-circle text-success fs-5"></i>
+                <h5 class="mb-0 fw-bold fs-6">@L.Pick("المثائل — نفس المادة الفعالة", "Exact Generics — Same Active Ingredient")</h5>
+            </div>
+            <span class="badge text-bg-success">@Model.ExactGenerics.Count</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 alt-table">
+                <thead>
+                    <tr>
+                        <th>@L.Pick("الصنف", "Product")</th>
+                        <th>@L.Pick("المادة الفعالة", "Active Ingredient")</th>
+                        <th>@L.Pick("السعر والفرق", "Price & Diff")</th>
+                        <th>@L.Pick("الرصيد المتاح", "Available Stock")</th>
+                        <th>@L.Pick("أقرب صلاحية", "Nearest Expiry")</th>
+                        <th class="text-end">@L.Pick("إجراء", "Action")</th>
+                    </tr>
+                </thead>
+                <tbody class="alt-tbody">
+                    @if (Model.ExactGenerics.Count == 0)
+                    {
+                        <tr class="alt-empty-row"><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد مثائل مطابقة لنفس المادة الفعالة.", "No exact generics found.")</td></tr>
+                    }
+                    @{ int exactIdx = 0; }
+                    @foreach (var item in Model.ExactGenerics)
+                    {
+                        var defUnit = item.Units.FirstOrDefault(u => u.UnitId == item.DefaultUnitId) ?? item.Units.FirstOrDefault();
+                        int defFactor = defUnit?.Factor ?? 1;
+                        decimal? delta = item.SellPrice.HasValue && Model.SourceSellPrice.HasValue
+                            ? item.SellPrice.Value - Model.SourceSellPrice.Value
+                            : null;
+                        <tr class="alt-item-row"
+                            data-in-stock="@(item.TotalSellableBase > 0 ? "1" : "0")"
+                            data-in-catalog="@(item.InPharmacyCatalog ? "1" : "0")"
+                            data-price="@(item.SellPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "999999")"
+                            data-expiry="@(item.NearestExpiry?.ToString("yyyy-MM-dd") ?? "9999-12-31")"
+                            data-orig-idx="@(exactIdx++)">
+                            <td>
+                                <div class="fw-semibold">@L.Pick(item.NameAr, item.NameEn)</div>
+                                <div class="small text-secondary"><bdi>@item.Code</bdi> · <bdi>@item.NameEn</bdi></div>
+                            </td>
+                            <td class="small"><bdi>@(item.GenericName ?? "-")</bdi></td>
+                            <td class="text-nowrap">
+                                @if (item.SellPrice.HasValue)
+                                {
+                                    <div class="fw-bold">@item.SellPrice.Value.ToString("0.00") <span class="small fw-normal text-secondary">@currency@(string.IsNullOrWhiteSpace(item.DefaultUnitName) ? "" : $" / {item.DefaultUnitName}")</span></div>
+                                    @if (delta.HasValue)
+                                    {
+                                        if (Math.Abs(delta.Value) < 0.01m)
+                                        {
+                                            <span class="alt-delta-pill alt-delta-same">@L.Pick("نفس السعر", "Same")</span>
+                                        }
+                                        else if (delta.Value < 0)
+                                        {
+                                            <span class="alt-delta-pill alt-delta-cheaper">@L.Pick($"أرخص بـ {Math.Abs(delta.Value):0.00}", $"{delta.Value:0.00}")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="alt-delta-pill alt-delta-pricier">+@delta.Value.ToString("0.00")</span>
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">-</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                @if (!item.InPharmacyCatalog)
+                                {
+                                    <span class="badge text-bg-secondary">@L.Pick("غير مضاف للصيدلية", "Not in catalog")</span>
+                                }
+                                else if (item.TotalSellableBase > 0)
+                                {
+                                    <span class="badge @(item.HasNearExpiry ? "text-bg-warning" : "text-bg-success")">
+                                        @FormatStockSummary(item.TotalSellableBase, defFactor, item.DefaultUnitName)
+                                    </span>
+                                    @if (defFactor > 1)
+                                    {
+                                        <div class="small text-secondary mt-1">(@item.TotalSellableBase @L.Pick("وحدة صغرى", "base"))</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-danger">@L.Pick("نفد", "Out")</span>
+                                }
+                            </td>
+                            <td class="small text-nowrap">
+                                @if (item.NearestExpiry.HasValue)
+                                {
+                                    <span class="@(item.HasNearExpiry ? "text-warning-emphasis fw-semibold" : "")">
+                                        @if (item.HasNearExpiry) { <i class="bi bi-exclamation-triangle-fill me-1"></i> }
+                                        @item.NearestExpiry.Value.ToString("yyyy-MM-dd")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">-</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap">
+                                @if (!item.InPharmacyCatalog && item.MasterDrugId.HasValue && canManage)
+                                {
+                                    <form asp-action="AddMaster" method="post" class="d-inline">
+                                        <input type="hidden" name="masterDrugId" value="@item.MasterDrugId" />
+                                        <input type="hidden" name="q" value="@query" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-plus-circle me-1"></i>@L.Pick("إضافة للصيدلية", "Add")
+                                        </button>
+                                    </form>
+                                }
+                                else if (item.InPharmacyCatalog && item.ProductId.HasValue)
+                                {
+                                    <a asp-action="Index" asp-route-productId="@item.ProductId" asp-route-includeOnline="@includeOnline"
+                                       class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-arrow-left-right me-1"></i>@L.Pick("بدائله", "Its Alts")
+                                    </a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    <tr class="alt-filter-empty d-none"><td colspan="6" class="text-center text-secondary py-3">@L.Pick("لا توجد نتائج متاحة بالمخزون في هذا القسم.", "No in-stock items in this section.")</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Therapeutic Alternatives -->
+    <div class="alt-section-card is-therapeutic" id="alt-sec-therapeutic">
+        <div class="alt-section-head">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-circle text-warning-emphasis fs-5"></i>
+                <h5 class="mb-0 fw-bold fs-6">@L.Pick("البدائل العلاجية — نفس المجموعة (لمراجعة الصيدلي)", "Therapeutic Alternatives — Same Class (Pharmacist Review)")</h5>
+            </div>
+            <span class="badge text-bg-warning">@Model.TherapeuticAlternatives.Count</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 alt-table">
+                <thead>
+                    <tr>
+                        <th>@L.Pick("الصنف", "Product")</th>
+                        <th>@L.Pick("المادة الفعالة", "Active Ingredient")</th>
+                        <th>@L.Pick("السعر والفرق", "Price & Diff")</th>
+                        <th>@L.Pick("الرصيد المتاح", "Available Stock")</th>
+                        <th>@L.Pick("أقرب صلاحية", "Nearest Expiry")</th>
+                        <th class="text-end">@L.Pick("إجراء", "Action")</th>
+                    </tr>
+                </thead>
+                <tbody class="alt-tbody">
+                    @if (Model.TherapeuticAlternatives.Count == 0)
+                    {
+                        <tr class="alt-empty-row"><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد بدائل علاجية أخرى مسجلة لنفس المجموعة.", "No therapeutic alternatives found for this class.")</td></tr>
+                    }
+                    @{ int therIdx = 0; }
+                    @foreach (var item in Model.TherapeuticAlternatives)
+                    {
+                        var defUnit = item.Units.FirstOrDefault(u => u.UnitId == item.DefaultUnitId) ?? item.Units.FirstOrDefault();
+                        int defFactor = defUnit?.Factor ?? 1;
+                        decimal? delta = item.SellPrice.HasValue && Model.SourceSellPrice.HasValue
+                            ? item.SellPrice.Value - Model.SourceSellPrice.Value
+                            : null;
+                        <tr class="alt-item-row"
+                            data-in-stock="@(item.TotalSellableBase > 0 ? "1" : "0")"
+                            data-in-catalog="@(item.InPharmacyCatalog ? "1" : "0")"
+                            data-price="@(item.SellPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "999999")"
+                            data-expiry="@(item.NearestExpiry?.ToString("yyyy-MM-dd") ?? "9999-12-31")"
+                            data-orig-idx="@(therIdx++)">
+                            <td>
+                                <div class="fw-semibold">@L.Pick(item.NameAr, item.NameEn)</div>
+                                <div class="small text-secondary"><bdi>@item.Code</bdi> · <bdi>@item.NameEn</bdi></div>
+                            </td>
+                            <td class="small"><bdi>@(item.GenericName ?? "-")</bdi></td>
+                            <td class="text-nowrap">
+                                @if (item.SellPrice.HasValue)
+                                {
+                                    <div class="fw-bold">@item.SellPrice.Value.ToString("0.00") <span class="small fw-normal text-secondary">@currency@(string.IsNullOrWhiteSpace(item.DefaultUnitName) ? "" : $" / {item.DefaultUnitName}")</span></div>
+                                    @if (delta.HasValue)
+                                    {
+                                        if (Math.Abs(delta.Value) < 0.01m)
+                                        {
+                                            <span class="alt-delta-pill alt-delta-same">@L.Pick("نفس السعر", "Same")</span>
+                                        }
+                                        else if (delta.Value < 0)
+                                        {
+                                            <span class="alt-delta-pill alt-delta-cheaper">@L.Pick($"أرخص بـ {Math.Abs(delta.Value):0.00}", $"{delta.Value:0.00}")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="alt-delta-pill alt-delta-pricier">+@delta.Value.ToString("0.00")</span>
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">-</span>
+                                }
+                            </td>
+                            <td class="text-nowrap">
+                                @if (!item.InPharmacyCatalog)
+                                {
+                                    <span class="badge text-bg-secondary">@L.Pick("غير مضاف للصيدلية", "Not in catalog")</span>
+                                }
+                                else if (item.TotalSellableBase > 0)
+                                {
+                                    <span class="badge @(item.HasNearExpiry ? "text-bg-warning" : "text-bg-success")">
+                                        @FormatStockSummary(item.TotalSellableBase, defFactor, item.DefaultUnitName)
+                                    </span>
+                                    @if (defFactor > 1)
+                                    {
+                                        <div class="small text-secondary mt-1">(@item.TotalSellableBase @L.Pick("وحدة صغرى", "base"))</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-danger">@L.Pick("نفد", "Out")</span>
+                                }
+                            </td>
+                            <td class="small text-nowrap">
+                                @if (item.NearestExpiry.HasValue)
+                                {
+                                    <span class="@(item.HasNearExpiry ? "text-warning-emphasis fw-semibold" : "")">
+                                        @if (item.HasNearExpiry) { <i class="bi bi-exclamation-triangle-fill me-1"></i> }
+                                        @item.NearestExpiry.Value.ToString("yyyy-MM-dd")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">-</span>
+                                }
+                            </td>
+                            <td class="text-end text-nowrap">
+                                @if (!item.InPharmacyCatalog && item.MasterDrugId.HasValue && canManage)
+                                {
+                                    <form asp-action="AddMaster" method="post" class="d-inline">
+                                        <input type="hidden" name="masterDrugId" value="@item.MasterDrugId" />
+                                        <input type="hidden" name="q" value="@query" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-plus-circle me-1"></i>@L.Pick("إضافة للصيدلية", "Add")
+                                        </button>
+                                    </form>
+                                }
+                                else if (item.InPharmacyCatalog && item.ProductId.HasValue)
+                                {
+                                    <a asp-action="Index" asp-route-productId="@item.ProductId" asp-route-includeOnline="@includeOnline"
+                                       class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-arrow-left-right me-1"></i>@L.Pick("بدائله", "Its Alts")
+                                    </a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    <tr class="alt-filter-empty d-none"><td colspan="6" class="text-center text-secondary py-3">@L.Pick("لا توجد نتائج متاحة بالمخزون في هذا القسم.", "No in-stock items in this section.")</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+(function () {
+    const cfg = @Html.Raw(JsonSerializer.Serialize(altConfig));
+    const form = document.getElementById('alt-search-form');
+    const input = document.getElementById('alt-q');
+    const productIdInput = document.getElementById('alt-product-id');
+    const onlineChk = document.getElementById('chk-online');
+    const onlineHidden = document.getElementById('alt-include-online');
+    const suggestBox = document.getElementById('alt-suggest');
+
+    function syncOnline() {
+        if (onlineChk && onlineHidden) {
+            onlineHidden.value = onlineChk.checked ? 'true' : 'false';
+        }
+    }
+    if (onlineChk) {
+        onlineChk.addEventListener('change', syncOnline);
+        syncOnline();
+    }
+
+    // F2 focuses search input
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'F2' && input) {
+            e.preventDefault();
+            input.focus();
+            input.select();
+        }
+    });
+
+    // Live autocomplete dropdown
+    let timer = null;
+    let items = [];
+    let activeIdx = -1;
+
+    function hideSuggest() {
+        if (suggestBox) {
+            suggestBox.classList.add('d-none');
+            suggestBox.innerHTML = '';
+        }
+        items = [];
+        activeIdx = -1;
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function pickItem(item) {
+        if (!item) return;
+        syncOnline();
+        productIdInput.value = item.id;
+        input.value = cfg.isRtl ? item.nameAr : item.nameEn;
+        hideSuggest();
+        form.submit();
+    }
+
+    function renderSuggest(list) {
+        items = list || [];
+        activeIdx = -1;
+        if (!suggestBox) return;
+        if (items.length === 0) {
+            suggestBox.innerHTML = '<div class="px-3 py-2 small text-secondary">' + escapeHtml(cfg.noSuggest) + '</div>';
+            suggestBox.classList.remove('d-none');
+            return;
+        }
+        suggestBox.innerHTML = items.map(function (it, idx) {
+            const title = cfg.isRtl ? it.nameAr : it.nameEn;
+            const sub = it.genericName ? ' · ' + it.genericName : '';
+            return '<button type="button" class="alt-suggest-item" data-idx="' + idx + '">' +
+                '<div class="min-w-0">' +
+                '<div class="fw-semibold text-truncate">' + escapeHtml(title) + '</div>' +
+                '<div class="small text-secondary text-truncate"><bdi>' + escapeHtml(it.code) + '</bdi>' + escapeHtml(sub) + '</div>' +
+                '</div>' +
+                '<span class="small text-muted text-nowrap"><bdi>' + escapeHtml(it.nameEn) + '</bdi></span>' +
+                '</button>';
+        }).join('');
+        suggestBox.classList.remove('d-none');
+        suggestBox.querySelectorAll('.alt-suggest-item').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                pickItem(items[Number(btn.getAttribute('data-idx'))]);
+            });
+        });
+    }
+
+    function updateHighlight() {
+        suggestBox.querySelectorAll('.alt-suggest-item').forEach(function (btn, idx) {
+            btn.classList.toggle('active', idx === activeIdx);
+        });
+    }
+
+    if (input) {
+        input.addEventListener('input', function () {
+            productIdInput.value = '';
+            const val = input.value.trim();
+            clearTimeout(timer);
+            if (val.length < 2) {
+                hideSuggest();
+                return;
+            }
+            timer = setTimeout(function () {
+                fetch(cfg.suggestUrl + '?q=' + encodeURIComponent(val) + '&limit=8')
+                    .then(function (r) { return r.ok ? r.json() : []; })
+                    .then(renderSuggest)
+                    .catch(hideSuggest);
+            }, 180);
+        });
+
+        input.addEventListener('keydown', function (e) {
+            if (suggestBox.classList.contains('d-none') || items.length === 0) return;
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                activeIdx = (activeIdx + 1) % items.length;
+                updateHighlight();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeIdx = (activeIdx - 1 + items.length) % items.length;
+                updateHighlight();
+            } else if (e.key === 'Enter' && activeIdx >= 0) {
+                e.preventDefault();
+                pickItem(items[activeIdx]);
+            } else if (e.key === 'Escape') {
+                hideSuggest();
+            }
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('.alt-search-wrap')) {
+                hideSuggest();
+            }
+        });
+    }
+
+    // Focus search box automatically when landing without a query
+    if (input && !input.value.trim()) {
+        input.focus();
+    }
+
+    // Results state: section tabs, in-stock filter, sort
+    const sectionTabs = document.getElementById('alt-section-tabs');
+    const secExact = document.getElementById('alt-sec-exact');
+    const secTher = document.getElementById('alt-sec-therapeutic');
+    const onlyInStock = document.getElementById('alt-only-instock');
+    const sortSel = document.getElementById('alt-sort');
+
+    function applyResultsFilters() {
+        if (!secExact || !secTher) return;
+        const activeTab = sectionTabs?.querySelector('.alt-section-tab.active')?.getAttribute('data-section') || 'all';
+        secExact.classList.toggle('d-none', activeTab === 'therapeutic');
+        secTher.classList.toggle('d-none', activeTab === 'exact');
+
+        const filterStock = onlyInStock?.checked === true;
+        const sortMode = sortSel?.value || 'default';
+
+        [secExact, secTher].forEach(function (sec) {
+            const tbody = sec.querySelector('.alt-tbody');
+            if (!tbody) return;
+            const rows = Array.from(tbody.querySelectorAll('.alt-item-row'));
+            const filterEmpty = tbody.querySelector('.alt-filter-empty');
+            if (rows.length === 0) return;
+
+            rows.sort(function (a, b) {
+                if (sortMode === 'price-asc') {
+                    return Number(a.getAttribute('data-price')) - Number(b.getAttribute('data-price'));
+                }
+                if (sortMode === 'expiry-asc') {
+                    const ea = a.getAttribute('data-expiry');
+                    const eb = b.getAttribute('data-expiry');
+                    return ea.localeCompare(eb);
+                }
+                return Number(a.getAttribute('data-orig-idx')) - Number(b.getAttribute('data-orig-idx'));
+            });
+
+            let visible = 0;
+            rows.forEach(function (r) {
+                const show = !filterStock || r.getAttribute('data-in-stock') === '1';
+                r.classList.toggle('d-none', !show);
+                if (show) visible++;
+                tbody.appendChild(r);
+            });
+            if (filterEmpty) {
+                tbody.appendChild(filterEmpty);
+                filterEmpty.classList.toggle('d-none', visible > 0);
+            }
+        });
+    }
+
+    if (sectionTabs) {
+        sectionTabs.querySelectorAll('.alt-section-tab').forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                sectionTabs.querySelectorAll('.alt-section-tab').forEach(function (t) { t.classList.remove('active'); });
+                tab.classList.add('active');
+                applyResultsFilters();
+            });
+        });
+    }
+    if (onlyInStock) onlyInStock.addEventListener('change', applyResultsFilters);
+    if (sortSel) sortSel.addEventListener('change', applyResultsFilters);
+})();
+</script>
+}

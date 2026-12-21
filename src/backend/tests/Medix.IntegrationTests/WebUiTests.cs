@@ -169,6 +169,30 @@ public partial class WebUiTests(MedixApiFactory factory) : IClassFixture<MedixAp
         Assert.Contains("كود الصيدلية", arHtml);
     }
 
+    [Fact]
+    public async Task Login_uses_default_tenant_code_from_config_when_omitted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var customFactory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Medix:DefaultTenantCode", MedixApiFactory.SeedTenant));
+        var browser = customFactory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+
+        string loginHtml = await browser.GetStringAsync("/account/login", ct);
+        Assert.Contains($"value=\"{MedixApiFactory.SeedTenant}\"", loginHtml);
+        string token = TokenInput().Match(loginHtml).Groups[1].Value;
+
+        var login = await browser.PostAsync("/account/login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["TenantCode"] = "",
+            ["UserName"] = MedixApiFactory.SeedUser,
+            ["Password"] = MedixApiFactory.SeedPassword,
+        }), ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Contains(login.Headers.GetValues("Set-Cookie"), c => c.StartsWith("medix.auth=", StringComparison.Ordinal));
+    }
+
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex TokenInput();
 }

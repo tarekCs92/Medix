@@ -1,26 +1,244 @@
-@model UserProfile
+@using Medix.Web.Controllers
+@model HomeDashboardViewModel
 @{
-    ViewData["Title"] = L.Pick("الرئيسية", "Home");
+    ViewData["Title"] = L.Pick("الرئيسية", "Dashboard");
+    var p = Model.Profile;
+    var s = Model.Summary;
+    string currency = L.Pick("ج.م", "EGP");
+    decimal todayNet = s.TodaySales?.NetSales ?? 0m;
+    int todayInv = s.TodaySales?.InvoiceCount ?? 0;
+    decimal todayRet = s.TodaySales?.SalesReturns ?? 0m;
+    decimal todayProfit = s.TodaySales?.GrossProfit ?? 0m;
+    decimal todayMargin = s.TodaySales?.MarginPct ?? 0m;
+    decimal expectedDrawer = s.OpenShift is null ? 0m : (s.OpenShift.OpeningCash + s.OpenShift.CashNet);
+    var chartDays = (s.Last7DaysSales?.Days ?? []).OrderBy(d => d.Date).ToList();
+    decimal maxBar = chartDays.Count > 0 ? Math.Max(1m, chartDays.Max(d => Math.Max(0m, d.NetSales))) : 1m;
 }
-<div class="row">
-    <div class="col-lg-8">
-        <div class="card card-outline card-primary">
-            <div class="card-header">
-                <h3 class="card-title">@L.Pick($"أهلًا {Model.FullName}", $"Welcome, {Model.FullName}")</h3>
+
+@section Styles {
+    <style>
+        .app-content-header { display: none; }
+        .app-content { padding-top: .75rem; }
+    </style>
+}
+
+<!-- Compact Header Bar -->
+<div class="dash-topbar">
+    <div>
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <h1 class="dash-title">@L.Pick($"أهلاً {p.FullName}", $"Welcome, {p.FullName}")</h1>
+            <span class="badge text-bg-light border text-dark">@p.TenantName · @s.BranchName</span>
+        </div>
+        <div class="small text-secondary mt-1">
+            <i class="bi bi-calendar3 me-1"></i><bdi>@s.Today.ToString("yyyy-MM-dd")</bdi>
+            · @(p.IsOwner ? L.Pick("مالك الصيدلية", "Pharmacy Owner") : L.Pick("موظف", "Staff"))
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+        @if (s.CanSalesSell)
+        {
+            <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-sm btn-primary fw-semibold">
+                <i class="bi bi-cart3 me-1"></i>@L.Pick("نقطة البيع", "POS")
+            </a>
+        }
+        @if (s.CanPurchasingPost)
+        {
+            <a asp-area="Purchasing" asp-controller="Invoices" asp-action="Create" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-truck me-1"></i>@L.Pick("فاتورة شراء", "Purchase")
+            </a>
+        }
+        <a asp-area="Catalog" asp-controller="Alternatives" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left-right me-1"></i>@L.Pick("البدائل", "Alternatives")
+        </a>
+        @if (s.CanReportsView)
+        {
+            <a asp-area="Reports" asp-controller="Reports" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-bar-chart me-1"></i>@L.Pick("التقارير", "Reports")
+            </a>
+        }
+    </div>
+</div>
+
+<!-- Active Shift Strip -->
+@if (s.CanTreasuryShift)
+{
+    if (s.OpenShift is not null)
+    {
+        <div class="dash-shift-bar is-open">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span class="badge text-bg-success"><i class="bi bi-unlock me-1"></i>@L.Pick("وردية مفتوحة", "Open Shift")</span>
+                <strong class="text-dark"><bdi>@s.OpenShift.Number</bdi></strong>
+                <span class="small text-secondary">
+                    @L.Pick("المتوقع بالدرج:", "Expected in drawer:")
+                    <strong class="text-primary">@expectedDrawer.ToString("0.00") @currency</strong>
+                </span>
             </div>
-            <div class="card-body">
-                <p class="text-secondary">@L.Pick("ده Medix Core. الأقسام اللي في القائمة بتفتح مع كل مرحلة من الخطة.", "This is Medix Core. Modules unlock as each sprint is delivered.")</p>
-                <dl class="row mb-0">
-                    <dt class="col-sm-4">@L.Pick("الصيدلية", "Pharmacy")</dt>
-                    <dd class="col-sm-8">@Model.TenantName</dd>
-                    <dt class="col-sm-4">@L.Pick("كود الصيدلية", "Pharmacy Code")</dt>
-                    <dd class="col-sm-8"><bdi>@Model.TenantCode</bdi></dd>
-                    <dt class="col-sm-4">@L.Pick("اسم المستخدم", "Username")</dt>
-                    <dd class="col-sm-8"><bdi>@Model.UserName</bdi></dd>
-                    <dt class="col-sm-4">@L.Pick("الصلاحية", "Role")</dt>
-                    <dd class="col-sm-8">@(Model.IsOwner ? L.Pick("مالك الصيدلية", "Pharmacy Owner") : L.Pick("موظف", "Staff"))</dd>
-                </dl>
+            <div class="d-flex gap-2">
+                <a asp-area="Treasury" asp-controller="Shifts" asp-action="Details" asp-route-id="@s.OpenShift.Id" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-safe me-1"></i>@L.Pick("التفاصيل وإغلاق الوردية", "Details & Close")
+                </a>
             </div>
+        </div>
+    }
+    else
+    {
+        <div class="dash-shift-bar is-closed">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-triangle-fill text-warning-emphasis"></i>
+                <span class="small fw-semibold">@L.Pick("لا توجد وردية مفتوحة لك حالياً في هذا الفرع.", "You have no open shift in this branch.")</span>
+            </div>
+            <a asp-area="Treasury" asp-controller="Shifts" asp-action="Index" class="btn btn-sm btn-warning fw-semibold">
+                <i class="bi bi-box-arrow-in-right me-1"></i>@L.Pick("فتح وردية", "Open Shift")
+            </a>
+        </div>
+    }
+}
+
+<!-- Top 4 KPI Cards -->
+<div class="dash-kpi-grid">
+    <div class="dash-kpi-card accent-teal">
+        <div class="dash-kpi-label"><i class="bi bi-cash-stack me-1"></i>@L.Pick("صافي مبيعات اليوم", "Today's Net Sales")</div>
+        <div class="dash-kpi-value">@todayNet.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">
+            @todayInv @L.Pick("فاتورة", "invoices")
+            @if (todayRet > 0m)
+            {
+                <span> · @L.Pick("مرتجع", "returns") @todayRet.ToString("0.00")</span>
+            }
+        </div>
+    </div>
+
+    @if (s.CanReportsProfit && s.TodaySales?.IncludesProfit == true)
+    {
+        <div class="dash-kpi-card accent-green">
+            <div class="dash-kpi-label"><i class="bi bi-graph-up-arrow me-1"></i>@L.Pick("مجمل ربح اليوم", "Today's Gross Profit")</div>
+            <div class="dash-kpi-value @(todayProfit < 0m ? "text-danger" : "text-success")">@todayProfit.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+            <div class="dash-kpi-sub">@L.Pick("هامش الربح:", "Margin:") <strong>@todayMargin.ToString("0.0")%</strong></div>
+        </div>
+    }
+    else
+    {
+        <div class="dash-kpi-card accent-navy">
+            <div class="dash-kpi-label"><i class="bi bi-safe me-1"></i>@L.Pick("الدرج المتوقع", "Expected Drawer")</div>
+            <div class="dash-kpi-value">@(s.OpenShift is not null ? expectedDrawer.ToString("0.00") : "-") @(s.OpenShift is not null ? Html.Raw($"<span class=\"fs-6 fw-normal text-secondary\">{currency}</span>") : null)</div>
+            <div class="dash-kpi-sub">@(s.OpenShift is not null ? L.Pick($"وردية {s.OpenShift.Number}", $"Shift {s.OpenShift.Number}") : L.Pick("لا توجد وردية مفتوحة", "No open shift"))</div>
+        </div>
+    }
+
+    <a href="@(s.CanReportsView ? Url.Action("Inventory", "Reports", new { area = "Reports" }) : Url.Action("ExpiryAlerts", "Stock", new { area = "Inventory" }))" class="dash-kpi-card accent-amber text-decoration-none">
+        <div class="dash-kpi-label"><i class="bi bi-exclamation-triangle me-1"></i>@L.Pick("تنبيهات المخزون", "Inventory Alerts")</div>
+        <div class="dash-kpi-value">
+            <span class="@(s.ExpiredBatchCount > 0 ? "text-danger" : "")">@s.ExpiredBatchCount</span>
+            <span class="fs-6 fw-normal text-secondary">@L.Pick("منتهي", "exp")</span>
+            ·
+            <span class="text-warning-emphasis">@s.NearExpiryBatchCount</span>
+            <span class="fs-6 fw-normal text-secondary">@L.Pick("قريب", "near")</span>
+        </div>
+        <div class="dash-kpi-sub">
+            @s.ShortageCount @L.Pick("نواقص", "shortages")
+            @if (s.ExpiryRiskValue > 0m)
+            {
+                <span> · @L.Pick("تكلفة:", "cost:") @s.ExpiryRiskValue.ToString("0.00")</span>
+            }
+        </div>
+    </a>
+
+    <div class="dash-kpi-card accent-navy">
+        <div class="dash-kpi-label"><i class="bi bi-wallet2 me-1"></i>@L.Pick("أرصدة الآجل", "Credit Balances")</div>
+        <div class="dash-kpi-value fs-5">
+            <span class="text-success">@s.CustomerReceivables.ToString("0.00")</span>
+            <span class="small fw-normal text-secondary">@L.Pick("لنا", "AR")</span>
+            <span class="text-secondary mx-1">/</span>
+            <span class="text-danger">@s.SupplierPayables.ToString("0.00")</span>
+            <span class="small fw-normal text-secondary">@L.Pick("علينا", "AP")</span>
+        </div>
+        <div class="dash-kpi-sub">
+            @if (s.CanReportsView)
+            {
+                <a asp-area="Reports" asp-controller="Reports" asp-action="Balances" class="text-decoration-none">@L.Pick("عرض كشف الأرصدة", "View balances report")</a>
+            }
+            else
+            {
+                @L.Pick("العملاء / الموزعون", "Customers / Suppliers")
+            }
         </div>
     </div>
 </div>
+
+@if (s.CanReportsView)
+{
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card border h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0 fs-6 fw-bold">
+                        <i class="bi bi-bar-chart-line text-primary me-1"></i>@L.Pick("مبيعات آخر 7 أيام", "Last 7 Days Sales")
+                    </h5>
+                    <a asp-area="Reports" asp-controller="Reports" asp-action="Index" class="small text-decoration-none">
+                        @L.Pick("التقرير التفصيلي", "Full report")
+                    </a>
+                </div>
+                <div class="card-body">
+                    @if (chartDays.Count == 0 || chartDays.All(d => d.NetSales == 0m && d.InvoiceCount == 0))
+                    {
+                        <div class="text-center text-secondary py-4 small">@L.Pick("لا توجد مبيعات في آخر 7 أيام.", "No sales recorded in the last 7 days.")</div>
+                    }
+                    else
+                    {
+                        <div class="rpt-bar-chart">
+                            @foreach (var d in chartDays)
+                            {
+                                int pct = (int)Math.Round(Math.Max(0m, d.NetSales) / maxBar * 100m);
+                                <div class="rpt-bar-col" title="@d.Date.ToString("yyyy-MM-dd"): @d.NetSales.ToString("0.00") @currency">
+                                    <div class="rpt-bar-val">@(d.NetSales > 0 ? d.NetSales.ToString("0") : "")</div>
+                                    <div class="rpt-bar-track">
+                                        <div class="rpt-bar-fill" style="height:@(Math.Max(pct, d.NetSales > 0 ? 4 : 0))%"></div>
+                                    </div>
+                                    <div class="rpt-bar-lbl"><bdi>@d.Date.ToString("MM/dd")</bdi></div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card border h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0 fs-6 fw-bold">
+                        <i class="bi bi-trophy text-warning-emphasis me-1"></i>@L.Pick("الأكثر مبيعاً (7 أيام)", "Top Selling (7 Days)")
+                    </h5>
+                    <a asp-area="Reports" asp-controller="Reports" asp-action="TopProducts" class="small text-decoration-none">
+                        @L.Pick("عرض الكل", "View all")
+                    </a>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>@L.Pick("الصنف", "Product")</th>
+                                <th class="text-center">@L.Pick("الكمية", "Qty")</th>
+                                <th class="text-end">@L.Pick("الصافي", "Revenue")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (s.TopProducts7Days.Count == 0)
+                            {
+                                <tr><td colspan="3" class="text-center text-secondary py-4">@L.Pick("لا توجد بيانات بعد.", "No data yet.")</td></tr>
+                            }
+                            @foreach (var item in s.TopProducts7Days)
+                            {
+                                <tr>
+                                    <td class="fw-semibold text-truncate" style="max-width: 190px;">@L.Pick(item.NameAr, item.NameEn)</td>
+                                    <td class="text-center"><span class="badge bg-light text-dark border">@item.NetQtyBase</span></td>
+                                    <td class="text-end fw-bold text-nowrap">@item.NetRevenue.ToString("0.00")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+}

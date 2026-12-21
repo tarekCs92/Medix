@@ -35,12 +35,21 @@
 
                 @if (Model.AskTenantCode)
                 {
+                    bool tenantRequired = string.IsNullOrWhiteSpace(Model.DefaultTenantCode);
                     <div class="mb-3">
                         <label asp-for="TenantCode" class="form-label fw-semibold small">@L.Pick("كود الصيدلية", "Pharmacy Code")</label>
-                        <input asp-for="TenantCode" class="form-control medix-auth-input" dir="ltr" autocomplete="organization"
-                               placeholder="demo"
-                               data-val="true"
-                               data-val-required="@L.Pick("اكتب كود الصيدلية", "Enter the pharmacy code")" />
+                        @if (tenantRequired)
+                        {
+                            <input asp-for="TenantCode" class="form-control medix-auth-input" dir="ltr" autocomplete="organization"
+                                   placeholder="demo"
+                                   data-val="true"
+                                   data-val-required="@L.Pick("اكتب كود الصيدلية", "Enter the pharmacy code")" />
+                        }
+                        else
+                        {
+                            <input asp-for="TenantCode" class="form-control medix-auth-input" dir="ltr" autocomplete="organization"
+                                   placeholder="@Model.DefaultTenantCode" />
+                        }
                         <span asp-validation-for="TenantCode" class="text-danger small"></span>
                     </div>
                 }

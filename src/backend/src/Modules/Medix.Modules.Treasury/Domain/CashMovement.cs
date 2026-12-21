@@ -31,6 +31,19 @@ public static class CashMovementTypes
         Sale, SaleReturn, CustomerPayment, SupplierPayment,
         PurchaseCash, Expense, Income, Deposit,
     ];
+
+    public static readonly string[] ManualTypes = [Expense, Income, Deposit];
+
+    public static decimal ToSignedManualAmount(string type, decimal positiveAmount)
+    {
+        decimal rounded = decimal.Round(Math.Abs(positiveAmount), 2, MidpointRounding.AwayFromZero);
+        return type switch
+        {
+            Income => rounded,
+            Expense or Deposit => -rounded,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unsupported manual cash movement type."),
+        };
+    }
 }
 
 public static class PaymentMethods

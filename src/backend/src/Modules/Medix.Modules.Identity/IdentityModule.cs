@@ -35,6 +35,7 @@ public static class IdentityModule
         services.AddScoped<IUserStampValidator, UserStampValidator>();
         services.AddScoped<ITenantProvisioner, TenantProvisioner>();
         services.AddScoped<IBranchDirectory, BranchDirectory>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IDocumentNumberGenerator, DocumentNumberGenerator>();
 
         services.AddScoped<SignInHandler>();

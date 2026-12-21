@@ -61,6 +61,7 @@ Central Egyptian drug catalog, shared by all tenants (read-only for them).
 | code | text(64) | unique internal code (normalized upper) |
 | trade_name_en / trade_name_ar | text(200) | |
 | generic_name | text(300) | active ingredient(s) |
+| therapeutic_class | text(120) null | optional class for therapeutic alternatives (`AddMasterDrugTherapeuticClass`) |
 | strength | text(100) null | e.g. `500mg` |
 | dosage_form | text(100) null | tablet, syrup, cream... |
 | manufacturer | text(200) null | |

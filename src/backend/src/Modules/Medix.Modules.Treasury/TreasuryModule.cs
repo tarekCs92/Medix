@@ -26,6 +26,8 @@ public static class TreasuryModule
         services.AddScoped<GetCurrentShiftHandler>();
         services.AddScoped<ListShiftsHandler>();
         services.AddScoped<GetShiftDetailsHandler>();
+        services.AddScoped<RecordManualCashMovementHandler>();
+        services.AddScoped<GetShiftsReportHandler>();
 
         services.AddValidatorsFromAssemblyContaining<OpenShiftValidator>(includeInternalTypes: true);
         return services;
@@ -61,6 +63,18 @@ public static class TreasuryModule
                 (await handler.Handle(id, request, ct)).ToHttpResult())
             .WithValidation<CloseShiftRequest>()
             .WithName("CloseShift");
+
+        group.MapPost("/{id:guid}/movements", async (Guid id, RecordManualCashMovementRequest request, RecordManualCashMovementHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<RecordManualCashMovementRequest>()
+            .WithName("RecordManualCashMovement");
+
+        app.MapGroup("/api/reports")
+            .WithTags("Reports")
+            .RequirePermission(Permissions.ReportsView)
+            .MapGet("/shifts", async (Guid? branchId, DateOnly? from, DateOnly? to, GetShiftsReportHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, from, to, ct)))
+            .WithName("GetShiftsReport");
 
         return app;
     }

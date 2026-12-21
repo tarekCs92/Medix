@@ -120,6 +120,12 @@ namespace Medix.Modules.Platform.Infrastructure.Migrations
                         .HasColumnName("strength")
                         .UseCollation("Arabic_100_CI_AI");
 
+                    b.Property<string>("TherapeuticClass")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("therapeutic_class")
+                        .UseCollation("Arabic_100_CI_AI");
+
                     b.Property<string>("TradeNameAr")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -159,6 +165,9 @@ namespace Medix.Modules.Platform.Infrastructure.Migrations
 
                     b.HasIndex("SearchText")
                         .HasDatabaseName("ix_master_drugs_search_text");
+
+                    b.HasIndex("TherapeuticClass")
+                        .HasDatabaseName("ix_master_drugs_therapeutic_class");
 
                     b.ToTable("master_drugs", "platform", t =>
                         {

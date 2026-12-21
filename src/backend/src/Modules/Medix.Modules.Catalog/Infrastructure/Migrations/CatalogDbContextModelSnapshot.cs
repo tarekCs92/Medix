@@ -108,6 +108,12 @@ namespace Medix.Modules.Catalog.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("id");
 
+                    b.Property<int>("AlternativeSearchCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("alternative_search_count");
+
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("category_id");
@@ -145,6 +151,11 @@ namespace Medix.Modules.Catalog.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit")
                         .HasColumnName("is_deleted");
+
+                    b.Property<DateTimeOffset?>("LastAlternativeSearchedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_alternative_searched_at");
 
                     b.Property<string>("Manufacturer")
                         .HasMaxLength(200)
@@ -216,6 +227,12 @@ namespace Medix.Modules.Catalog.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("tenant_id");
 
+                    b.Property<string>("TherapeuticClass")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("therapeutic_class")
+                        .UseCollation("Arabic_100_CI_AI");
+
                     b.Property<bool>("TrackExpiry")
                         .HasColumnType("bit")
                         .HasColumnName("track_expiry");
@@ -250,6 +267,12 @@ namespace Medix.Modules.Catalog.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "SearchText")
                         .HasDatabaseName("ix_products_tenant_id_search_text");
+
+                    b.HasIndex("TenantId", "TherapeuticClass")
+                        .HasDatabaseName("ix_products_tenant_id_therapeutic_class");
+
+                    b.HasIndex("TenantId", "AlternativeSearchCount", "LastAlternativeSearchedAt")
+                        .HasDatabaseName("ix_products_tenant_id_alternative_search_count_last_alternative_searched_at");
 
                     b.ToTable("products", "catalog", t =>
                         {

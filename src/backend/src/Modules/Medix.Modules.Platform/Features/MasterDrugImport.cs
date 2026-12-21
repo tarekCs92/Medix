@@ -169,6 +169,7 @@ public sealed class ImportMasterDrugsHandler(PlatformDbContext db)
             drug!.TradeNameAr = nameAr;
             drug.TradeNameEn = nameEn;
             drug.GenericName = string.IsNullOrWhiteSpace(generic) ? nameEn : generic;
+            drug.TherapeuticClass = ExcelRowReader.GetString(row, "therapeutic_class", "class", "drug_class");
             drug.Strength = ExcelRowReader.GetString(row, "strength");
             drug.DosageForm = ExcelRowReader.GetString(row, "dosage_form");
             drug.Manufacturer = ExcelRowReader.GetString(row, "manufacturer", "company");

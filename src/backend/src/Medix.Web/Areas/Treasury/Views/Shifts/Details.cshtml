@@ -3,15 +3,43 @@
     ViewData["Title"] = L.Pick($"وردية {Model.Shift.Number}", $"Shift {Model.Shift.Number}");
     var s = Model.Shift;
     decimal expectedNow = s.ExpectedCash ?? (s.OpeningCash + s.CashNet);
+    string TypeLabel(string t) => t switch
+    {
+        "sale" => L.Pick("مبيعات", "Sales"),
+        "sale_return" => L.Pick("مرتجع بيع", "Sales Return"),
+        "customer_payment" => L.Pick("تحصيل عملاء", "Customer Payment"),
+        "purchase_cash" => L.Pick("مشتريات كاش", "Cash Purchase"),
+        "supplier_payment" => L.Pick("سداد موزعين", "Supplier Payment"),
+        "expense" => L.Pick("مصروف نثري", "Expense"),
+        "income" => L.Pick("إيراد إضافي", "Income"),
+        "deposit" => L.Pick("توريد للخزنة", "Safe Deposit"),
+        _ => t,
+    };
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
-        <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للورديات", "Back to Shifts")
-    </a>
-    <a asp-area="Sales" asp-controller="Invoices" asp-action="Index" asp-route-shiftId="@s.Id" class="btn btn-outline-primary btn-sm">
-        <i class="bi bi-receipt me-1"></i>@L.Pick("فواتير هذه الوردية", "Shift Invoices")
-    </a>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <a asp-action="Index" class="btn btn-outline-secondary btn-sm no-print">
+            <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للورديات", "Back to Shifts")
+        </a>
+        @if (!string.IsNullOrWhiteSpace(Model.CashierName))
+        {
+            <span class="badge text-bg-light border text-dark">
+                <i class="bi bi-person me-1"></i>@Model.CashierName
+            </span>
+        }
+        <span class="badge @(s.Status == ShiftStatuses.Open ? "text-bg-success" : "text-bg-secondary")">
+            @(s.Status == ShiftStatuses.Open ? L.Pick("مفتوحة", "Open") : L.Pick("مغلقة", "Closed"))
+        </span>
+    </div>
+    <div class="d-flex gap-2 no-print">
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>@L.Pick("طباعة تقرير الوردية", "Print Shift Report")
+        </button>
+        <a asp-area="Sales" asp-controller="Invoices" asp-action="Index" asp-route-shiftId="@s.Id" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-receipt me-1"></i>@L.Pick("فواتير هذه الوردية", "Shift Invoices")
+        </a>
+    </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -57,7 +85,36 @@
 
 @if (s.Status == ShiftStatuses.Open)
 {
-    <div class="card card-warning card-outline mb-3">
+    <div class="card border mb-3 no-print">
+        <div class="card-header bg-white py-2">
+            <h6 class="card-title mb-0 fw-bold small"><i class="bi bi-plus-circle text-primary me-1"></i>@L.Pick("تسجيل حركة نقدية يدوية (مصروف / إيراد / توريد)", "Record Manual Cash Movement")</h6>
+        </div>
+        <div class="card-body py-2">
+            <form asp-action="AddMovement" asp-route-id="@s.Id" method="post" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">@L.Pick("النوع", "Type")</label>
+                    <select name="type" class="form-select form-select-sm" required>
+                        <option value="expense">@L.Pick("مصروف نثري (خارج)", "Expense (Out)")</option>
+                        <option value="deposit">@L.Pick("توريد للخزنة الرئيسية (خارج)", "Safe Deposit (Out)")</option>
+                        <option value="income">@L.Pick("إيراد إضافي (داخل)", "Income (In)")</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">@L.Pick("المبلغ", "Amount")</label>
+                    <input type="number" step="0.01" min="0.01" name="amount" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small fw-semibold mb-1">@L.Pick("البيان / السبب", "Note")</label>
+                    <input type="text" name="note" class="form-control form-control-sm" maxlength="300" placeholder="@L.Pick("مثال: مصروف كهرباء / تسليم للعهدة", "e.g. electricity / handover")" />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-primary w-100">@L.Pick("تسجيل", "Add")</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card card-warning card-outline mb-3 no-print">
         <div class="card-header">
             <h5 class="card-title mb-0">@L.Pick("إغلاق الوردية وجرد الدرج", "Close Shift & Count Cash")</h5>
         </div>
@@ -81,6 +138,40 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+}
+
+@if (Model.BreakdownByType is { Count: > 0 })
+{
+    <div class="card border mb-3">
+        <div class="card-header bg-white py-2">
+            <h6 class="card-title mb-0 fw-bold small">@L.Pick("ملخص الحركات حسب النوع", "Summary by Movement Type")</h6>
+        </div>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>@L.Pick("النوع", "Type")</th>
+                        <th class="text-center">@L.Pick("العدد", "Count")</th>
+                        <th class="text-end">@L.Pick("كاش", "Cash")</th>
+                        <th class="text-end">@L.Pick("فيزا", "Card")</th>
+                        <th class="text-end">@L.Pick("محفظة", "Wallet")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model.BreakdownByType)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@TypeLabel(b.Type)</td>
+                            <td class="text-center">@b.Count</td>
+                            <td class="text-end @(b.CashTotal < 0m ? "text-danger" : b.CashTotal > 0m ? "text-success" : "")">@b.CashTotal.ToString("0.00")</td>
+                            <td class="text-end">@b.CardTotal.ToString("0.00")</td>
+                            <td class="text-end">@b.WalletTotal.ToString("0.00")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         </div>
     </div>
 }
@@ -109,7 +200,7 @@
                 {
                     <tr>
                         <td class="small">@m.OccurredAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
-                        <td><bdi>@m.Type</bdi></td>
+                        <td>@TypeLabel(m.Type)</td>
                         <td>
                             <span class="badge text-bg-light border">
                                 @(m.Method switch {

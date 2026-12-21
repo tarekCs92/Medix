@@ -5,6 +5,8 @@ using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Purchasing.Domain;
 using Medix.Modules.Purchasing.Infrastructure;
+using Medix.Modules.Treasury.Contracts;
+using Medix.Modules.Treasury.Domain;
 using Medix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -430,6 +432,7 @@ public sealed class PostPurchaseInvoiceHandler(
     IDocumentNumberGenerator numbers,
     ICatalogLookup catalog,
     IInventoryPoster inventoryPoster,
+    ITreasuryService treasury,
     ITenantContext context,
     TimeProvider clock)
 {
@@ -533,6 +536,29 @@ public sealed class PostPurchaseInvoiceHandler(
         }
 
         await db.SaveChangesAsync(ct);
+
+        if (invoice.PaidAmount > 0m && context.UserId is { } userId)
+        {
+            var openShift = await treasury.GetOpenShiftAsync(invoice.BranchId, userId, ct);
+            if (openShift is not null)
+            {
+                await treasury.RecordCashMovementsAsync(
+                    [
+                        new RecordCashMovementInput(
+                            invoice.BranchId,
+                            openShift.Id,
+                            CashMovementTypes.PurchaseCash,
+                            PaymentMethods.Cash,
+                            -invoice.PaidAmount,
+                            "purchase",
+                            invoice.Id,
+                            now,
+                            officialNumber),
+                    ],
+                    ct);
+            }
+        }
+
         await tx.CommitAsync(ct);
 
         return await PurchaseInvoiceBuilder.ToDetailAsync(db, catalog, invoice, ct);

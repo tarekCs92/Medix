@@ -144,13 +144,22 @@ public sealed class SignInHandler(
     {
         if (options.Value.Mode == AppMode.Edge)
         {
-            return options.Value.EdgeTenantId is { } edgeTenant
-                ? tenants.FindByIdAsync(edgeTenant, ct)
+            if (options.Value.EdgeTenantId is { } edgeTenant)
+            {
+                return tenants.FindByIdAsync(edgeTenant, ct);
+            }
+
+            return !string.IsNullOrWhiteSpace(options.Value.DefaultTenantCode)
+                ? tenants.FindBySlugAsync(options.Value.DefaultTenantCode.Trim(), ct)
                 : Task.FromResult<TenantSummary?>(null);
         }
 
-        return string.IsNullOrWhiteSpace(request.TenantCode)
+        string? slug = string.IsNullOrWhiteSpace(request.TenantCode)
+            ? options.Value.DefaultTenantCode
+            : request.TenantCode;
+
+        return string.IsNullOrWhiteSpace(slug)
             ? Task.FromResult<TenantSummary?>(null)
-            : tenants.FindBySlugAsync(request.TenantCode, ct);
+            : tenants.FindBySlugAsync(slug.Trim(), ct);
     }
 }

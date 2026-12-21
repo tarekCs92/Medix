@@ -1,0 +1,170 @@
+@model ShiftsReportDto
+@{
+    ViewData["Title"] = L.Pick("تقرير الورديات والخزنة", "Shifts & Cash Report");
+    var from = (DateOnly)ViewBag.From;
+    var to = (DateOnly)ViewBag.To;
+    string preset = ViewBag.Preset as string ?? "7d";
+    string currency = L.Pick("ج.م", "EGP");
+
+    string TypeLabel(string t) => t switch
+    {
+        "sale" => L.Pick("مبيعات", "Sales"),
+        "sale_return" => L.Pick("مرتجع بيع", "Sales Return"),
+        "customer_payment" => L.Pick("تحصيل عملاء", "Customer Payment"),
+        "purchase_cash" => L.Pick("مشتريات كاش", "Cash Purchase"),
+        "supplier_payment" => L.Pick("سداد موزعين", "Supplier Payment"),
+        "expense" => L.Pick("مصروف نثري", "Expense"),
+        "income" => L.Pick("إيراد إضافي", "Income"),
+        "deposit" => L.Pick("توريد للخزنة", "Safe Deposit"),
+        _ => t,
+    };
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-safe text-primary me-1"></i>@ViewData["Title"]</h1>
+        <div class="small text-secondary"><bdi>@Model.FromDate.ToString("yyyy-MM-dd")</bdi> → <bdi>@Model.ToDate.ToString("yyyy-MM-dd")</bdi></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")
+    </button>
+</div>
+
+<div class="rpt-filter-card no-print">
+    <div class="d-flex flex-wrap gap-1">
+        <a asp-action="Shifts" asp-route-preset="today" class="rpt-preset @(preset == "today" ? "active" : "")">@L.Pick("اليوم", "Today")</a>
+        <a asp-action="Shifts" asp-route-preset="7d" class="rpt-preset @(preset == "7d" ? "active" : "")">@L.Pick("آخر 7 أيام", "7 Days")</a>
+        <a asp-action="Shifts" asp-route-preset="month" class="rpt-preset @(preset == "month" ? "active" : "")">@L.Pick("هذا الشهر", "This Month")</a>
+        <a asp-action="Shifts" asp-route-preset="prev_month" class="rpt-preset @(preset == "prev_month" ? "active" : "")">@L.Pick("الشهر السابق", "Last Month")</a>
+    </div>
+    <form method="get" asp-action="Shifts" class="d-flex align-items-center flex-wrap gap-2">
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <span class="small text-secondary">→</span>
+        <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" />
+        <button type="submit" class="btn btn-sm btn-primary">@L.Pick("عرض", "Apply")</button>
+    </form>
+</div>
+
+<div class="dash-kpi-grid mb-3">
+    <div class="dash-kpi-card accent-navy">
+        <div class="dash-kpi-label">@L.Pick("عدد الورديات", "Shifts")</div>
+        <div class="dash-kpi-value">@Model.TotalShifts</div>
+        <div class="dash-kpi-sub">@Model.OpenShifts @L.Pick("مفتوحة", "open") · @Model.ClosedShifts @L.Pick("مغلقة", "closed")</div>
+    </div>
+    <div class="dash-kpi-card accent-green">
+        <div class="dash-kpi-label">@L.Pick("إجمالي الداخل / الخارج (كاش)", "Cash In / Out")</div>
+        <div class="dash-kpi-value fs-5">
+            <span class="text-success">+@Model.TotalCashIn.ToString("0.00")</span>
+            <span class="text-secondary mx-1">/</span>
+            <span class="text-danger">-@Model.TotalCashOut.ToString("0.00")</span>
+        </div>
+        <div class="dash-kpi-sub">@L.Pick("فيزا:", "Card:") @Model.TotalCardNet.ToString("0.00") · @L.Pick("محفظة:", "Wallet:") @Model.TotalWalletNet.ToString("0.00")</div>
+    </div>
+    <div class="dash-kpi-card accent-teal">
+        <div class="dash-kpi-label">@L.Pick("المتوقع بالدرج", "Total Expected Cash")</div>
+        <div class="dash-kpi-value">@Model.TotalExpectedCash.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@L.Pick("الفعلي المغلق:", "Counted:") @Model.TotalCountedCash.ToString("0.00")</div>
+    </div>
+    <div class="dash-kpi-card @(Model.TotalDifference < 0m ? "accent-red" : "accent-green")">
+        <div class="dash-kpi-label">@L.Pick("صافي فرق الخزنة", "Total Variance")</div>
+        <div class="dash-kpi-value @(Model.TotalDifference < 0m ? "text-danger" : Model.TotalDifference > 0m ? "text-success" : "")">
+            @Model.TotalDifference.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span>
+        </div>
+        <div class="dash-kpi-sub">@(Model.TotalDifference < 0m ? L.Pick("عجز", "Shortage") : Model.TotalDifference > 0m ? L.Pick("زيادة", "Surplus") : L.Pick("متطابق", "Balanced"))</div>
+    </div>
+</div>
+
+@if (Model.BreakdownByType.Count > 0)
+{
+    <div class="card border mb-3">
+        <div class="card-header bg-white py-2">
+            <h6 class="mb-0 fw-bold small">@L.Pick("ملخص الحركات حسب النوع", "Breakdown by Movement Type")</h6>
+        </div>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>@L.Pick("نوع الحركة", "Type")</th>
+                        <th class="text-center">@L.Pick("العدد", "Count")</th>
+                        <th class="text-end">@L.Pick("كاش", "Cash")</th>
+                        <th class="text-end">@L.Pick("فيزا", "Card")</th>
+                        <th class="text-end">@L.Pick("محفظة", "Wallet")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model.BreakdownByType)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@TypeLabel(b.Type)</td>
+                            <td class="text-center">@b.Count</td>
+                            <td class="text-end @(b.CashTotal < 0m ? "text-danger" : b.CashTotal > 0m ? "text-success" : "")">@b.CashTotal.ToString("0.00")</td>
+                            <td class="text-end">@b.CardTotal.ToString("0.00")</td>
+                            <td class="text-end">@b.WalletTotal.ToString("0.00")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card border">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover table-striped align-middle mb-0 small">
+            <thead>
+                <tr>
+                    <th>@L.Pick("رقم الوردية", "Shift #")</th>
+                    <th>@L.Pick("الكاشير", "Cashier")</th>
+                    <th>@L.Pick("الفتح", "Opened")</th>
+                    <th class="text-center">@L.Pick("الحالة", "Status")</th>
+                    <th class="text-end">@L.Pick("افتتاحي", "Opening")</th>
+                    <th class="text-end">@L.Pick("صافي كاش", "Cash Net")</th>
+                    <th class="text-end">@L.Pick("المتوقع", "Expected")</th>
+                    <th class="text-end">@L.Pick("الفعلي", "Counted")</th>
+                    <th class="text-end">@L.Pick("الفرق", "Diff")</th>
+                    <th class="text-end no-print"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Shifts.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-secondary py-4">@L.Pick("لا توجد ورديات في هذه الفترة.", "No shifts in this period.")</td></tr>
+                }
+                @foreach (var s in Model.Shifts)
+                {
+                    <tr>
+                        <td class="fw-bold"><bdi>@s.Number</bdi></td>
+                        <td>@s.CashierName</td>
+                        <td class="text-nowrap"><bdi>@CairoTime.ToCairo(s.OpenedAt).ToString("yyyy-MM-dd HH:mm")</bdi></td>
+                        <td class="text-center">
+                            @if (s.Status == "open")
+                            {
+                                <span class="badge text-bg-success">@L.Pick("مفتوحة", "Open")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-secondary">@L.Pick("مغلقة", "Closed")</span>
+                            }
+                        </td>
+                        <td class="text-end">@s.OpeningCash.ToString("0.00")</td>
+                        <td class="text-end @(s.CashNet < 0m ? "text-danger" : "text-success")">@s.CashNet.ToString("0.00")</td>
+                        <td class="text-end fw-semibold">@s.ExpectedCash.ToString("0.00")</td>
+                        <td class="text-end">@(s.CountedCash?.ToString("0.00") ?? "-")</td>
+                        <td class="text-end fw-bold @(s.Difference is < 0m ? "text-danger" : s.Difference is > 0m ? "text-success" : "")">
+                            @(s.Difference?.ToString("0.00") ?? "-")
+                        </td>
+                        <td class="text-end no-print">
+                            <a asp-area="Treasury" asp-controller="Shifts" asp-action="Details" asp-route-id="@s.Id" class="btn btn-sm btn-outline-secondary">
+                                @L.Pick("التفاصيل", "Details")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

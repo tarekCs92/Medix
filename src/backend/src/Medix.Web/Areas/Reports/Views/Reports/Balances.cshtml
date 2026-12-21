@@ -1,0 +1,124 @@
+@model BalancesReportDto
+@{
+    ViewData["Title"] = L.Pick("أرصدة العملاء والموزعين", "Customer & Supplier Balances");
+    bool onlyNonZero = ViewBag.OnlyNonZero is true;
+    string currency = L.Pick("ج.م", "EGP");
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-wallet2 text-primary me-1"></i>@ViewData["Title"]</h1>
+    </div>
+    <div class="d-flex align-items-center gap-2 no-print">
+        <a asp-action="Balances" asp-route-onlyNonZero="@(!onlyNonZero)" class="btn btn-sm btn-outline-primary">
+            @(onlyNonZero ? L.Pick("عرض كل الحسابات", "Show All Accounts") : L.Pick("الأرصدة غير الصفرية فقط", "Non-Zero Only"))
+        </a>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")
+        </button>
+    </div>
+</div>
+
+<div class="dash-kpi-grid mb-3">
+    <div class="dash-kpi-card accent-green">
+        <div class="dash-kpi-label">@L.Pick("مستحقات لنا عند العملاء (AR)", "Customer Receivables")</div>
+        <div class="dash-kpi-value text-success">@Model.TotalCustomerReceivables.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@Model.CustomersWithDebt @L.Pick("عميل مديون", "customers owing")</div>
+    </div>
+    <div class="dash-kpi-card accent-red">
+        <div class="dash-kpi-label">@L.Pick("مستحقات علينا للموزعين (AP)", "Supplier Payables")</div>
+        <div class="dash-kpi-value text-danger">@Model.TotalSupplierPayables.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@Model.SuppliersWithBalance @L.Pick("موزع برصيد", "suppliers with balance")</div>
+    </div>
+    <div class="dash-kpi-card accent-navy">
+        <div class="dash-kpi-label">@L.Pick("صافي المركز الآجل", "Net Credit Position")</div>
+        <div class="dash-kpi-value @(Model.NetPosition < 0m ? "text-danger" : "text-success")">@Model.NetPosition.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+        <div class="dash-kpi-sub">@L.Pick("العملاء − الموزعين", "Receivables − Payables")</div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card border h-100">
+            <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold text-success">@L.Pick("أرصدة العملاء", "Customer Balances")</h6>
+                <span class="badge bg-light text-dark border">@Model.Customers.Count</span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>@L.Pick("العميل", "Customer")</th>
+                            <th class="text-end">@L.Pick("الحد", "Limit")</th>
+                            <th class="text-end">@L.Pick("الرصيد", "Balance")</th>
+                            <th class="text-end no-print"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Customers.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-center text-secondary py-3">@L.Pick("لا توجد أرصدة.", "No balances.")</td></tr>
+                        }
+                        @foreach (var c in Model.Customers)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@c.Name</div>
+                                    <div class="text-secondary"><bdi>@c.Code</bdi>@(string.IsNullOrWhiteSpace(c.Phone) ? "" : $" · {c.Phone}")</div>
+                                </td>
+                                <td class="text-end text-secondary">@(c.CreditLimit?.ToString("0.00") ?? "-")</td>
+                                <td class="text-end fw-bold @(c.Balance > 0m ? "text-success" : c.Balance < 0m ? "text-danger" : "")">@c.Balance.ToString("0.00")</td>
+                                <td class="text-end no-print">
+                                    <a asp-area="Customers" asp-controller="Customers" asp-action="Statement" asp-route-id="@c.Id" class="btn btn-sm btn-outline-secondary">@L.Pick("كشف", "Ledger")</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border h-100">
+            <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold text-danger">@L.Pick("أرصدة الموزعين", "Supplier Balances")</h6>
+                <span class="badge bg-light text-dark border">@Model.Suppliers.Count</span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>@L.Pick("الموزع", "Supplier")</th>
+                            <th class="text-end">@L.Pick("الرصيد", "Balance")</th>
+                            <th class="text-end no-print"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Suppliers.Count == 0)
+                        {
+                            <tr><td colspan="3" class="text-center text-secondary py-3">@L.Pick("لا توجد أرصدة.", "No balances.")</td></tr>
+                        }
+                        @foreach (var s in Model.Suppliers)
+                        {
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold">@s.Name</div>
+                                    <div class="text-secondary"><bdi>@(s.Phone ?? "-")</bdi></div>
+                                </td>
+                                <td class="text-end fw-bold @(s.Balance > 0m ? "text-danger" : s.Balance < 0m ? "text-success" : "")">@s.Balance.ToString("0.00")</td>
+                                <td class="text-end no-print">
+                                    <a asp-area="Purchasing" asp-controller="Suppliers" asp-action="Statement" asp-route-id="@s.Id" class="btn btn-sm btn-outline-secondary">@L.Pick("كشف", "Ledger")</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

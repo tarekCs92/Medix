@@ -77,6 +77,28 @@ internal sealed class CatalogLookup(
         return products.Select(p => MapInfo(p, categoryNames)).ToList();
     }
 
+    public async Task<IReadOnlyList<ProductCatalogInfo>> ListActiveForAlternativesAsync(
+        CancellationToken cancellationToken)
+    {
+        var products = await db.Products.AsNoTracking()
+            .Include(p => p.Units)
+            .Where(p => p.IsActive)
+            .OrderBy(p => p.NameAr)
+            .ThenBy(p => p.NameEn)
+            .ToListAsync(cancellationToken);
+
+        var masterIds = products.Where(p => p.MasterDrugId.HasValue).Select(p => p.MasterDrugId!.Value).Distinct().ToList();
+        var officialPrices = await masterDrugs.GetOfficialPricesAsync(masterIds, cancellationToken);
+        var categoryNames = await LoadCategoryNamesAsync(products, cancellationToken);
+
+        return products.Select(p =>
+        {
+            var info = MapInfo(p, categoryNames);
+            decimal? official = p.MasterDrugId is { } mid && officialPrices.TryGetValue(mid, out decimal op) ? op : null;
+            return info with { OfficialPrice = official };
+        }).ToList();
+    }
+
     public async Task<IReadOnlyList<ProductQuickPickDto>> QuickSearchAsync(
         string query,
         int limit,
@@ -142,6 +164,25 @@ internal sealed class CatalogLookup(
         return results;
     }
 
+    public async Task RecordAlternativeSearchAsync(
+        Guid productId,
+        CancellationToken cancellationToken)
+    {
+        if (productId == Guid.Empty)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        await db.Products
+            .Where(p => p.Id == productId && p.IsActive)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(p => p.AlternativeSearchCount, p => p.AlternativeSearchCount + 1)
+                    .SetProperty(p => p.LastAlternativeSearchedAt, now),
+                cancellationToken);
+    }
+
     private async Task<Dictionary<Guid, string>> LoadCategoryNamesAsync(List<Product> products, CancellationToken ct)
     {
         var catIds = products.Where(p => p.CategoryId.HasValue).Select(p => p.CategoryId!.Value).Distinct().ToList();
@@ -167,6 +208,7 @@ internal sealed class CatalogLookup(
         return new ProductCatalogInfo(
             p.Id, p.Code, p.NameAr, p.NameEn, p.MasterDrugId, p.TrackExpiry, p.TaxRate,
             p.PriceUnitId, priceFactor, null, units,
-            p.CategoryId, catName, p.ReorderLevelBase, p.IsActive);
+            p.CategoryId, catName, p.ReorderLevelBase, p.IsActive, p.GenericName, p.TherapeuticClass,
+            p.AlternativeSearchCount, p.LastAlternativeSearchedAt);
     }
 }
