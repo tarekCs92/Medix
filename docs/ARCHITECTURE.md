@@ -1,6 +1,6 @@
 # Architecture
 
-Status: S0–S7 implemented (2026-12-20; Sync Spike deferred): SharedKernel, Infrastructure, Platform + Identity + Catalog + Inventory + Purchasing + Treasury + Customers + Sales modules, `Medix.Web` host (bilingual Razor UI incl. `Areas/Reports` + `/` dashboard + `/api` incl. `/api/reports/*` + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
+Status: S0–S8 implemented (2026-12-21): SharedKernel, Infrastructure (`OutboxInterceptor`), Platform + Identity (`identity.nodes`) + Catalog + Inventory + Purchasing + Treasury + Customers + Sales + Sync (`Medix.Modules.Sync`), `Medix.Web` host (bilingual Razor UI incl. `Areas/Reports`, `Areas/Sync` + live header sync pill + `/` dashboard + `/api` incl. `/api/sync/*` + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
 
 ## Topology
 ```mermaid
@@ -58,7 +58,7 @@ src/backend/
   tests/
     Medix.UnitTests/  Medix.IntegrationTests/ (WebApplicationFactory + throwaway SQL Server DB per test class)  Medix.ArchitectureTests/ (planned: module boundaries)
 ```
-Implemented so far: `Medix.SharedKernel`, `Medix.Infrastructure`, `Platform`, `Identity`, `Catalog`, `Inventory`, `Purchasing`, `Treasury`, `Customers`, `Sales`, `Medix.Web`, both test projects, and `src/agent/Medix.PrintAgent`. Tests run on Microsoft.Testing.Platform (global.json) with xUnit v3.
+Implemented so far: `Medix.SharedKernel`, `Medix.Infrastructure`, `Platform`, `Identity`, `Catalog`, `Inventory`, `Purchasing`, `Treasury`, `Customers`, `Sales`, `Sync`, `Medix.Web`, both test projects, and `src/agent/Medix.PrintAgent`. Tests run on Microsoft.Testing.Platform (global.json) with xUnit v3.
 
 Each module project: `Domain/` (entities), `Features/` (one file per use case: request, validator, handler), `Infrastructure/` (DbContext, EF configs, Migrations), `Contracts/` (the only public API for other modules), and `<Module>Module.cs` (DI registration + `Map<Module>Endpoints`). Modules reference only SharedKernel and other modules' `Contracts`.
 

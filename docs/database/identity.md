@@ -15,20 +15,23 @@ BASE +
 | is_active | bool | |
 | settings | json | `nearExpiryDays` (60), `priceRounding` (0.25), `allowNegativeStock` (false), receipt header/footer, VAT display |
 
-## identity.nodes · planned · Cloud only
-An activated Edge installation.
+## identity.nodes · implemented: AddEdgeNodes · Cloud only
+An activated (or pending activation) Edge installation.
 | column | type | notes |
 |---|---|---|
 | id | uuid | PK |
-| tenant_id, branch_id | uuid | one active node per branch (MVP) |
-| name | text | e.g. "Branch PC" |
-| activation_code_hash | text null | one-time code, expires in 24 h |
-| secret_hash | text null | node credential |
-| status | text | `pending` `active` `revoked` |
-| app_version | text null | |
+| tenant_id, branch_id | uuid | FK `identity.branches` (Restrict); one active node per branch (MVP) |
+| name | text(100) | e.g. "Branch PC" |
+| activation_code_hash | text(128) null | unique filtered NOT NULL; SHA-256 of one-time 12-char code |
+| activation_expires_at | datetimeoffset null | 24 h TTL |
+| secret_hash | text(128) null | SHA-256 of node credential |
+| status | text(16) | CHECK `pending` `active` `revoked` |
+| app_version | text(32) null | |
 | clock_offset_ms | int | last measured |
-| last_seen_at, last_push_at, last_pull_at | datetimeoffset null | shown in owner dashboard |
+| last_seen_at, last_push_at, last_pull_at | datetimeoffset null | shown in owner dashboard / Sync UI |
 | pending_outbox_count | int | reported by heartbeat |
+| created_at, updated_at | datetimeoffset | |
+| created_by, revoked_at | uuid null, datetimeoffset null | |
 
 ## identity.users · implemented: InitialIdentity · sync `shared`
 BASE +

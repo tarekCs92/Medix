@@ -1,6 +1,6 @@
 # Offline-first & Sync
 
-Status: **planned**. Spike in S1, full implementation in S8. Tables: `docs/database/sync.md`.
+Status: **implemented (S8)** (2026-12-21). Tables: `docs/database/sync.md`.
 
 ## Goals
 - A branch sells, buys, counts and closes shifts with zero internet, for days.
@@ -72,7 +72,7 @@ Shared-entity edits use type `<module>.<entity>.upserted` with the full row.
 
 ## Offline auth & licence
 - Edge pulls users (password hashes, roles, permissions) as `shared` data → staff can log in offline; Edge signs its own JWTs with a node key.
-- Heartbeat returns a signed licence token `{tenant, branch, plan, features, validUntil = now + 14 days}`. Expired → no new sales/purchases; reports, returns lookup and shift close still allowed. UI warns from day 10.
+- Heartbeat returns an **ECDSA P-256** signed licence token (`base64url(json).base64url(sig)`) `{tenantId, branchId, nodeId, planCode, features, issuedAt, validUntil = now + 14 days}`. Cloud uses `Sync:LicencePrivateKeyPem` or auto-generates and persists a keypair in `sync.edge_config`; Edge verifies offline using `licence_public_key_pem` with backward clock-rollback protection (`last_seen_utc`). Expired → no new sales/purchases (`ILicenceGuard`); reports, returns lookup and shift close still allowed. UI warns from day 10.
 
 ## Document numbering
 `{branch_code}-{prefix}{yy}-{seq:000000}`, e.g. `B01-S26-000123` (S=sale, P=purchase, R=sales return, PR=purchase return, C=count). Sequence lives on the branch's writer (`identity.document_sequences`, class `local`), so offline numbering never collides.
