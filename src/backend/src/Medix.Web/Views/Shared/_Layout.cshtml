@@ -1,6 +1,16 @@
+@inject Medix.SharedKernel.IEdgeRuntimeState EdgeState
+@inject TimeProvider Clock
 @{
     string fullName = User.FindFirst(MedixClaims.FullName)?.Value ?? User.Identity?.Name ?? "";
     string tenantName = User.FindFirst(MedixClaims.TenantName)?.Value ?? "";
+    bool isEdgeMode = EdgeState.IsEdgeMode;
+    EdgeLicenceStatus edgeLicence = isEdgeMode ? EdgeState.GetLicenceStatus(Clock.GetUtcNow()) : EdgeLicenceStatus.None;
+    int? edgeLicenceDays = null;
+    if (isEdgeMode && EdgeState.LicenceValidUntil is { } licUntil)
+    {
+        var effNow = EdgeState.GetCorrectedUtcNow(Clock);
+        edgeLicenceDays = licUntil > effNow ? (int)Math.Ceiling((licUntil - effNow).TotalDays) : 0;
+    }
     string current = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     string currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     bool isOwner = User.HasClaim(MedixClaims.IsOwner, "true");
@@ -26,7 +36,7 @@
     bool purchasingOpen = currentArea.Equals("Purchasing", StringComparison.OrdinalIgnoreCase);
     bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
     bool reportsOpen = currentArea.Equals("Reports", StringComparison.OrdinalIgnoreCase);
-    bool settingsOpen = current is "Branches" or "Users" or "Roles";
+    bool settingsOpen = current is "Branches" or "Users" or "Roles" or "Sync";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
     string nextCulture = L.IsRtl ? MedixCulture.English : MedixCulture.Arabic;
     string nextLangLabel = L.IsRtl ? "EN" : "ع";
@@ -56,6 +66,21 @@
                 </li>
             </ul>
             <ul class="navbar-nav ms-auto align-items-center gap-1">
+                @if (isEdgeMode)
+                {
+                    <li class="nav-item">
+                        <a asp-area="Sync" asp-controller="Sync" asp-action="Index"
+                           id="medix-sync-pill"
+                           class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+                           data-status-url="@Url.Action("StatusJson", "Sync", new { area = "Sync" })"
+                           title="@L.Pick("حالة المزامنة", "Sync Status")">
+                            <span id="medix-sync-dot" class="rounded-circle d-inline-block bg-secondary" style="width:8px;height:8px;"></span>
+                            <span id="medix-sync-label" class="small">@L.Pick("مزامنة", "Sync")</span>
+                            <span id="medix-sync-badge" class="badge bg-warning text-dark d-none">0</span>
+                            <span id="medix-sync-time" class="small text-secondary d-none d-lg-inline" dir="ltr"></span>
+                        </a>
+                    </li>
+                }
                 <li class="nav-item d-none d-md-flex align-items-center text-secondary px-2">
                     <i class="bi bi-building me-1"></i>
                     <span>@tenantName</span>
@@ -348,6 +373,14 @@
                                         </a>
                                     </li>
                                 }
+                                @if (canSettings)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Sync" asp-controller="Sync" asp-action="Index" class="nav-link @(current == "Sync" ? "active" : "")">
+                                            <i class="nav-icon bi bi-cloud-check"></i><p>@L.Pick(isEdgeMode ? "حالة المزامنة" : "أجهزة الفروع والمزامنة", isEdgeMode ? "Sync Status" : "Edge Nodes & Sync")</p>
+                                        </a>
+                                    </li>
+                                }
                             </ul>
                         </li>
                     }
@@ -364,6 +397,28 @@
         </div>
         <div class="app-content">
             <div class="container-fluid">
+                @if (isEdgeMode && edgeLicence == EdgeLicenceStatus.Expired)
+                {
+                    <div class="alert alert-danger d-flex align-items-center gap-2" role="alert">
+                        <i class="bi bi-shield-exclamation fs-5"></i>
+                        <div>
+                            <strong>@L.Pick("انتهت مهلة العمل أوفلاين (14 يوم).", "Offline grace period (14 days) expired.")</strong>
+                            @L.Pick("تم إيقاف البيع والمشتريات الجديدة حتى المزامنة مع السحابة — التقارير وإغلاق الوردية متاحين.",
+                                "New sales and purchases are paused until synced with Cloud. Reports and shift close remain available.")
+                            <a asp-area="Sync" asp-controller="Sync" asp-action="Index" class="alert-link ms-2">@L.Pick("صفحة المزامنة", "Open Sync")</a>
+                        </div>
+                    </div>
+                }
+                else if (isEdgeMode && edgeLicence == EdgeLicenceStatus.Warning)
+                {
+                    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        @L.Pick($"تنبيه: الرخصة تحتاج مزامنة خلال {edgeLicenceDays} يوم قبل إيقاف البيع الجديد.",
+                            $"Licence warning: sync within {edgeLicenceDays} day(s) before new sales are paused.")
+                        <a asp-area="Sync" asp-controller="Sync" asp-action="Index" class="alert-link ms-2">@L.Pick("مزامنة الآن", "Sync now")</a>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@L.Pick("إغلاق", "Close")"></button>
+                    </div>
+                }
                 @if (TempData["Success"] is string ok)
                 {
                     <div class="alert alert-success alert-dismissible fade show" role="alert">

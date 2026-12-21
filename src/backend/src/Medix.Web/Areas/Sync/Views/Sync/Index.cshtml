@@ -1,0 +1,364 @@
+@model SyncIndexViewModel
+@{
+    ViewData["Title"] = Model.Status.IsEdgeMode
+        ? L.Pick("حالة المزامنة والعمل أوفلاين", "Sync & Offline Status")
+        : L.Pick("أجهزة الفروع والمزامنة", "Branch Edge Nodes & Sync");
+    var st = Model.Status;
+}
+
+@if (st.IsEdgeMode)
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            @if (st.IsOnline)
+            {
+                <span class="badge bg-success fs-6 px-3 py-2"><i class="bi bi-wifi me-1"></i>@L.Pick("أونلاين", "Online")</span>
+            }
+            else
+            {
+                <span class="badge bg-warning text-dark fs-6 px-3 py-2"><i class="bi bi-wifi-off me-1"></i>@L.Pick("أوفلاين", "Offline")</span>
+            }
+            @if (st.BranchCode is not null)
+            {
+                <span class="badge bg-light text-dark border px-3 py-2">@st.BranchCode — @st.BranchName</span>
+            }
+        </div>
+        <div class="d-flex gap-2">
+            <form asp-action="SyncNow" method="post" class="d-inline">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-arrow-repeat me-1"></i>@L.Pick("مزامنة الآن", "Sync Now")
+                </button>
+            </form>
+            @if (Model.CanManageSettings)
+            {
+                <a asp-action="Activate" class="btn btn-outline-secondary">
+                    <i class="bi bi-key me-1"></i>@L.Pick("إعادة تفعيل الجهاز", "Re-activate Node")
+                </a>
+            }
+        </div>
+    </div>
+
+    @if (st.LicenceStatus == EdgeLicenceStatus.Expired)
+    {
+        <div class="alert alert-danger d-flex align-items-center gap-2">
+            <i class="bi bi-shield-exclamation fs-4"></i>
+            <div>
+                <strong>@L.Pick("انتهت مهلة العمل أوفلاين (14 يوم).", "Offline grace period (14 days) expired.")</strong>
+                @L.Pick("تم إيقاف فواتير البيع والشراء الجديدة حتى المزامنة مع السحابة. التقارير وإغلاق الوردية لا تزال متاحة.",
+                    "New sales and purchase invoices are paused until synced with Cloud. Reports and shift close remain available.")
+            </div>
+        </div>
+    }
+    else if (st.LicenceStatus == EdgeLicenceStatus.Warning)
+    {
+        <div class="alert alert-warning d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle fs-4"></i>
+            <div>
+                <strong>@L.Pick($"تنبيه الرخصة: متبقي {st.LicenceDaysRemaining} يوم على انتهاء مهلة الأوفلاين.",
+                    $"Licence warning: {st.LicenceDaysRemaining} day(s) left before offline grace expires.")</strong>
+                @L.Pick("وصّل الإنترنت واضغط مزامنة الآن لتجديد الرخصة تلقائيًا.", "Connect to the internet and sync now to renew automatically.")
+            </div>
+        </div>
+    }
+
+    @if (st.UpdateRequired)
+    {
+        <div class="alert alert-warning">
+            <i class="bi bi-download me-1"></i>
+            @L.Pick($"يوجد إصدار أحدث مطلوب (الحد الأدنى: {st.MinSupportedVersion}). تم إيقاف الإرسال مؤقتًا لحين التحديث.",
+                $"An update is required (minimum supported: {st.MinSupportedVersion}). Push is paused until updated.")
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(st.LastError))
+    {
+        <div class="alert alert-secondary small">
+            <i class="bi bi-info-circle me-1"></i><strong>@L.Pick("آخر ملاحظة:", "Last note:")</strong> @st.LastError
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-secondary small">@L.Pick("رسائل في الانتظار", "Pending Outbox")</div>
+                    <div class="fs-3 fw-bold @(st.PendingOutboxCount > 0 ? "text-warning" : "text-success")">@st.PendingOutboxCount</div>
+                    @if (st.RejectedOutboxCount > 0)
+                    {
+                        <div class="small text-danger mt-1">@L.Pick($"{st.RejectedOutboxCount} مرفوضة تحتاج مراجعة", $"{st.RejectedOutboxCount} rejected")</div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-secondary small">@L.Pick("آخر إرسال (Push)", "Last Push")</div>
+                    <div class="fs-6 fw-semibold mt-1">@(st.LastPushAt is { } lp ? CairoTime.ToCairo(lp).ToString("yyyy-MM-dd HH:mm:ss") : "—")</div>
+                    <div class="text-secondary small mt-2">@L.Pick("آخر استلام (Pull)", "Last Pull")</div>
+                    <div class="small">@(st.LastPullAt is { } lpl ? CairoTime.ToCairo(lpl).ToString("yyyy-MM-dd HH:mm:ss") : "—")</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-secondary small">@L.Pick("صلاحية الرخصة أوفلاين", "Offline Licence Valid Until")</div>
+                    <div class="fs-6 fw-semibold mt-1">@(st.LicenceValidUntil is { } lv ? CairoTime.ToCairo(lv).ToString("yyyy-MM-dd") : "—")</div>
+                    <div class="small text-secondary mt-1">@(st.LicenceDaysRemaining is { } dr ? L.Pick($"متبقي {dr} يوم", $"{dr} day(s) left") : "")</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="text-secondary small">@L.Pick("فرق الساعة مع السحابة", "Clock Offset")</div>
+                    <div class="fs-5 fw-semibold mt-1" dir="ltr">@st.ClockOffsetMs ms</div>
+                    <div class="small text-secondary text-truncate mt-1" dir="ltr" title="@st.CloudUrl">@st.CloudUrl</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">
+            <i class="bi bi-cloud-upload me-1"></i>@L.Pick("قائمة الانتظار (Outbox)", "Pending Outbox Queue")
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>#</th>
+                        <th>@L.Pick("النوع", "Type")</th>
+                        <th>@L.Pick("الحالة", "Status")</th>
+                        <th>@L.Pick("المحاولات", "Attempts")</th>
+                        <th>@L.Pick("الوقت", "Created")</th>
+                        <th>@L.Pick("ملاحظات / خطأ", "Error")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Outbox.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-center text-secondary py-4">@L.Pick("لا توجد رسائل معلّقة — كل البيانات متزامنة.", "Queue is empty — everything is synced.")</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model.Outbox)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@item.Seq</td>
+                                <td><span class="font-monospace small">@item.Type</span></td>
+                                <td>
+                                    @if (item.Status == OutboxStatus.Rejected)
+                                    {
+                                        <span class="badge bg-danger">@L.Pick("مرفوضة", "Rejected")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">@L.Pick("معلّقة", "Pending")</span>
+                                    }
+                                </td>
+                                <td>@item.Attempts</td>
+                                <td class="small" dir="ltr">@CairoTime.ToCairo(item.CreatedAt).ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td class="small text-danger">@item.LastError</td>
+                                <td class="text-end">
+                                    @if (item.Status == OutboxStatus.Rejected && Model.CanManageSettings)
+                                    {
+                                        <form asp-action="RetryOutbox" method="post" class="d-inline">
+                                            <input type="hidden" name="seq" value="@item.Seq" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">@L.Pick("إعادة المحاولة", "Retry")</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else
+{
+    @if (Model.CreatedActivation is { } act)
+    {
+        <div class="alert alert-success border-success">
+            <h5 class="alert-heading mb-2"><i class="bi bi-key-fill me-1"></i>@L.Pick("تم إنشاء كود تفعيل الجهاز (يُعرض مرة واحدة فقط)", "One-time Edge Activation Code Created")</h5>
+            <div class="d-flex flex-wrap align-items-center gap-3 my-2">
+                <span class="fs-4 fw-bold font-monospace bg-white px-3 py-2 rounded border" dir="ltr" id="medix-activation-code">@act.ActivationCode</span>
+                <span class="text-secondary small">@L.Pick("الفرع:", "Branch:") <strong>@act.BranchCode — @act.BranchName</strong> · @L.Pick("الجهاز:", "Node:") <strong>@act.Name</strong></span>
+            </div>
+            <div class="small text-secondary">@L.Pick("صالح لمدة 24 ساعة حتى:", "Expires at:") <span dir="ltr">@CairoTime.ToCairo(act.ExpiresAt).ToString("yyyy-MM-dd HH:mm")</span></div>
+        </div>
+    }
+
+    @if (Model.CanManageSettings)
+    {
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-plus-circle me-1"></i>@L.Pick("إنشاء كود تفعيل لجهاز فرع (Edge)", "Generate Branch Edge Activation Code")
+            </div>
+            <div class="card-body">
+                <form asp-action="CreateActivation" method="post" class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">@L.Pick("الفرع", "Branch")</label>
+                        <select name="branchId" class="form-select" required>
+                            @foreach (var br in Model.Branches)
+                            {
+                                <option value="@br.Id">@br.Code — @br.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label">@L.Pick("اسم الجهاز", "Node Name")</label>
+                        <input type="text" name="name" class="form-control" maxlength="100" required placeholder="@L.Pick("مثال: سيرفر الفرع الرئيسي", "e.g. Main Branch PC")" />
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-key me-1"></i>@L.Pick("إنشاء الكود", "Generate Code")
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold">
+                <i class="bi bi-hdd-network me-1"></i>@L.Pick("أجهزة الفروع (Edge Nodes)", "Edge Nodes")
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>@L.Pick("الفرع", "Branch")</th>
+                            <th>@L.Pick("الجهاز", "Node")</th>
+                            <th>@L.Pick("الحالة", "Status")</th>
+                            <th>@L.Pick("آخر ظهور", "Last Seen")</th>
+                            <th>@L.Pick("آخر إرسال / سحب", "Push / Pull")</th>
+                            <th>@L.Pick("المعلّق", "Pending")</th>
+                            <th>@L.Pick("فرق الساعة", "Offset")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Nodes.Count == 0)
+                        {
+                            <tr><td colspan="8" class="text-center text-secondary py-4">@L.Pick("لم يتم تفعيل أي جهاز فرع بعد.", "No Edge nodes yet.")</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var n in Model.Nodes)
+                            {
+                                <tr>
+                                    <td><span class="badge bg-light text-dark border">@n.BranchCode</span> @n.BranchName</td>
+                                    <td>
+                                        <div class="fw-semibold">@n.Name</div>
+                                        @if (!string.IsNullOrWhiteSpace(n.AppVersion))
+                                        {
+                                            <div class="small text-secondary" dir="ltr">v@n.AppVersion</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (n.Status == EdgeNodeStatus.Active)
+                                        {
+                                            <span class="badge bg-success">@L.Pick("نشط", "Active")</span>
+                                        }
+                                        else if (n.Status == EdgeNodeStatus.Pending)
+                                        {
+                                            <span class="badge bg-warning text-dark">@L.Pick("بانتظار التفعيل", "Pending")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">@L.Pick("موقوف", "Revoked")</span>
+                                        }
+                                    </td>
+                                    <td class="small" dir="ltr">@(n.LastSeenAt is { } ls ? CairoTime.ToCairo(ls).ToString("yyyy-MM-dd HH:mm") : "—")</td>
+                                    <td class="small" dir="ltr">
+                                        @(n.LastPushAt is { } lp ? CairoTime.ToCairo(lp).ToString("MM-dd HH:mm") : "—")
+                                        /
+                                        @(n.LastPullAt is { } lpl ? CairoTime.ToCairo(lpl).ToString("MM-dd HH:mm") : "—")
+                                    </td>
+                                    <td>
+                                        <span class="badge @(n.PendingOutboxCount > 0 ? "bg-warning text-dark" : "bg-light text-dark border")">@n.PendingOutboxCount</span>
+                                    </td>
+                                    <td class="small" dir="ltr">@n.ClockOffsetMs ms</td>
+                                    <td class="text-end">
+                                        @if (n.Status != EdgeNodeStatus.Revoked)
+                                        {
+                                            <form asp-action="RevokeNode" method="post" class="d-inline" onsubmit="return confirm('@L.Pick("هل تريد إيقاف هذا الجهاز؟", "Revoke this node?")');">
+                                                <input type="hidden" name="id" value="@n.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">@L.Pick("إيقاف", "Revoke")</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+
+@if (Model.CanManageSettings)
+{
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-intersect me-1"></i>@L.Pick("سجل التعارضات (LWW Conflicts)", "Sync Conflicts Log (LWW)")</span>
+            <span class="badge bg-light text-dark border">@Model.Conflicts.Count(c => c.ReviewedAt == null) @L.Pick("غير مراجَع", "unreviewed")</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>@L.Pick("الجدول", "Entity")</th>
+                        <th>@L.Pick("التاريخ", "Detected")</th>
+                        <th>@L.Pick("الفائز (Winner)", "Winner")</th>
+                        <th>@L.Pick("الخاسر (Loser)", "Loser")</th>
+                        <th>@L.Pick("الحالة", "Status")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Conflicts.Count == 0)
+                    {
+                        <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد تعارضات مسجلة.", "No conflicts recorded.")</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var c in Model.Conflicts)
+                        {
+                            <tr>
+                                <td class="font-monospace small">@c.Entity</td>
+                                <td class="small" dir="ltr">@CairoTime.ToCairo(c.DetectedAt).ToString("yyyy-MM-dd HH:mm")</td>
+                                <td><code class="small d-inline-block text-truncate" style="max-width:220px;" title="@c.WinnerPayload">@c.WinnerPayload</code></td>
+                                <td><code class="small d-inline-block text-truncate" style="max-width:220px;" title="@c.LoserPayload">@c.LoserPayload</code></td>
+                                <td>
+                                    @if (c.ReviewedAt is not null)
+                                    {
+                                        <span class="badge bg-success">@L.Pick("تمت المراجعة", "Reviewed")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">@L.Pick("يحتاج مراجعة", "Pending")</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    @if (c.ReviewedAt is null)
+                                    {
+                                        <form asp-action="ReviewConflict" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@c.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-success">@L.Pick("تمت المراجعة", "Mark Reviewed")</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

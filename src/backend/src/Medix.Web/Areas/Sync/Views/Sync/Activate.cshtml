@@ -1,0 +1,52 @@
+@model ActivateEdgeViewModel
+@{
+    Layout = Model.IsAuthenticated ? "_Layout" : "_AuthLayout";
+    ViewData["Title"] = L.Pick("تفعيل جهاز الفرع (Edge)", "Activate Branch Edge Node");
+}
+
+<div class="row justify-content-center py-4">
+    <div class="col-md-6 col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <i class="bi bi-hdd-network text-primary fs-1"></i>
+                    <h4 class="mt-2 mb-1">@L.Pick("تفعيل سيرفر الفرع (Edge)", "Activate Branch Edge Node")</h4>
+                    <p class="text-secondary small mb-0">
+                        @L.Pick("أدخل رابط السحابة وكود التفعيل لربط هذا الجهاز وتحميل بيانات الفرع لأول مرة.",
+                            "Enter the Cloud URL and one-time activation code to link this node and download initial branch data.")
+                    </p>
+                </div>
+
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div asp-validation-summary="All" class="alert alert-danger small"></div>
+                }
+
+                <form asp-action="Activate" method="post">
+                    <div class="mb-3">
+                        <label class="form-label">@L.Pick("رابط السحابة (Cloud URL)", "Cloud URL")</label>
+                        <input asp-for="CloudUrl" class="form-control" dir="ltr" placeholder="https://cloud.medix.example" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">@L.Pick("كود التفعيل", "Activation Code")</label>
+                        <input asp-for="ActivationCode" class="form-control font-monospace text-center fs-5" dir="ltr" placeholder="XXXX-XXXX-XXXX" required />
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label">@L.Pick("اسم الجهاز", "Node Name")</label>
+                        <input asp-for="NodeName" class="form-control" required maxlength="100" />
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2">
+                        <i class="bi bi-cloud-download me-1"></i>@L.Pick("تفعيل وتحميل البيانات", "Activate & Bootstrap")
+                    </button>
+                </form>
+
+                @if (!Model.IsAuthenticated && Model.AlreadyActivated)
+                {
+                    <div class="text-center mt-3">
+                        <a asp-area="" asp-controller="Account" asp-action="Login" class="small">@L.Pick("العودة لتسجيل الدخول", "Back to Sign In")</a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

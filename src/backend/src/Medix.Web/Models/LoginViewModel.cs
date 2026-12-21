@@ -29,4 +29,7 @@ public sealed class LoginViewModel
 
     /// <summary>Configured Medix:DefaultTenantCode, pre-filled and optional on submit.</summary>
     public string? DefaultTenantCode { get; set; }
+
+    /// <summary>True on Edge when neither activation nor EdgeTenantId is configured yet.</summary>
+    public bool NeedsEdgeActivation { get; set; }
 }

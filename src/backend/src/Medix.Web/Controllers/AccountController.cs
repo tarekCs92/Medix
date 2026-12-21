@@ -13,11 +13,16 @@ using Microsoft.Extensions.Options;
 namespace Medix.Web.Controllers;
 
 [Route("account")]
-public sealed class AccountController(SignInHandler signIn, IOptions<MedixOptions> options, IUiLocalizer localizer) : Controller
+public sealed class AccountController(
+    SignInHandler signIn,
+    IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState,
+    IUiLocalizer localizer) : Controller
 {
     private const string LastTenantCookie = "medix.tenant";
 
     private bool AskTenantCode => options.Value.Mode != AppMode.Edge;
+    private bool NeedsActivation => options.Value.Mode == AppMode.Edge && !edgeState.IsActivated && options.Value.EdgeTenantId is null;
 
     [HttpGet("login")]
     [AllowAnonymous]
@@ -37,6 +42,7 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
             AskTenantCode = AskTenantCode,
             DefaultTenantCode = defaultTenant,
             TenantCode = string.IsNullOrWhiteSpace(lastTenant) ? defaultTenant : lastTenant,
+            NeedsEdgeActivation = NeedsActivation,
         });
     }
 
@@ -46,6 +52,7 @@ public sealed class AccountController(SignInHandler signIn, IOptions<MedixOption
     {
         model.AskTenantCode = AskTenantCode;
         model.DefaultTenantCode = options.Value.DefaultTenantCode;
+        model.NeedsEdgeActivation = NeedsActivation;
         string? effectiveTenantCode = string.IsNullOrWhiteSpace(model.TenantCode)
             ? options.Value.DefaultTenantCode
             : model.TenantCode;
