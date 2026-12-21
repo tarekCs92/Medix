@@ -9,6 +9,7 @@ namespace Medix.Infrastructure.Auth;
 public static class MedixPolicies
 {
     public const string PlatformAdmin = "PlatformAdmin";
+    public const string SyncNode = "SyncNode";
     public const string PermissionPrefix = "perm:";
 
     public static string ForPermission(string permission) => $"{PermissionPrefix}{permission}";
@@ -74,7 +75,10 @@ public static class AuthorizationExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(MedixPolicies.PlatformAdmin, policy => policy
                 .RequireAuthenticatedUser()
-                .RequireClaim(MedixClaims.PlatformAdmin, "true"));
+                .RequireClaim(MedixClaims.PlatformAdmin, "true"))
+            .AddPolicy(MedixPolicies.SyncNode, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireClaim(MedixClaims.NodeToken, "true"));
         return services;
     }
 }

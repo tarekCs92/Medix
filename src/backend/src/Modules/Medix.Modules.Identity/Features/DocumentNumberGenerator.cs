@@ -13,7 +13,8 @@ internal sealed class BranchDirectory(
     IdentityDbContext db,
     ITenantContext context,
     ISharedSqlSession sqlSession,
-    IOptions<MedixOptions> options) : IBranchDirectory
+    IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState) : IBranchDirectory
 {
     public async Task<BranchSummary?> FindByIdAsync(Guid branchId, CancellationToken cancellationToken)
     {
@@ -34,6 +35,15 @@ internal sealed class BranchDirectory(
         if (requestedBranchId is { } req && req != Guid.Empty)
         {
             return await FindByIdAsync(req, cancellationToken);
+        }
+
+        if (options.Value.Mode == AppMode.Edge && (edgeState.BranchId ?? options.Value.EdgeBranchId) is { } edgeBranchId && edgeBranchId != Guid.Empty)
+        {
+            var foundEdge = await FindByIdAsync(edgeBranchId, cancellationToken);
+            if (foundEdge is { IsActive: true })
+            {
+                return foundEdge;
+            }
         }
 
         if (context.BranchId is { } current && current != Guid.Empty)

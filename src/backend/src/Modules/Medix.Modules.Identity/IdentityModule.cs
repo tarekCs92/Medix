@@ -33,6 +33,8 @@ public static class IdentityModule
 
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IUserStampValidator, UserStampValidator>();
+        services.AddScoped<INodeTokenValidator, NodeTokenValidator>();
+        services.AddScoped<INodeDirectory, NodeDirectory>();
         services.AddScoped<ITenantProvisioner, TenantProvisioner>();
         services.AddScoped<IBranchDirectory, BranchDirectory>();
         services.AddScoped<IUserDirectory, UserDirectory>();
@@ -60,6 +62,10 @@ public static class IdentityModule
         services.AddScoped<CreateUserHandler>();
         services.AddScoped<UpdateUserHandler>();
         services.AddScoped<ResetPasswordHandler>();
+
+        services.AddScoped<ListNodesHandler>();
+        services.AddScoped<CreateNodeActivationHandler>();
+        services.AddScoped<RevokeNodeHandler>();
 
         services.AddScoped<IDataSeeder, IdentitySeeder>();
         services.AddValidatorsFromAssemblyContaining<LoginValidator>(includeInternalTypes: true);
@@ -196,14 +202,32 @@ public static class IdentityModule
         string? stamp = principal?.FindFirst(MedixClaims.SecurityStamp)?.Value;
         bool hasUser = Guid.TryParse(principal?.FindFirst(MedixClaims.UserId)?.Value, out var userId);
 
+        var sp = context.HttpContext.RequestServices;
+        var ct = context.HttpContext.RequestAborted;
+
+        if (principal?.HasClaim(MedixClaims.NodeToken, "true") == true)
+        {
+            if (!Guid.TryParse(principal.FindFirst(MedixClaims.TenantId)?.Value, out var nodeTenantId)
+                || !Guid.TryParse(principal.FindFirst(MedixClaims.NodeId)?.Value, out var nodeId))
+            {
+                context.Fail("Missing node claims.");
+                return;
+            }
+
+            var nodeValidator = sp.GetRequiredService<INodeTokenValidator>();
+            if (!await nodeValidator.IsActiveAsync(nodeTenantId, nodeId, ct))
+            {
+                context.Fail("Node is not active.");
+            }
+
+            return;
+        }
+
         if (!hasUser || string.IsNullOrEmpty(stamp))
         {
             context.Fail("Missing identity claims.");
             return;
         }
-
-        var sp = context.HttpContext.RequestServices;
-        var ct = context.HttpContext.RequestAborted;
 
         if (principal?.HasClaim(MedixClaims.PlatformAdmin, "true") == true)
         {
@@ -318,6 +342,24 @@ public static class IdentityModule
                 (await handler.Handle(id, request, ct)).ToNoContentResult())
             .WithValidation<ResetPasswordRequest>()
             .WithName("ResetUserPassword");
+
+        var nodes = group.MapGroup("/nodes").RequirePermission(Permissions.SettingsManage);
+        nodes.MapGet("/", async (IOptions<MedixOptions> opts, ListNodesHandler handler, CancellationToken ct) =>
+                opts.Value.Mode == AppMode.Edge
+                    ? Results.NotFound()
+                    : TypedResults.Ok(await handler.Handle(ct)))
+            .WithName("ListEdgeNodes");
+        nodes.MapPost("/", async (CreateNodeActivationRequest request, IOptions<MedixOptions> opts, CreateNodeActivationHandler handler, CancellationToken ct) =>
+                opts.Value.Mode == AppMode.Edge
+                    ? Results.NotFound()
+                    : (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<CreateNodeActivationRequest>()
+            .WithName("CreateEdgeNodeActivation");
+        nodes.MapPost("/{id:guid}/revoke", async (Guid id, IOptions<MedixOptions> opts, RevokeNodeHandler handler, CancellationToken ct) =>
+                opts.Value.Mode == AppMode.Edge
+                    ? Results.NotFound()
+                    : (await handler.Handle(id, ct)).ToNoContentResult())
+            .WithName("RevokeEdgeNode");
 
         return app;
     }

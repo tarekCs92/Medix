@@ -45,7 +45,9 @@ public static class PersistenceExtensions
                     sql.MigrationsAssembly(typeof(TContext).Assembly.FullName);
                 })
                 .UseSnakeCaseNamingConvention()
-                .AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
+                .AddInterceptors(
+                    sp.GetRequiredService<AuditInterceptor>(),
+                    sp.GetRequiredService<OutboxInterceptor>());
         });
 
         services.AddSingleton(new ModuleDbContextRegistration(typeof(TContext), order));

@@ -21,6 +21,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<UserBranch> UserBranches => Set<UserBranch>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
+    public DbSet<EdgeNode> Nodes => Set<EdgeNode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,6 +31,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         // When there is no tenant in context, return nothing.
         modelBuilder.Entity<Role>().HasQueryFilter(r =>
             !r.IsDeleted && CurrentTenantId != null && (r.TenantId == CurrentTenantId || r.TenantId == null));
+
+        modelBuilder.Entity<EdgeNode>().HasQueryFilter(n => n.TenantId == CurrentTenantId);
     }
 }
 
@@ -182,5 +185,31 @@ internal sealed class DocumentSequenceConfiguration : IEntityTypeConfiguration<D
             .WithMany()
             .HasForeignKey(s => s.BranchId)
             .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class EdgeNodeConfiguration : IEntityTypeConfiguration<EdgeNode>
+{
+    public void Configure(EntityTypeBuilder<EdgeNode> builder)
+    {
+        builder.ToTable("nodes", t => t.HasCheckConstraint(
+            "ck_nodes_status",
+            $"status IN ({string.Join(", ", EdgeNodeStatus.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(n => n.Name).HasMaxLength(100);
+        builder.Property(n => n.ActivationCodeHash).HasMaxLength(128);
+        builder.Property(n => n.SecretHash).HasMaxLength(128);
+        builder.Property(n => n.Status).HasMaxLength(16);
+        builder.Property(n => n.AppVersion).HasMaxLength(32);
+
+        builder.HasIndex(n => new { n.TenantId, n.BranchId, n.Status });
+        builder.HasIndex(n => n.ActivationCodeHash)
+            .IsUnique()
+            .HasFilter("activation_code_hash IS NOT NULL");
+
+        builder.HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(n => n.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

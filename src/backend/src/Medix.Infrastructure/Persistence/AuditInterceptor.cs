@@ -12,8 +12,21 @@ namespace Medix.Infrastructure.Persistence;
 public sealed class AuditInterceptor(
     ITenantContext tenantContext,
     IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState,
     TimeProvider clock) : SaveChangesInterceptor
 {
+    private static readonly HashSet<string> UserLocalOnlyProperties = new(StringComparer.Ordinal)
+    {
+        "FailedLogins",
+        "LockoutEnd",
+    };
+
+    private static readonly HashSet<string> ProductLocalOnlyProperties = new(StringComparer.Ordinal)
+    {
+        "AlternativeSearchCount",
+        "LastAlternativeSearchedAt",
+    };
+
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         Apply(eventData.Context);
@@ -31,12 +44,13 @@ public sealed class AuditInterceptor(
 
     private void Apply(DbContext? context)
     {
-        if (context is null)
+        if (context is null || SyncApplyScope.IsApplying)
         {
             return;
         }
 
-        var now = clock.GetUtcNow();
+        var now = options.Value.Mode == AppMode.Edge ? edgeState.GetCorrectedUtcNow(clock) : clock.GetUtcNow();
+        var nodeId = options.Value.Mode == AppMode.Edge ? (edgeState.NodeId ?? options.Value.NodeId) : options.Value.NodeId;
         var userId = tenantContext.UserId;
 
         foreach (var entry in context.ChangeTracker.Entries())
@@ -63,7 +77,7 @@ public sealed class AuditInterceptor(
                                 $"Cannot save a new {entry.Entity.GetType().Name}: no tenant in the current context.");
                     }
 
-                    ledger.OriginNodeId ??= options.Value.NodeId;
+                    ledger.OriginNodeId ??= nodeId;
                     if (ledger.CreatedAt == default)
                     {
                         ledger.CreatedAt = now;
@@ -114,7 +128,7 @@ public sealed class AuditInterceptor(
 
                 if (entry.Entity is ISyncable syncable && syncable.OriginNodeId is null)
                 {
-                    syncable.OriginNodeId = options.Value.NodeId;
+                    syncable.OriginNodeId = nodeId;
                 }
 
                 if (entry.Entity is IAuditable created)
@@ -127,9 +141,44 @@ public sealed class AuditInterceptor(
             }
             else if (entry.State == EntityState.Modified && entry.Entity is IAuditable updated)
             {
+                string typeName = entry.Entity.GetType().Name;
+                if (typeName == "User" && OnlyModified(entry, UserLocalOnlyProperties))
+                {
+                    continue;
+                }
+
+                if (typeName == "Product" && OnlyModified(entry, ProductLocalOnlyProperties))
+                {
+                    continue;
+                }
+
                 updated.UpdatedAt = now;
                 updated.UpdatedBy = userId;
+                if (entry.Entity is ISyncable modifiedSyncable)
+                {
+                    modifiedSyncable.OriginNodeId = nodeId;
+                }
             }
         }
+    }
+
+    private static bool OnlyModified(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, HashSet<string> allowed)
+    {
+        bool any = false;
+        foreach (var prop in entry.Properties)
+        {
+            if (!prop.IsModified)
+            {
+                continue;
+            }
+
+            any = true;
+            if (!allowed.Contains(prop.Metadata.Name))
+            {
+                return false;
+            }
+        }
+
+        return any;
     }
 }

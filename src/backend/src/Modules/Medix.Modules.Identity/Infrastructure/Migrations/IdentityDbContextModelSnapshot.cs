@@ -179,6 +179,119 @@ namespace Medix.Modules.Identity.Infrastructure.Migrations
                     b.ToTable("document_sequences", "identity");
                 });
 
+            modelBuilder.Entity("Medix.Modules.Identity.Domain.EdgeNode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActivationCodeHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("activation_code_hash")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset?>("ActivationExpiresAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("activation_expires_at");
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("app_version")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<int>("ClockOffsetMs")
+                        .HasColumnType("int")
+                        .HasColumnName("clock_offset_ms");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("LastPullAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_pull_at");
+
+                    b.Property<DateTimeOffset?>("LastPushAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_push_at");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<int>("PendingOutboxCount")
+                        .HasColumnType("int")
+                        .HasColumnName("pending_outbox_count");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("SecretHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("secret_hash")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_nodes");
+
+                    b.HasIndex("ActivationCodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_nodes_activation_code_hash")
+                        .HasFilter("activation_code_hash IS NOT NULL");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_nodes_branch_id");
+
+                    b.HasIndex("TenantId", "BranchId", "Status")
+                        .HasDatabaseName("ix_nodes_tenant_id_branch_id_status");
+
+                    b.ToTable("nodes", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_nodes_status", "status IN ('pending', 'active', 'revoked')");
+                        });
+                });
+
             modelBuilder.Entity("Medix.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -496,6 +609,16 @@ namespace Medix.Modules.Identity.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_document_sequences_branches_branch_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Identity.Domain.EdgeNode", b =>
+                {
+                    b.HasOne("Medix.Modules.Identity.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_nodes_branches_branch_id");
                 });
 
             modelBuilder.Entity("Medix.Modules.Identity.Domain.RefreshToken", b =>

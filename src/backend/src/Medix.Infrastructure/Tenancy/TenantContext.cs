@@ -18,6 +18,8 @@ public static class MedixClaims
     public const string SecurityStamp = "stamp";
     public const string Permission = "perm";
     public const string PlatformAdmin = "platform_admin";
+    public const string NodeId = "node_id";
+    public const string NodeToken = "sync_node";
 }
 
 /// <summary>
@@ -47,16 +49,19 @@ public static class TenantScope
 /// Resolves tenant/user/branch: TenantScope override first, then the pinned Edge tenant,
 /// then the authenticated user's claims.
 /// </summary>
-public sealed class HttpTenantContext(IHttpContextAccessor accessor, IOptions<MedixOptions> options) : ITenantContext
+public sealed class HttpTenantContext(
+    IHttpContextAccessor accessor,
+    IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState) : ITenantContext
 {
     public Guid? TenantId =>
         TenantScope.CurrentTenantId
-        ?? (options.Value.Mode == AppMode.Edge ? options.Value.EdgeTenantId : ClaimGuid(MedixClaims.TenantId));
+        ?? (options.Value.Mode == AppMode.Edge ? (edgeState.TenantId ?? options.Value.EdgeTenantId) : ClaimGuid(MedixClaims.TenantId));
 
     public Guid? UserId => ClaimGuid(MedixClaims.UserId);
 
     public Guid? BranchId =>
-        options.Value.Mode == AppMode.Edge ? options.Value.EdgeBranchId : ClaimGuid(MedixClaims.BranchId);
+        options.Value.Mode == AppMode.Edge ? (edgeState.BranchId ?? options.Value.EdgeBranchId) : ClaimGuid(MedixClaims.BranchId);
 
     public bool IsOwner =>
         string.Equals(accessor.HttpContext?.User?.FindFirst(MedixClaims.IsOwner)?.Value, "true", StringComparison.OrdinalIgnoreCase);

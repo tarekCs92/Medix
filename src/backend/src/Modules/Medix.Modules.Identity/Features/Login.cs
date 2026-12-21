@@ -82,6 +82,7 @@ public sealed class SignInHandler(
     ITenantDirectory tenants,
     IPasswordHasher<User> passwordHasher,
     IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState,
     TimeProvider clock)
 {
     private static readonly Error InvalidCredentials =
@@ -144,6 +145,11 @@ public sealed class SignInHandler(
     {
         if (options.Value.Mode == AppMode.Edge)
         {
+            if (edgeState.TenantId is { } activatedTenant)
+            {
+                return tenants.FindByIdAsync(activatedTenant, ct);
+            }
+
             if (options.Value.EdgeTenantId is { } edgeTenant)
             {
                 return tenants.FindByIdAsync(edgeTenant, ct);

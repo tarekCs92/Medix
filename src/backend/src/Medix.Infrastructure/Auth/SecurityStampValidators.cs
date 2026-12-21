@@ -11,3 +11,9 @@ public interface IPlatformAdminStampValidator
 {
     Task<bool> IsValidAsync(Guid adminId, string securityStamp, CancellationToken ct);
 }
+
+/// <summary>Checks whether an Edge sync node is still active for its tenant.</summary>
+public interface INodeTokenValidator
+{
+    Task<bool> IsActiveAsync(Guid tenantId, Guid nodeId, CancellationToken ct);
+}
