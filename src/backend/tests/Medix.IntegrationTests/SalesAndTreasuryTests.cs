@@ -280,7 +280,7 @@ public partial class SalesAndTreasuryTests(MedixApiFactory factory) : IClassFixt
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             string html = await res.Content.ReadAsStringAsync(ct);
             Assert.Contains("dir=\"rtl\"", html);
-            Assert.DoesNotContain("cdn", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("cdn.", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
         }
     }

@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Medix.Web\Medix.Web.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Medix.Modules.Sync\Medix.Modules.Sync.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

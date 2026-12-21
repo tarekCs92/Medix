@@ -4,11 +4,13 @@ using Medix.Modules.Identity.Infrastructure;
 using Medix.Modules.Platform.Domain;
 using Medix.Modules.Platform.Infrastructure;
 using Medix.SharedKernel;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Medix.IntegrationTests;
 
@@ -31,11 +33,32 @@ public sealed class MedixApiFactory : WebApplicationFactory<Program>, IAsyncLife
     private readonly string _databaseName = $"MedixTest_{Guid.NewGuid():N}";
     private AppMode _mode = AppMode.Cloud;
     private Guid? _edgeTenantId;
+    private bool _seedEnabled = true;
+    private bool _workerEnabled = true;
+    private Func<HttpMessageHandler>? _syncCloudHandlerFactory;
+    private TimeProvider? _customClock;
 
     public MedixApiFactory() { }
 
     public static MedixApiFactory CreateEdge(Guid edgeTenantId) =>
         new() { _mode = AppMode.Edge, _edgeTenantId = edgeTenantId };
+
+    public static MedixApiFactory CreateEdgeWithCloud(
+        Func<HttpMessageHandler> cloudHandlerFactory,
+        bool workerEnabled = false,
+        bool seedEnabled = false,
+        TimeProvider? customClock = null) =>
+        new()
+        {
+            _mode = AppMode.Edge,
+            _seedEnabled = seedEnabled,
+            _workerEnabled = workerEnabled,
+            _syncCloudHandlerFactory = cloudHandlerFactory,
+            _customClock = customClock,
+        };
+
+    public static MedixApiFactory CreateCloudWithClock(TimeProvider customClock) =>
+        new() { _customClock = customClock };
 
     private string ConnectionString =>
         new SqlConnectionStringBuilder(ServerConnection) { InitialCatalog = _databaseName }.ConnectionString;
@@ -52,13 +75,41 @@ public sealed class MedixApiFactory : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("ConnectionStrings:Medix", ConnectionString);
         builder.UseSetting("Jwt:SigningKey", "integration-test-signing-key-0123456789abcdef");
         builder.UseSetting("Database:MigrateOnStartup", "true");
-        builder.UseSetting("Seed:Enabled", "true");
+        builder.UseSetting("Seed:Enabled", _seedEnabled ? "true" : "false");
+        builder.UseSetting("Sync:WorkerEnabled", _workerEnabled ? "true" : "false");
         builder.UseSetting("Seed:TenantSlug", SeedTenant);
         builder.UseSetting("Seed:TenantNameAr", "صيدلية ألفا");
         builder.UseSetting("Seed:AdminUserName", SeedUser);
         builder.UseSetting("Seed:AdminPassword", SeedPassword);
         builder.UseSetting("Seed:PlatformAdminUserName", SeedPlatformAdmin);
         builder.UseSetting("Seed:PlatformAdminPassword", SeedPlatformAdminPassword);
+
+        if (_syncCloudHandlerFactory is not null || _customClock is not null)
+        {
+            builder.ConfigureServices(services =>
+            {
+                if (_customClock is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(_customClock);
+                    services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, bearer =>
+                    {
+                        bearer.TokenValidationParameters.LifetimeValidator = (notBefore, expires, _, _) =>
+                        {
+                            var now = _customClock.GetUtcNow().UtcDateTime;
+                            return (notBefore is null || notBefore.Value <= now.AddSeconds(30))
+                                && (expires is null || expires.Value >= now.AddSeconds(-30));
+                        };
+                    });
+                }
+
+                if (_syncCloudHandlerFactory is not null)
+                {
+                    services.AddHttpClient(Medix.Modules.Sync.Features.EdgeSyncCoordinator.HttpClientName)
+                        .ConfigurePrimaryHttpMessageHandler(_syncCloudHandlerFactory);
+                }
+            });
+        }
     }
 
     public ValueTask InitializeAsync()
