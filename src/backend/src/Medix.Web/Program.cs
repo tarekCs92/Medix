@@ -12,6 +12,7 @@ using Medix.Modules.Platform;
 using Medix.Modules.Purchasing;
 using Medix.Modules.Sales;
 using Medix.Modules.Sales.Features;
+using Medix.Modules.Sync;
 using Medix.Modules.Treasury;
 using Medix.SharedKernel;
 using Medix.Web.Localization;
@@ -69,6 +70,7 @@ builder.Services.AddPurchasingModule(builder.Configuration);
 builder.Services.AddTreasuryModule(builder.Configuration);
 builder.Services.AddCustomersModule(builder.Configuration);
 builder.Services.AddSalesModule(builder.Configuration);
+builder.Services.AddSyncModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -153,6 +155,7 @@ app.MapPurchasingEndpoints();
 app.MapTreasuryEndpoints();
 app.MapCustomersEndpoints();
 app.MapSalesEndpoints();
+app.MapSyncEndpoints();
 var reportsApi = app.MapGroup("/api/reports").WithTags("Reports");
 reportsApi.MapGet("/balances", async (bool? onlyNonZero, DashboardService service, CancellationToken ct) =>
         TypedResults.Ok(await service.GetBalancesReportAsync(onlyNonZero ?? true, ct)))
@@ -216,6 +219,7 @@ app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
 await app.InitializeDatabaseAsync();
+await app.Services.GetRequiredService<IEdgeRuntimeState>().EnsureLoadedAsync();
 await app.RunAsync();
 
 public sealed record SystemInfo(string Mode, string Version);

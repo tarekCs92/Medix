@@ -22,5 +22,6 @@
     <ProjectReference Include="..\Modules\Medix.Modules.Treasury\Medix.Modules.Treasury.csproj" />
     <ProjectReference Include="..\Modules\Medix.Modules.Customers\Medix.Modules.Customers.csproj" />
     <ProjectReference Include="..\Modules\Medix.Modules.Sales\Medix.Modules.Sales.csproj" />
+    <ProjectReference Include="..\Modules\Medix.Modules.Sync\Medix.Modules.Sync.csproj" />
   </ItemGroup>
 </Project>

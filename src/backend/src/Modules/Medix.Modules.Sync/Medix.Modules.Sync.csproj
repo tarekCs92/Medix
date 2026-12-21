@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Medix.Modules.Sync</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Medix.Infrastructure\Medix.Infrastructure.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Platform\Medix.Modules.Platform.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Identity\Medix.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Catalog\Medix.Modules.Catalog.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Inventory\Medix.Modules.Inventory.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Purchasing\Medix.Modules.Purchasing.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Treasury\Medix.Modules.Treasury.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Customers\Medix.Modules.Customers.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Sales\Medix.Modules.Sales.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Medix.UnitTests" />
+    <InternalsVisibleTo Include="Medix.IntegrationTests" />
+  </ItemGroup>
+</Project>

@@ -125,10 +125,17 @@ public sealed class CreateSaleHandler(
     IDocumentNumberGenerator numbers,
     ISharedSqlSession sqlSession,
     ITenantContext context,
+    ILicenceGuard licenceGuard,
     TimeProvider clock)
 {
     public async Task<Result<SaleInvoiceDetailDto>> Handle(CreateSaleRequest request, CancellationToken ct)
     {
+        var licenceCheck = licenceGuard.EnsureWriteAllowed();
+        if (!licenceCheck.IsSuccess)
+        {
+            return licenceCheck.Error!;
+        }
+
         if (context.TenantId is not { } tenantId || context.UserId is not { } userId)
         {
             return Error.Unauthorized("sales.unauthorized", "يجب تسجيل الدخول أولًا");

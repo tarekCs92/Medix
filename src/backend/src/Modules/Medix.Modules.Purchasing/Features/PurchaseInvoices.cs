@@ -326,10 +326,17 @@ internal static class PurchaseInvoiceBuilder
 public sealed class CreatePurchaseInvoiceHandler(
     PurchasingDbContext db,
     IBranchDirectory branches,
-    ICatalogLookup catalog)
+    ICatalogLookup catalog,
+    ILicenceGuard licenceGuard)
 {
     public async Task<Result<PurchaseInvoiceDetailDto>> Handle(SavePurchaseInvoiceRequest request, CancellationToken ct)
     {
+        var licenceCheck = licenceGuard.EnsureWriteAllowed();
+        if (!licenceCheck.IsSuccess)
+        {
+            return licenceCheck.Error!;
+        }
+
         var branch = await branches.ResolveBranchAsync(request.BranchId, ct);
         if (branch is null)
         {
@@ -361,13 +368,22 @@ public sealed class CreatePurchaseInvoiceHandler(
     }
 }
 
-public sealed class UpdatePurchaseInvoiceHandler(PurchasingDbContext db, ICatalogLookup catalog)
+public sealed class UpdatePurchaseInvoiceHandler(
+    PurchasingDbContext db,
+    ICatalogLookup catalog,
+    ILicenceGuard licenceGuard)
 {
     public async Task<Result<PurchaseInvoiceDetailDto>> Handle(
         Guid id,
         SavePurchaseInvoiceRequest request,
         CancellationToken ct)
     {
+        var licenceCheck = licenceGuard.EnsureWriteAllowed();
+        if (!licenceCheck.IsSuccess)
+        {
+            return licenceCheck.Error!;
+        }
+
         var invoice = await db.PurchaseInvoices
             .Include(i => i.Lines)
             .FirstOrDefaultAsync(i => i.Id == id, ct);
@@ -434,10 +450,17 @@ public sealed class PostPurchaseInvoiceHandler(
     IInventoryPoster inventoryPoster,
     ITreasuryService treasury,
     ITenantContext context,
+    ILicenceGuard licenceGuard,
     TimeProvider clock)
 {
     public async Task<Result<PurchaseInvoiceDetailDto>> Handle(Guid id, CancellationToken ct)
     {
+        var licenceCheck = licenceGuard.EnsureWriteAllowed();
+        if (!licenceCheck.IsSuccess)
+        {
+            return licenceCheck.Error!;
+        }
+
         await using var tx = await sqlSession.BeginTransactionAsync(ct);
         await sqlSession.EnlistAsync(db, ct);
 

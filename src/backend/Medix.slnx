@@ -13,6 +13,7 @@
     <Project Path="src/Modules/Medix.Modules.Purchasing/Medix.Modules.Purchasing.csproj" />
     <Project Path="src/Modules/Medix.Modules.Treasury/Medix.Modules.Treasury.csproj" />
     <Project Path="src/Modules/Medix.Modules.Sales/Medix.Modules.Sales.csproj" />
+    <Project Path="src/Modules/Medix.Modules.Sync/Medix.Modules.Sync.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Medix.IntegrationTests/Medix.IntegrationTests.csproj" />
