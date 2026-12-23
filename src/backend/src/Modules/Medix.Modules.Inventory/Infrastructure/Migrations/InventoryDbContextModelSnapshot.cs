@@ -132,6 +132,116 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.ShortageNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("customer_name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("customer_phone")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("item_name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("LastRequestedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_requested_at");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("notes")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("RequestCount")
+                        .HasColumnType("int")
+                        .HasColumnName("request_count");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shortage_notes");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_shortage_notes_product_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_shortage_notes_tenant_id");
+
+                    b.HasIndex("BranchId", "Status", "LastRequestedAt")
+                        .HasDatabaseName("ix_shortage_notes_branch_id_status_last_requested_at");
+
+                    b.ToTable("shortage_notes", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_shortage_notes_status", "status IN ('open', 'ordered', 'done')");
+                        });
+                });
+
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustment", b =>
                 {
                     b.Property<Guid>("Id")

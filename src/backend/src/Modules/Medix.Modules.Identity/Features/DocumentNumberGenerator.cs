@@ -34,7 +34,9 @@ internal sealed class BranchDirectory(
 
         if (requestedBranchId is { } req && req != Guid.Empty)
         {
-            return await FindByIdAsync(req, cancellationToken);
+            return await CanAccessBranchAsync(req, cancellationToken)
+                ? await FindByIdAsync(req, cancellationToken)
+                : null;
         }
 
         if (options.Value.Mode == AppMode.Edge && (edgeState.BranchId ?? options.Value.EdgeBranchId) is { } edgeBranchId && edgeBranchId != Guid.Empty)
@@ -79,6 +81,21 @@ internal sealed class BranchDirectory(
         return main is null ? null : new BranchSummary(main.Id, main.Code, main.Name, main.IsMain, main.IsActive, BranchSettings.Parse(main.Settings), main.Address, main.Phone);
     }
 
+    /// <summary>A user with assigned branches can only ask for those; owners and background work see all.</summary>
+    private async Task<bool> CanAccessBranchAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        if (context.UserId is not { } userId || context.IsOwner)
+        {
+            return true;
+        }
+
+        var assigned = await db.UserBranches.AsNoTracking()
+            .Where(ub => ub.UserId == userId)
+            .Select(ub => ub.BranchId)
+            .ToListAsync(cancellationToken);
+        return assigned.Count == 0 || assigned.Contains(branchId);
+    }
+
     public async Task<IReadOnlyList<BranchSummary>> ListActiveAsync(CancellationToken cancellationToken)
     {
         await sqlSession.EnlistAsync(db, cancellationToken);
@@ -94,7 +111,11 @@ internal sealed class BranchDirectory(
     }
 }
 
-internal sealed class DocumentNumberGenerator(IdentityDbContext db, ISharedSqlSession sqlSession)
+internal sealed class DocumentNumberGenerator(
+    IdentityDbContext db,
+    ISharedSqlSession sqlSession,
+    IOptions<MedixOptions> options,
+    IEdgeRuntimeState edgeState)
     : IDocumentNumberGenerator
 {
     public async Task<string> NextNumberAsync(
@@ -105,6 +126,7 @@ internal sealed class DocumentNumberGenerator(IdentityDbContext db, ISharedSqlSe
     {
         string prefix = DocumentTypes.PrefixFor(docType);
         await sqlSession.EnlistAsync(db, cancellationToken);
+        await EnsureBranchWriterAsync(branchId, cancellationToken);
 
         string branchCode = await db.Branches.AsNoTracking()
             .Where(b => b.Id == branchId)
@@ -112,9 +134,38 @@ internal sealed class DocumentNumberGenerator(IdentityDbContext db, ISharedSqlSe
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException($"Branch '{branchId}' was not found for document numbering.");
 
-        int year = occurredAt.Year;
+        int year = CairoTime.ToCairo(occurredAt).Year;
         int seq = await NextSequenceValueAsync(branchId, docType, year, cancellationToken);
         return $"{branchCode}-{prefix}{year % 100:00}-{seq:000000}";
+    }
+
+    /// <summary>
+    /// Single writer per branch: a branch with an active Edge node is written only on that node,
+    /// and an Edge node writes only its own branch. Every posted document passes through here.
+    /// </summary>
+    private async Task EnsureBranchWriterAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        if (options.Value.Mode == AppMode.Edge)
+        {
+            Guid? ownBranch = edgeState.BranchId ?? options.Value.EdgeBranchId;
+            if (ownBranch is { } own && own != Guid.Empty && own != branchId)
+            {
+                throw new BusinessRuleException(Error.Conflict(
+                    "sync.other_branch",
+                    "الجهاز ده خاص بفرع تاني، سجّل العملية من جهاز الفرع نفسه"));
+            }
+
+            return;
+        }
+
+        bool hasActiveNode = await db.Nodes.AsNoTracking()
+            .AnyAsync(n => n.BranchId == branchId && n.Status == EdgeNodeStatus.Active, cancellationToken);
+        if (hasActiveNode)
+        {
+            throw new BusinessRuleException(Error.Conflict(
+                "sync.branch_on_edge",
+                "الفرع ده شغال على جهاز محلي، سجّل العملية من جهاز الفرع وهتظهر هنا بعد المزامنة"));
+        }
     }
 
     private async Task<int> NextSequenceValueAsync(Guid branchId, string docType, int year, CancellationToken ct)

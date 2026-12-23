@@ -166,15 +166,22 @@ internal static class SyncPayloadMapper
         lines.OrderBy(l => l.LineNo).Select(l => new SalesInvoiceLinePayload(
             l.Id, l.TenantId, l.BranchId, l.LineNo, l.InvoiceId, l.ProductId, l.BatchId, l.UnitId, l.UnitFactor,
             l.Qty, l.QtyBase, l.UnitPrice, l.DiscountAmount, l.TaxRate, l.TaxAmount, l.LineTotal, l.UnitCostBase)).ToList(),
+        ToPayloads(payments));
+
+    private static List<SalePaymentPayload> ToPayloads(IEnumerable<SalePayment> payments) =>
         payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePaymentPayload(
             p.Id, p.TenantId, p.BranchId, p.InvoiceId, p.ReturnId, p.Method, p.Amount, p.Reference, p.ShiftId,
-            p.CreatedAt, p.CreatedBy, p.OriginNodeId)).ToList());
+            p.CreatedAt, p.CreatedBy, p.OriginNodeId)).ToList();
 
-    public static SalesReturnPayload ToPayload(SalesReturn r, IEnumerable<SalesReturnLine> lines) => new(
+    public static SalesReturnPayload ToPayload(
+        SalesReturn r,
+        IEnumerable<SalesReturnLine> lines,
+        IEnumerable<SalePayment> refunds) => new(
         r.Id, r.TenantId, r.BranchId, r.Number, r.OriginalInvoiceId, r.ShiftId, r.CashierId, r.CustomerId,
         r.IssuedAt, r.Total, r.RefundMethod, r.Reason,
         r.CreatedAt, r.CreatedBy, r.UpdatedAt, r.UpdatedBy, r.IsDeleted, r.OriginNodeId,
         lines.OrderBy(l => l.LineNo).Select(l => new SalesReturnLinePayload(
             l.Id, l.TenantId, l.BranchId, l.LineNo, l.ReturnId, l.OriginalLineId, l.ProductId, l.BatchId,
-            l.UnitId, l.UnitFactor, l.Qty, l.QtyBase, l.UnitPrice, l.LineTotal, l.UnitCostBase, l.Restock)).ToList());
+            l.UnitId, l.UnitFactor, l.Qty, l.QtyBase, l.UnitPrice, l.LineTotal, l.UnitCostBase, l.Restock)).ToList(),
+        ToPayloads(refunds));
 }

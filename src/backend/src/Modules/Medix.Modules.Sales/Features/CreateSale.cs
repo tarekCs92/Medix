@@ -36,7 +36,9 @@ public sealed record CreateSaleRequest(
     string? Notes,
     Guid? HeldCartId,
     IReadOnlyList<CreateSaleLineRequest> Lines,
-    IReadOnlyList<CreateSalePaymentRequest> Payments);
+    IReadOnlyList<CreateSalePaymentRequest> Payments,
+    Guid? ClientRequestId = null,
+    decimal? ExpectedTotal = null);
 
 public sealed record SaleInvoiceLineDto(
     Guid Id,
@@ -54,7 +56,9 @@ public sealed record SaleInvoiceLineDto(
     decimal TaxRate,
     decimal TaxAmount,
     decimal LineTotal,
-    decimal UnitCostBase);
+    decimal UnitCostBase,
+    string? BatchNo = null,
+    DateOnly? ExpiryDate = null);
 
 public sealed record SalePaymentDto(
     Guid Id,
@@ -82,7 +86,10 @@ public sealed record SaleInvoiceDetailDto(
     int PrintedCount,
     IReadOnlyList<SaleInvoiceLineDto> Lines,
     IReadOnlyList<SalePaymentDto> Payments,
-    ReceiptDto? Receipt);
+    ReceiptDto? Receipt,
+    string? CustomerName = null,
+    string? CashierName = null,
+    decimal ReturnedTotal = 0m);
 
 internal sealed class CreateSaleValidator : AbstractValidator<CreateSaleRequest>
 {
@@ -126,6 +133,7 @@ public sealed class CreateSaleHandler(
     ISharedSqlSession sqlSession,
     ITenantContext context,
     ILicenceGuard licenceGuard,
+    GetSaleInvoiceHandler getInvoice,
     TimeProvider clock)
 {
     public async Task<Result<SaleInvoiceDetailDto>> Handle(CreateSaleRequest request, CancellationToken ct)
@@ -145,6 +153,11 @@ public sealed class CreateSaleHandler(
         if (branch is null || !branch.IsActive)
         {
             return Error.NotFound("sales.branch_not_found", "الفرع غير موجود أو غير نشط");
+        }
+
+        if (await FindPostedAsync(request.ClientRequestId, ct) is { } alreadyPosted)
+        {
+            return await getInvoice.Handle(alreadyPosted, ct);
         }
 
         bool hasCredit = request.Payments.Any(p => p.Method == PaymentMethods.Credit);
@@ -217,14 +230,20 @@ public sealed class CreateSaleHandler(
         }
 
         var now = clock.GetUtcNow();
-        var cairoTz = GetCairoTimeZone();
-        var businessDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, cairoTz).DateTime);
+        var businessDate = CairoTime.Today(now);
         var invoiceId = NewId.Next();
 
         await using var tx = await sqlSession.BeginTransactionAsync(ct);
         await sqlSession.EnlistAsync(db, ct);
 
         string invoiceNumber = await numbers.NextNumberAsync(branch.Id, DocumentTypes.Sale, now, ct);
+
+        // The number sequence serializes sales of the branch, so a twin request is visible by now.
+        if (await FindPostedAsync(request.ClientRequestId, ct) is { } postedMeanwhile)
+        {
+            await tx.RollbackAsync(ct);
+            return await getInvoice.Handle(postedMeanwhile, ct);
+        }
 
         var deductResult = await inventory.DeductForSaleAsync(
             new DeductSaleCommand(
@@ -284,6 +303,7 @@ public sealed class CreateSaleHandler(
                 invoiceLines.Add(new SalesInvoiceLine
                 {
                     InvoiceId = invoiceId,
+                    LineNo = invoiceLines.Count + 1,
                     TenantId = tenantId,
                     ProductId = item.Product.Id,
                     BatchId = alloc.BatchId,
@@ -306,7 +326,7 @@ public sealed class CreateSaleHandler(
                     decimal.Round(unitQty, 3, MidpointRounding.AwayFromZero),
                     unitSellPrice,
                     discount,
-                    lineTotal,
+                    gross,
                     alloc.ExpiryDate,
                     alloc.BatchNo));
             }
@@ -323,6 +343,16 @@ public sealed class CreateSaleHandler(
             return Error.Validation("sales.discount_too_high", "الخصم لا يمكن أن يتجاوز قيمة الفاتورة");
         }
 
+        // The invoice discount is spread on the lines, so each line holds what the customer really paid for it.
+        var discountShares = SalesCalculator.Allocate(
+            invDiscount,
+            invoiceLines.Select(l => l.LineTotal - l.TaxAmount).ToList());
+        for (int i = 0; i < invoiceLines.Count; i++)
+        {
+            invoiceLines[i].DiscountAmount += discountShares[i];
+            invoiceLines[i].LineTotal -= discountShares[i];
+        }
+
         decimal totalDiscount = SalesCalculator.RoundMoney(lineDiscountTotal + invDiscount);
         decimal effectiveDiscountPct = subtotal > 0m ? (totalDiscount / subtotal) * 100m : 0m;
         if (effectiveDiscountPct > maxDiscountPct + 0.01m)
@@ -332,6 +362,13 @@ public sealed class CreateSaleHandler(
 
         decimal rawTotal = SalesCalculator.RoundMoney(subtotal - totalDiscount + taxTotal);
         var (roundedTotal, roundingDelta) = SalesCalculator.RoundTotal(rawTotal, branch.Settings.PriceRounding);
+
+        if (request.ExpectedTotal is { } expected && SalesCalculator.RoundMoney(expected) != roundedTotal)
+        {
+            return Error.Conflict(
+                "sales.total_changed",
+                $"سعر أو رصيد صنف في السلة اتغير. الإجمالي الصحيح {roundedTotal:0.00} بدل {expected:0.00}، راجع السلة وأكد مرة ثانية");
+        }
 
         var payCalc = SalesCalculator.CalculatePayments(
             roundedTotal,
@@ -362,6 +399,7 @@ public sealed class CreateSaleHandler(
             ChangeDue = payCalc.ChangeDue,
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             PrintedCount = 0,
+            ClientRequestId = request.ClientRequestId,
             Lines = invoiceLines,
         };
 
@@ -483,22 +521,16 @@ public sealed class CreateSaleHandler(
             invoice.Notes, invoice.PrintedCount, lineDtos, paymentDtos, receipt);
     }
 
-    internal static TimeZoneInfo GetCairoTimeZone()
+    private async Task<Guid?> FindPostedAsync(Guid? clientRequestId, CancellationToken ct)
     {
-        try
+        if (clientRequestId is not { } key || key == Guid.Empty)
         {
-            return TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time");
+            return null;
         }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
-        }
+
+        return await db.SalesInvoices.AsNoTracking()
+            .Where(i => i.ClientRequestId == key)
+            .Select(i => (Guid?)i.Id)
+            .FirstOrDefaultAsync(ct);
     }
 }

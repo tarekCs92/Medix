@@ -1229,7 +1229,6 @@ public sealed class SyncApplier(
         await sqlSession.EnlistAsync(salesDb, ct);
         var existing = await salesDb.SalesInvoices.IgnoreQueryFilters()
             .Include(i => i.Lines)
-            .Include(i => i.Payments)
             .FirstOrDefaultAsync(x => x.Id == p.Id, ct);
 
         if (existing is null)
@@ -1290,13 +1289,27 @@ public sealed class SyncApplier(
             });
         }
 
-        // SalePayment is append-only (insert-if-absent).
-        var existingPayIds = existing.Payments.Select(x => x.Id).ToHashSet();
-        foreach (var pay in p.Payments)
-        {
-            if (existingPayIds.Contains(pay.Id)) continue;
-            if (await salesDb.Payments.IgnoreQueryFilters().AnyAsync(x => x.Id == pay.Id, ct)) continue;
+        await AddMissingPaymentsAsync(p.Payments, ct);
+        await salesDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
 
+    /// <summary>Payments are append-only: insert the ones this node does not have yet.</summary>
+    private async Task AddMissingPaymentsAsync(IReadOnlyList<SalePaymentPayload>? payments, CancellationToken ct)
+    {
+        if (payments is null || payments.Count == 0)
+        {
+            return;
+        }
+
+        var ids = payments.Select(p => p.Id).ToList();
+        var existing = await salesDb.Payments.IgnoreQueryFilters()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => x.Id)
+            .ToListAsync(ct);
+
+        foreach (var pay in payments.Where(p => !existing.Contains(p.Id)))
+        {
             salesDb.Payments.Add(new SalePayment
             {
                 Id = pay.Id,
@@ -1313,9 +1326,6 @@ public sealed class SyncApplier(
                 OriginNodeId = pay.OriginNodeId,
             });
         }
-
-        await salesDb.SaveChangesAsync(ct);
-        return new(true, false, false);
     }
 
     private async Task<SyncApplyResult> ApplySalesReturnAsync(SalesReturnPayload p, CancellationToken ct)
@@ -1357,6 +1367,8 @@ public sealed class SyncApplier(
         existing.OriginNodeId = p.OriginNodeId;
 
         if (existing.Lines.Count > 0) salesDb.SalesReturnLines.RemoveRange(existing.Lines);
+        await salesDb.SaveChangesAsync(ct);
+
         foreach (var l in p.Lines)
         {
             salesDb.SalesReturnLines.Add(new SalesReturnLine
@@ -1380,6 +1392,7 @@ public sealed class SyncApplier(
             });
         }
 
+        await AddMissingPaymentsAsync(p.Payments, ct);
         await salesDb.SaveChangesAsync(ct);
         return new(true, false, false);
     }

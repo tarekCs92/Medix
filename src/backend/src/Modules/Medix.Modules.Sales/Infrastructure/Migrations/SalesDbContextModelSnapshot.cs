@@ -204,6 +204,10 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasColumnName("change_due");
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("client_request_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)")
@@ -317,6 +321,9 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sales_invoices");
 
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_sales_invoices_customer_id");
+
                     b.HasIndex("ShiftId")
                         .HasDatabaseName("ix_sales_invoices_shift_id");
 
@@ -325,6 +332,11 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
 
                     b.HasIndex("BranchId", "IssuedAt")
                         .HasDatabaseName("ix_sales_invoices_branch_id_issued_at");
+
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_invoices_tenant_id_client_request_id")
+                        .HasFilter("client_request_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique()
@@ -443,6 +455,10 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("cashier_id");
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("client_request_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)")
@@ -536,6 +552,11 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
 
                     b.HasIndex("BranchId", "IssuedAt")
                         .HasDatabaseName("ix_sales_returns_branch_id_issued_at");
+
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_returns_tenant_id_client_request_id")
+                        .HasFilter("client_request_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique()

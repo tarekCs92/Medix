@@ -15,6 +15,9 @@ public sealed class SalesReturn : BranchEntity
     public required string RefundMethod { get; set; }
     public string? Reason { get; set; }
 
+    /// <summary>Same purpose as on the sales invoice: one screen submission, one document. Local to the node.</summary>
+    public Guid? ClientRequestId { get; set; }
+
     public ICollection<SalesReturnLine> Lines { get; set; } = [];
 }
 

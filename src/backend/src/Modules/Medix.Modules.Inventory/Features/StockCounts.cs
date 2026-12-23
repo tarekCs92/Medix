@@ -311,6 +311,8 @@ public sealed class PostStockCountHandler(
             return Error.Conflict("inventory.count_immutable", "مستند الجرد مرحّل أو ملغى بالفعل");
         }
 
+        await sqlSession.AcquireLockAsync(SqlLockNames.Stock(count.BranchId), exclusive: true, ct);
+
         var batchIds = count.Lines.Select(l => l.BatchId).Distinct().ToList();
         var batches = await db.Batches.AsNoTracking()
             .Where(b => batchIds.Contains(b.Id))

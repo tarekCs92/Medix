@@ -137,6 +137,7 @@ public sealed class OpenShiftHandler(
 
 public sealed class CloseShiftHandler(
     TreasuryDbContext db,
+    ISharedSqlSession sqlSession,
     ITenantContext context,
     TimeProvider clock)
 {
@@ -146,6 +147,11 @@ public sealed class CloseShiftHandler(
         {
             return Error.Unauthorized("treasury.unauthorized", "يجب تسجيل الدخول أولًا");
         }
+
+        // Waits for sales still being saved on this shift, so the expected cash includes them.
+        await using var tx = await sqlSession.BeginTransactionAsync(ct);
+        await sqlSession.EnlistAsync(db, ct);
+        await sqlSession.AcquireLockAsync(SqlLockNames.Shift(shiftId), exclusive: true, ct);
 
         var shift = await db.Shifts.FirstOrDefaultAsync(s => s.Id == shiftId, ct);
         if (shift is null)
@@ -190,6 +196,7 @@ public sealed class CloseShiftHandler(
         }
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return OpenShiftHandler.MapSummary(shift, cashNet, cardNet, walletNet);
     }
 }

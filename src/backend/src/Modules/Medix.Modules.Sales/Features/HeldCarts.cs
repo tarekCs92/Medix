@@ -74,7 +74,7 @@ public sealed class SaveHeldCartHandler(
         }
 
         string label = string.IsNullOrWhiteSpace(request.Label)
-            ? $"فاتورة معلقة {clock.GetUtcNow().ToOffset(TimeSpan.FromHours(2)):HH:mm}"
+            ? $"فاتورة معلقة {CairoTime.ToCairo(clock.GetUtcNow()):HH:mm}"
             : request.Label.Trim();
 
         var cart = new HeldCart

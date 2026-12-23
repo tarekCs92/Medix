@@ -92,6 +92,7 @@ public sealed class ImportOpeningStockHandler(
 
         await using var tx = await sqlSession.BeginTransactionAsync(ct);
         await sqlSession.EnlistAsync(db, ct);
+        await sqlSession.AcquireLockAsync(SqlLockNames.Stock(branch.Id), exclusive: true, ct);
 
         var productIds = productsByCode.Values.Select(p => p.Id).Distinct().ToList();
         var existingBatches = productIds.Count == 0

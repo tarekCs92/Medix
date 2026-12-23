@@ -45,4 +45,9 @@ public interface ICustomerCreditService
         string? query,
         int limit,
         CancellationToken cancellationToken);
+
+    /// <summary>Customers by id with their live balance (positive = the customer owes the pharmacy).</summary>
+    Task<IReadOnlyDictionary<Guid, CustomerCreditSummary>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> customerIds,
+        CancellationToken cancellationToken);
 }

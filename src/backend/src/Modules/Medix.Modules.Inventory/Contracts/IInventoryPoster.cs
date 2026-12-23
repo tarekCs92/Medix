@@ -68,10 +68,19 @@ public sealed record RestockSaleReturnLineInput(
     Guid ProductId,
     Guid? BatchId,
     int QtyBase,
-    decimal UnitCostBase,
+    decimal? UnitCostBase,
     decimal SellPrice,
     int PriceUnitFactor,
     bool Restock);
+
+public sealed record BatchInfo(
+    Guid BatchId,
+    Guid ProductId,
+    string BatchNo,
+    DateOnly? ExpiryDate,
+    decimal SellPrice,
+    int PriceUnitFactor,
+    decimal UnitCostBase);
 
 public sealed record RestockSaleReturnCommand(
     Guid BranchId,
@@ -108,7 +117,10 @@ public interface IInventoryPoster
         DeductSaleCommand command,
         CancellationToken cancellationToken);
 
-    /// <summary>Restocks returned sale items (only lines with Restock=true). Returns ReturnLineId → BatchId.</summary>
+    /// <summary>
+    /// Restocks returned sale items (only lines with Restock=true). Returns ReturnLineId → BatchId.
+    /// A line without a cost takes the cost of the batch it goes back to.
+    /// </summary>
     Task<Result<IReadOnlyDictionary<Guid, Guid>>> RestockSaleReturnAsync(
         RestockSaleReturnCommand command,
         CancellationToken cancellationToken);
@@ -123,5 +135,17 @@ public interface IInventoryPoster
         Guid branchId,
         IReadOnlyCollection<Guid> productIds,
         int nearExpiryDays,
+        CancellationToken cancellationToken);
+
+    /// <summary>Batch facts (number, expiry, price, cost) for documents that already point at a batch.</summary>
+    Task<IReadOnlyDictionary<Guid, BatchInfo>> GetBatchInfoAsync(
+        IReadOnlyCollection<Guid> batchIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>Latest non-blocked batches of each product in the branch, sold out ones included (for returns).</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<BatchInfo>>> ListRecentBatchesAsync(
+        Guid branchId,
+        IReadOnlyCollection<Guid> productIds,
+        int perProduct,
         CancellationToken cancellationToken);
 }

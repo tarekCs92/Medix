@@ -20,11 +20,31 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
     public DbSet<StockAdjustment> Adjustments => Set<StockAdjustment>();
     public DbSet<StockAdjustmentLine> AdjustmentLines => Set<StockAdjustmentLine>();
+    public DbSet<ShortageNote> ShortageNotes => Set<ShortageNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<StockBalance>().HasQueryFilter(b => b.TenantId == CurrentTenantId);
+    }
+}
+
+internal sealed class ShortageNoteConfiguration : IEntityTypeConfiguration<ShortageNote>
+{
+    public void Configure(EntityTypeBuilder<ShortageNote> builder)
+    {
+        builder.ToTable("shortage_notes", t => t.HasCheckConstraint(
+            "ck_shortage_notes_status",
+            $"status IN ({string.Join(", ", ShortageNoteStatus.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(n => n.ItemName).HasMaxLength(200);
+        builder.Property(n => n.CustomerName).HasMaxLength(120);
+        builder.Property(n => n.CustomerPhone).HasMaxLength(32);
+        builder.Property(n => n.Notes).HasMaxLength(300);
+        builder.Property(n => n.Status).HasMaxLength(16);
+
+        builder.HasIndex(n => new { n.BranchId, n.Status, n.LastRequestedAt });
+        builder.HasIndex(n => n.ProductId);
     }
 }
 

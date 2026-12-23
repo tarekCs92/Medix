@@ -124,6 +124,17 @@ public sealed class GetSalesProfitReportHandler(
                 .Select(g => new { ReturnId = g.Key, Cogs = g.Sum(x => x.QtyBase * x.UnitCostBase) })
                 .ToDictionaryAsync(x => x.ReturnId, x => x.Cogs, ct);
 
+        // A refund includes the tax the customer paid, so that part is not lost revenue.
+        var returnTax = returnIds.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : await (
+                from rl in db.SalesReturnLines.AsNoTracking()
+                join sl in db.SalesInvoiceLines.AsNoTracking() on rl.OriginalLineId equals (Guid?)sl.Id
+                where returnIds.Contains(rl.ReturnId) && sl.TaxAmount > 0m && sl.LineTotal > 0m
+                group rl.LineTotal * sl.TaxAmount / sl.LineTotal by rl.ReturnId into g
+                select new { ReturnId = g.Key, Tax = g.Sum() })
+                .ToDictionaryAsync(x => x.ReturnId, x => x.Tax, ct);
+
         var payments = (invoiceIds.Count == 0 && returnIds.Count == 0)
             ? []
             : (await db.Payments.AsNoTracking()
@@ -157,7 +168,8 @@ public sealed class GetSalesProfitReportHandler(
             decimal ret = SalesProfitCalculator.RoundMoney(dayRets.Sum(x => x.Total));
             decimal net = SalesProfitCalculator.RoundMoney(gross - ret);
             decimal disc = SalesProfitCalculator.RoundMoney(dayInvs.Sum(x => x.DiscountTotal));
-            decimal tax = SalesProfitCalculator.RoundMoney(dayInvs.Sum(x => x.TaxTotal));
+            decimal tax = SalesProfitCalculator.RoundMoney(
+                dayInvs.Sum(x => x.TaxTotal) - dayRets.Sum(x => returnTax.GetValueOrDefault(x.Id)));
             decimal soldCogs = dayInvs.Sum(x => invoiceCogs.GetValueOrDefault(x.Id));
             decimal retCogs = dayRets.Sum(x => returnRestockedCogs.GetValueOrDefault(x.Id));
 
@@ -277,6 +289,10 @@ public sealed class GetTopSellingProductsHandler(
                 ProductId = g.Key,
                 QtyBase = g.Sum(x => x.QtyBase),
                 Revenue = g.Sum(x => x.LineTotal),
+                Tax = g.Sum(x => db.SalesInvoiceLines
+                    .Where(o => o.Id == x.OriginalLineId && o.LineTotal > 0m)
+                    .Select(o => (decimal?)(x.LineTotal * o.TaxAmount / o.LineTotal))
+                    .FirstOrDefault() ?? 0m),
                 RestockedCogs = g.Sum(x => x.Restock ? x.QtyBase * x.UnitCostBase : 0m),
             })
             .ToListAsync(ct);
@@ -298,7 +314,7 @@ public sealed class GetTopSellingProductsHandler(
 
             int netQty = (s?.QtyBase ?? 0) - (r?.QtyBase ?? 0);
             decimal grossRev = s?.Revenue ?? 0m;
-            decimal tax = s?.Tax ?? 0m;
+            decimal tax = (s?.Tax ?? 0m) - (r?.Tax ?? 0m);
             decimal retRev = r?.Revenue ?? 0m;
             decimal netRev = SalesProfitCalculator.RoundMoney(grossRev - retRev);
 

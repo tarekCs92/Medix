@@ -251,7 +251,7 @@ public sealed class CreatePurchaseReturnHandler(
             Number = $"DRAFT-{NewId.Next().ToString("N")[..8].ToUpperInvariant()}",
             SupplierId = supplier.Id,
             OriginalInvoiceId = request.OriginalInvoiceId is { } oid && oid != Guid.Empty ? oid : null,
-            ReturnDate = request.ReturnDate ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime),
+            ReturnDate = request.ReturnDate ?? CairoTime.Today(clock.GetUtcNow()),
             Status = PurchaseReturnStatus.Draft,
             Settlement = request.Settlement,
             Total = decimal.Round(lines.Sum(x => x.LineTotal), 2, MidpointRounding.AwayFromZero),

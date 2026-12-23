@@ -3,6 +3,7 @@ using FluentValidation;
 using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Persistence;
 using Medix.Infrastructure.Tenancy;
+using Medix.Infrastructure.Web;
 using Medix.SharedKernel;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class DependencyInjection
         services.AddSingleton<JwtTokenService>();
         services.AddMedixAuthorization();
         services.AddHttpContextAccessor();
+        services.AddExceptionHandler<BusinessExceptionHandler>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IEdgeRuntimeState, NullEdgeRuntimeState>();
         services.TryAddSingleton<ILicenceGuard, AlwaysAllowLicenceGuard>();

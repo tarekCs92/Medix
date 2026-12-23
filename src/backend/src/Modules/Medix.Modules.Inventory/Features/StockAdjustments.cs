@@ -255,6 +255,7 @@ public sealed class PostAdjustmentHandler(
             return Error.Validation("inventory.no_branch", "الفرع غير موجود");
         }
 
+        await sqlSession.AcquireLockAsync(SqlLockNames.Stock(adj.BranchId), exclusive: true, ct);
         var batchIds = adj.Lines.Select(l => l.BatchId).Distinct().ToList();
         var balances = await db.StockBalances
             .Where(sb => sb.BranchId == adj.BranchId && batchIds.Contains(sb.BatchId))

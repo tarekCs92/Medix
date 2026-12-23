@@ -42,6 +42,7 @@ internal sealed class TreasuryService(
             ?? throw new InvalidOperationException("Cannot record cash movements without a tenant in context.");
 
         await sqlSession.EnlistAsync(db, cancellationToken);
+        await EnsureShiftsStayOpenAsync(movements, cancellationToken);
 
         foreach (var item in movements)
         {
@@ -66,5 +67,24 @@ internal sealed class TreasuryService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The shift was checked before the transaction started; it must not be closed until this commits.</summary>
+    private async Task EnsureShiftsStayOpenAsync(
+        IReadOnlyList<RecordCashMovementInput> movements,
+        CancellationToken cancellationToken)
+    {
+        foreach (Guid shiftId in movements.Select(m => m.ShiftId).Distinct().Order())
+        {
+            await sqlSession.AcquireLockAsync(SqlLockNames.Shift(shiftId), exclusive: false, cancellationToken);
+            bool isOpen = await db.Shifts.AsNoTracking()
+                .AnyAsync(s => s.Id == shiftId && s.Status == ShiftStatuses.Open, cancellationToken);
+            if (!isOpen)
+            {
+                throw new BusinessRuleException(Error.Conflict(
+                    "treasury.shift_closed",
+                    "الوردية اتقفلت قبل ما العملية تتسجل، افتح وردية جديدة وحاول مرة ثانية"));
+            }
+        }
     }
 }

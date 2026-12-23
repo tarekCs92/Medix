@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Medix.SharedKernel;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -17,6 +18,19 @@ public interface ISharedSqlSession : IDisposable, IAsyncDisposable
     DbTransaction? CurrentTransaction { get; }
     Task<ISharedTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
     Task EnlistAsync(DbContext db, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Takes a named SQL application lock that is held until the current shared transaction ends.
+    /// Serializes read-modify-write sections (stock balances, shift totals) across requests.
+    /// </summary>
+    Task AcquireLockAsync(string resource, bool exclusive, CancellationToken cancellationToken);
+}
+
+/// <summary>Names of the application locks taken through <see cref="ISharedSqlSession.AcquireLockAsync"/>.</summary>
+public static class SqlLockNames
+{
+    public static string Stock(Guid branchId) => $"medix:stock:{branchId:N}";
+    public static string Shift(Guid shiftId) => $"medix:shift:{shiftId:N}";
 }
 
 public interface ISharedTransaction : IAsyncDisposable
@@ -30,6 +44,8 @@ internal sealed class SharedSqlSession(IConfiguration configuration) : ISharedSq
     private readonly string _connectionString =
         configuration.GetConnectionString(PersistenceExtensions.ConnectionStringName)
         ?? throw new InvalidOperationException($"Connection string '{PersistenceExtensions.ConnectionStringName}' is missing.");
+
+    private const int LockTimeoutMs = 15_000;
 
     private SqlConnection? _connection;
 
@@ -64,6 +80,33 @@ internal sealed class SharedSqlSession(IConfiguration configuration) : ISharedSq
         if (db.Database.CurrentTransaction?.GetDbTransaction() != CurrentTransaction)
         {
             await db.Database.UseTransactionAsync(CurrentTransaction, cancellationToken);
+        }
+    }
+
+    public async Task AcquireLockAsync(string resource, bool exclusive, CancellationToken cancellationToken)
+    {
+        if (CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("An application lock needs an active shared transaction.");
+        }
+
+        await using var cmd = Connection.CreateCommand();
+        cmd.Transaction = CurrentTransaction;
+        cmd.CommandText = "sp_getapplock";
+        cmd.CommandType = CommandType.StoredProcedure;
+        cmd.Parameters.Add(new SqlParameter("@Resource", resource));
+        cmd.Parameters.Add(new SqlParameter("@LockMode", exclusive ? "Exclusive" : "Shared"));
+        cmd.Parameters.Add(new SqlParameter("@LockOwner", "Transaction"));
+        cmd.Parameters.Add(new SqlParameter("@LockTimeout", LockTimeoutMs));
+        var result = new SqlParameter("@Result", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue };
+        cmd.Parameters.Add(result);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+        if ((int)result.Value < 0)
+        {
+            throw new BusinessRuleException(Error.Conflict(
+                "system.busy",
+                "النظام مشغول بعملية أخرى على نفس البيانات، حاول مرة ثانية"));
         }
     }
 

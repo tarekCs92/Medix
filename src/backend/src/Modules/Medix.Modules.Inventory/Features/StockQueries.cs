@@ -73,7 +73,7 @@ public sealed class ListStockByBatchHandler(
         }
 
         int nearDays = branch.Settings.NearExpiryDays;
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = CairoTime.Today(clock.GetUtcNow());
 
         var query =
             from b in db.Batches.AsNoTracking()
@@ -179,6 +179,7 @@ public sealed class RebuildStockBalancesHandler(
 
         await using var tx = await sqlSession.BeginTransactionAsync(ct);
         await sqlSession.EnlistAsync(db, ct);
+        await sqlSession.AcquireLockAsync(SqlLockNames.Stock(branch.Id), exclusive: true, ct);
 
         var sums = await db.StockMovements.AsNoTracking()
             .Where(m => m.BranchId == branch.Id)
@@ -257,7 +258,7 @@ public sealed class GetExpiryAlertsHandler(
     {
         var branch = await branches.ResolveBranchAsync(branchId, ct);
         int nearDays = branch?.Settings.NearExpiryDays ?? 60;
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = CairoTime.Today(clock.GetUtcNow());
 
         if (branch is null)
         {
@@ -288,7 +289,7 @@ public sealed class GetReorderReportHandler(
             return [];
         }
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = CairoTime.Today(clock.GetUtcNow());
         var products = await catalog.ListActiveProductsAsync(null, ct);
 
         // Available stock = non-blocked, non-expired batches in this branch.

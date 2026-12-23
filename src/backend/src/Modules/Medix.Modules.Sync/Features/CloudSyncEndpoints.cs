@@ -638,9 +638,13 @@ internal sealed class CloudSyncService(
                 items.Add(new(SyncMessageTypes.SalesInvoicePosted, si.Id, RowVersionHelper.ToInt64(si.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(si, si.Lines, si.Payments))));
             }
 
+            var refundsByReturn = (await salesDb.Payments.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.BranchId == branchId && x.ReturnId != null)
+                .ToListAsync(ct))
+                .ToLookup(x => x.ReturnId!.Value);
             foreach (var sr in await salesDb.SalesReturns.IgnoreQueryFilters().AsNoTracking().Include(x => x.Lines).Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
             {
-                items.Add(new(SyncMessageTypes.SalesReturnPosted, sr.Id, RowVersionHelper.ToInt64(sr.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(sr, sr.Lines))));
+                items.Add(new(SyncMessageTypes.SalesReturnPosted, sr.Id, RowVersionHelper.ToInt64(sr.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(sr, sr.Lines, refundsByReturn[sr.Id]))));
             }
 
             foreach (var cp in await customersDb.CustomerPayments.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))

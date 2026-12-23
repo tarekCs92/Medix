@@ -139,6 +139,32 @@ public static class SalesCalculator
         return new(true, paidTotal, changeDue, netCash, null, null);
     }
 
+    /// <summary>
+    /// Splits an amount over weights to the piaster. The parts always add up to the amount exactly
+    /// (cumulative rounding), and the same inputs always give the same parts.
+    /// </summary>
+    public static IReadOnlyList<decimal> Allocate(decimal amount, IReadOnlyList<decimal> weights)
+    {
+        var parts = new decimal[weights.Count];
+        decimal totalWeight = weights.Sum();
+        if (totalWeight <= 0m)
+        {
+            return parts;
+        }
+
+        decimal cumulativeWeight = 0m;
+        decimal allocated = 0m;
+        for (int i = 0; i < weights.Count; i++)
+        {
+            cumulativeWeight += weights[i];
+            decimal upToHere = RoundMoney(amount * cumulativeWeight / totalWeight);
+            parts[i] = upToHere - allocated;
+            allocated = upToHere;
+        }
+
+        return parts;
+    }
+
     public static decimal RoundMoney(decimal value) =>
         decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 }

@@ -154,6 +154,10 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
                     {
                         salesInvoiceIds.Add(invId);
                     }
+                    else if (pay.ReturnId is { } retId)
+                    {
+                        salesReturnIds.Add(retId);
+                    }
 
                     break;
                 case SalesReturn sr:
@@ -327,8 +331,12 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
                     salesDb.ChangeTracker.Entries<SalesReturnLine>().Where(e => e.Entity.ReturnId == retId),
                     () => salesDb.SalesReturnLines.IgnoreQueryFilters().AsNoTracking().Where(l => l.ReturnId == retId).ToList(),
                     l => l.Id);
+                var refunds = MergeChildRows(
+                    salesDb.ChangeTracker.Entries<SalePayment>().Where(e => e.Entity.ReturnId == retId),
+                    () => salesDb.Payments.IgnoreQueryFilters().AsNoTracking().Where(p => p.ReturnId == retId).ToList(),
+                    p => p.Id);
                 records.Add((98, Create(SyncMessageTypes.SalesReturnPosted, sr.Id,
-                    SyncPayloadMapper.ToPayload(sr, lines), now)));
+                    SyncPayloadMapper.ToPayload(sr, lines, refunds), now)));
             }
         }
 

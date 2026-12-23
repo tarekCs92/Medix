@@ -161,10 +161,18 @@ public partial class CustomersAndReturnsTests(MedixApiFactory factory) : IClassF
         var ret1 = (await ret1Res.Content.ReadFromJsonAsync<SalesReturnDetailDto>(ct))!;
         Assert.StartsWith("B01-R", ret1.Number);
 
-        // 7. Second sales return (partial, restock=false/damaged, refund cash): 3 strips = 30.00 (stock stays 26; shift cash -30).
-        var ret2Res = await _client.SendAsync(
+        // 7. The invoice was sold on credit and the customer still owes 30: paying 30 out of the drawer is refused.
+        var cashOnCredit = await _client.SendAsync(
             Authed(HttpMethod.Post, "/api/sales/returns", token, new CreateSalesReturnRequest(
                 null, sale.Id, creditCust.Id, SalesRefundMethods.Cash, "تالف",
+                [new CreateSalesReturnLineRequest(origLine.Id, null, null, 3m, null, Restock: false)])),
+            ct);
+        Assert.Equal(HttpStatusCode.Conflict, cashOnCredit.StatusCode);
+
+        // Same return (damaged, not restocked) on the customer account: 3 strips = 30.00 (stock stays 26; balance 30 -> 0).
+        var ret2Res = await _client.SendAsync(
+            Authed(HttpMethod.Post, "/api/sales/returns", token, new CreateSalesReturnRequest(
+                null, sale.Id, creditCust.Id, SalesRefundMethods.Credit, "تالف",
                 [new CreateSalesReturnLineRequest(origLine.Id, null, null, 3m, null, Restock: false)])),
             ct);
         Assert.Equal(HttpStatusCode.OK, ret2Res.StatusCode);
@@ -177,11 +185,11 @@ public partial class CustomersAndReturnsTests(MedixApiFactory factory) : IClassF
             ct);
         Assert.Equal(HttpStatusCode.Conflict, overRet.StatusCode);
 
-        // Statement check: opening +20, sale +60, payment -30, return -20 = 30.00.
+        // Statement check: opening +20, sale +60, payment -30, returns -20 and -30 = 0.00.
         var stmt = await (await _client.SendAsync(
             Authed(HttpMethod.Get, $"/api/customers/{creditCust.Id}/statement", token), ct))
             .Content.ReadFromJsonAsync<CustomerStatementDto>(ct);
-        Assert.Equal(30m, stmt!.Customer.Balance);
+        Assert.Equal(0m, stmt!.Customer.Balance);
 
         // 8. No-invoice sales return: 403 for cashier without sales.return_no_invoice, 200 for owner.
         var cashierRole = await (await _client.SendAsync(
@@ -245,7 +253,7 @@ public partial class CustomersAndReturnsTests(MedixApiFactory factory) : IClassF
             .Content.ReadFromJsonAsync<SupplierStatementDto>(ct);
         Assert.Equal(472m, supStmt!.Supplier.Balance);
 
-        // Verify final stock balance (21) and shift cash net (+30 payment - 30 ret2 - 10 ownerNoInv + 14 prCash = +4).
+        // Verify final stock balance (21) and shift cash net (+30 payment - 10 ownerNoInv + 14 prCash = +34).
         using (var scope = factory.Services.CreateScope())
         {
             var invDb = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
@@ -258,7 +266,7 @@ public partial class CustomersAndReturnsTests(MedixApiFactory factory) : IClassF
                 decimal shiftCash = await trDb.CashMovements.AsNoTracking()
                     .Where(m => m.ShiftId == shift!.Id && m.Method == PaymentMethods.Cash)
                     .SumAsync(m => m.Amount, ct);
-                Assert.Equal(4m, shiftCash);
+                Assert.Equal(34m, shiftCash);
             }
         }
 

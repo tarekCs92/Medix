@@ -13,6 +13,13 @@ internal sealed class InventoryPoster(
     ITenantContext tenantContext,
     TimeProvider clock) : IInventoryPoster
 {
+    /// <summary>Balances are read then rewritten, so postings of one branch must run one after the other.</summary>
+    private async Task LockStockAsync(Guid branchId, CancellationToken cancellationToken)
+    {
+        await sqlSession.EnlistAsync(db, cancellationToken);
+        await sqlSession.AcquireLockAsync(SqlLockNames.Stock(branchId), exclusive: true, cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, Guid>> ReceivePurchaseAsync(
         ReceivePurchaseCommand command,
         CancellationToken cancellationToken)
@@ -20,7 +27,7 @@ internal sealed class InventoryPoster(
         Guid tenantId = tenantContext.TenantId
             ?? throw new InvalidOperationException("Cannot post stock movements without a tenant in context.");
 
-        await sqlSession.EnlistAsync(db, cancellationToken);
+        await LockStockAsync(command.BranchId, cancellationToken);
 
         var lineBatchMap = new Dictionary<Guid, Guid>(command.Lines.Count);
         var productIds = command.Lines.Select(l => l.ProductId).Distinct().ToList();
@@ -141,7 +148,7 @@ internal sealed class InventoryPoster(
                 Error.Validation("inventory.empty_lines", "الفاتورة لا تحتوي على أصناف"));
         }
 
-        await sqlSession.EnlistAsync(db, cancellationToken);
+        await LockStockAsync(command.BranchId, cancellationToken);
 
         var productIds = command.Lines.Select(l => l.ProductId).Distinct().ToList();
         var batches = await db.Batches
@@ -261,7 +268,8 @@ internal sealed class InventoryPoster(
             return new Dictionary<Guid, PosProductStockSummary>();
         }
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        await sqlSession.EnlistAsync(db, cancellationToken);
+        var today = CairoTime.Today(clock.GetUtcNow());
         var distinctIds = productIds.Distinct().ToList();
 
         var rows = await (
@@ -318,6 +326,37 @@ internal sealed class InventoryPoster(
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, BatchInfo>> GetBatchInfoAsync(
+        IReadOnlyCollection<Guid> batchIds,
+        CancellationToken cancellationToken)
+    {
+        if (batchIds.Count == 0)
+        {
+            return new Dictionary<Guid, BatchInfo>();
+        }
+
+        await sqlSession.EnlistAsync(db, cancellationToken);
+        return await db.Batches.AsNoTracking()
+            .Where(b => batchIds.Contains(b.Id))
+            .Select(b => new BatchInfo(b.Id, b.ProductId, b.BatchNo, b.ExpiryDate, b.SellPrice, b.PriceUnitFactor, b.UnitCostBase))
+            .ToDictionaryAsync(b => b.BatchId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<BatchInfo>>> ListRecentBatchesAsync(
+        Guid branchId,
+        IReadOnlyCollection<Guid> productIds,
+        int perProduct,
+        CancellationToken cancellationToken)
+    {
+        var rows = await db.Batches.AsNoTracking()
+            .Where(b => b.BranchId == branchId && productIds.Contains(b.ProductId) && !b.IsBlocked)
+            .OrderByDescending(b => b.FirstReceivedAt)
+            .Select(b => new BatchInfo(b.Id, b.ProductId, b.BatchNo, b.ExpiryDate, b.SellPrice, b.PriceUnitFactor, b.UnitCostBase))
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(b => b.ProductId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<BatchInfo>)g.Take(perProduct).ToList());
+    }
+
     public async Task<Result<IReadOnlyDictionary<Guid, Guid>>> RestockSaleReturnAsync(
         RestockSaleReturnCommand command,
         CancellationToken cancellationToken)
@@ -331,7 +370,7 @@ internal sealed class InventoryPoster(
                 Error.Validation("inventory.empty_lines", "المرتجع لا يحتوي على أصناف"));
         }
 
-        await sqlSession.EnlistAsync(db, cancellationToken);
+        await LockStockAsync(command.BranchId, cancellationToken);
 
         var productIds = command.Lines.Select(l => l.ProductId).Distinct().ToList();
         var batches = await db.Batches
@@ -358,7 +397,12 @@ internal sealed class InventoryPoster(
             Batch? batch = null;
             if (line.BatchId is { } explicitBatchId && explicitBatchId != Guid.Empty)
             {
-                batch = batches.FirstOrDefault(b => b.Id == explicitBatchId);
+                batch = batches.FirstOrDefault(b => b.Id == explicitBatchId && b.ProductId == line.ProductId);
+                if (batch is null)
+                {
+                    return Result<IReadOnlyDictionary<Guid, Guid>>.Failure(
+                        Error.NotFound("inventory.batch_not_found", "التشغيلة غير موجودة في هذا الفرع"));
+                }
             }
 
             batch ??= batches
@@ -381,7 +425,7 @@ internal sealed class InventoryPoster(
                         ExpiryDate = null,
                         SellPrice = decimal.Round(line.SellPrice, 2, MidpointRounding.AwayFromZero),
                         PriceUnitFactor = Math.Max(1, line.PriceUnitFactor),
-                        UnitCostBase = decimal.Round(line.UnitCostBase, 4, MidpointRounding.AwayFromZero),
+                        UnitCostBase = decimal.Round(line.UnitCostBase ?? 0m, 4, MidpointRounding.AwayFromZero),
                         Source = BatchSources.Adjustment,
                         FirstReceivedAt = command.OccurredAt,
                         IsBlocked = !line.Restock,
@@ -404,7 +448,7 @@ internal sealed class InventoryPoster(
                     DocType = "sale_return",
                     DocId = command.SalesReturnId,
                     DocLineId = line.ReturnLineId,
-                    UnitCostBase = decimal.Round(line.UnitCostBase, 4, MidpointRounding.AwayFromZero),
+                    UnitCostBase = decimal.Round(line.UnitCostBase ?? batch.UnitCostBase, 4, MidpointRounding.AwayFromZero),
                     OccurredAt = command.OccurredAt,
                     Note = command.ReturnNumber,
                 });
@@ -449,7 +493,7 @@ internal sealed class InventoryPoster(
             return Error.Validation("inventory.empty_lines", "مرتجع الشراء لا يحتوي على أصناف");
         }
 
-        await sqlSession.EnlistAsync(db, cancellationToken);
+        await LockStockAsync(command.BranchId, cancellationToken);
 
         var requestedBatchIds = command.Lines.Select(l => l.BatchId).Distinct().ToList();
         var batches = await db.Batches

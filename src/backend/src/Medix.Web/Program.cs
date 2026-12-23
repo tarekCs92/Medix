@@ -15,6 +15,7 @@ using Medix.Modules.Sales.Features;
 using Medix.Modules.Sync;
 using Medix.Modules.Treasury;
 using Medix.SharedKernel;
+using Medix.Web.Filters;
 using Medix.Web.Localization;
 using Medix.Web.Printing;
 using Medix.Web.Services;
@@ -66,7 +67,11 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<IPrintTerminalRegistry, PrintTerminalRegistry>();
 builder.Services.AddSingleton<IPrintJobDispatcher, PrintJobDispatcher>();
 builder.Services.AddControllersWithViews(mvc =>
-    mvc.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+{
+    mvc.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    mvc.Filters.Add<RequestValidationFilter>();
+    mvc.Filters.Add<BusinessExceptionFilter>();
+});
 
 // Modules. Order matters only for startup migrations (each module registers its own order).
 builder.Services.AddMedixInfrastructure(builder.Configuration);

@@ -26,15 +26,30 @@ public sealed record ReturnableLineDto(
     int ReturnedQtyBase,
     int RemainingQtyBase,
     decimal UnitPrice,
-    decimal UnitCostBase);
+    decimal UnitCostBase,
+    decimal PaidAmount,
+    string? BatchNo,
+    DateOnly? ExpiryDate,
+    IReadOnlyList<ReturnUnitDto> Units);
 
+public sealed record ReturnUnitDto(Guid Id, string Name, int Factor);
+
+/// <summary>
+/// What can still be returned from an invoice. <c>PaidAmount</c> on each line is its share of the invoice total
+/// (after discounts and rounding), so the screen can preview the exact refund.
+/// </summary>
 public sealed record ReturnableInvoiceDto(
     Guid InvoiceId,
     string Number,
     Guid? CustomerId,
     DateTimeOffset IssuedAt,
     decimal Total,
-    IReadOnlyList<ReturnableLineDto> Lines);
+    IReadOnlyList<ReturnableLineDto> Lines,
+    string? CustomerName,
+    decimal CustomerBalance,
+    decimal RefundedTotal,
+    decimal MaxCashRefund,
+    string SuggestedRefundMethod);
 
 public sealed record CreateSalesReturnLineRequest(
     Guid? OriginalLineId,
@@ -42,7 +57,9 @@ public sealed record CreateSalesReturnLineRequest(
     Guid? UnitId,
     decimal Qty,
     decimal? UnitPrice,
-    bool Restock = true);
+    bool Restock = true,
+    int? QtyBase = null,
+    Guid? BatchId = null);
 
 public sealed record CreateSalesReturnRequest(
     Guid? BranchId,
@@ -50,7 +67,8 @@ public sealed record CreateSalesReturnRequest(
     Guid? CustomerId,
     string RefundMethod,
     string? Reason,
-    IReadOnlyList<CreateSalesReturnLineRequest> Lines);
+    IReadOnlyList<CreateSalesReturnLineRequest> Lines,
+    Guid? ClientRequestId = null);
 
 public sealed record SalesReturnListItemDto(
     Guid Id,
@@ -61,7 +79,9 @@ public sealed record SalesReturnListItemDto(
     DateTimeOffset IssuedAt,
     decimal Total,
     string RefundMethod,
-    int LineCount);
+    int LineCount,
+    string? OriginalInvoiceNumber = null,
+    string? CustomerName = null);
 
 public sealed record SalesReturnLineDto(
     Guid Id,
@@ -78,7 +98,9 @@ public sealed record SalesReturnLineDto(
     decimal UnitPrice,
     decimal LineTotal,
     decimal UnitCostBase,
-    bool Restock);
+    bool Restock,
+    string? BatchNo = null,
+    DateOnly? ExpiryDate = null);
 
 public sealed record SalesReturnDetailDto(
     Guid Id,
@@ -92,7 +114,10 @@ public sealed record SalesReturnDetailDto(
     decimal Total,
     string RefundMethod,
     string? Reason,
-    IReadOnlyList<SalesReturnLineDto> Lines);
+    IReadOnlyList<SalesReturnLineDto> Lines,
+    string? OriginalInvoiceNumber = null,
+    string? CustomerName = null,
+    string? CashierName = null);
 
 internal sealed class CreateSalesReturnValidator : AbstractValidator<CreateSalesReturnRequest>
 {
@@ -105,15 +130,61 @@ internal sealed class CreateSalesReturnValidator : AbstractValidator<CreateSales
         RuleFor(x => x.Lines).NotEmpty().WithMessage("أضف صنفًا واحدًا على الأقل للمرتجع");
         RuleForEach(x => x.Lines).ChildRules(l =>
         {
-            l.RuleFor(x => x.Qty).GreaterThan(0m).WithMessage("كمية المرتجع يجب أن تكون أكبر من صفر");
+            l.RuleFor(x => x.Qty).GreaterThan(0m).When(x => x.QtyBase is null).WithMessage("كمية المرتجع يجب أن تكون أكبر من صفر");
+            l.RuleFor(x => x.QtyBase).GreaterThan(0).When(x => x.QtyBase is not null).WithMessage("كمية المرتجع يجب أن تكون أكبر من صفر");
             l.RuleFor(x => x.UnitPrice).GreaterThanOrEqualTo(0m).When(x => x.UnitPrice.HasValue);
         });
     }
 }
 
+/// <summary>What one invoice was paid with and what was already given back, read once for both preview and posting.</summary>
+internal sealed record InvoiceRefundState(
+    IReadOnlyDictionary<Guid, int> ReturnedBaseByLine,
+    IReadOnlyDictionary<Guid, decimal> PaidByLine,
+    decimal CreditPart,
+    decimal RefundedInCash,
+    decimal RefundedToAccount)
+{
+    public static async Task<InvoiceRefundState> LoadAsync(SalesDbContext db, SalesInvoice invoice, CancellationToken ct)
+    {
+        var lineIds = invoice.Lines.Select(l => l.Id).ToList();
+        var returned = await db.SalesReturnLines.AsNoTracking()
+            .Where(rl => rl.OriginalLineId != null && lineIds.Contains(rl.OriginalLineId.Value))
+            .GroupBy(rl => rl.OriginalLineId!.Value)
+            .Select(g => new { LineId = g.Key, QtyBase = g.Sum(x => x.QtyBase) })
+            .ToDictionaryAsync(x => x.LineId, x => x.QtyBase, ct);
+
+        var refunds = await db.SalesReturns.AsNoTracking()
+            .Where(r => r.OriginalInvoiceId == invoice.Id)
+            .GroupBy(r => r.RefundMethod)
+            .Select(g => new { Method = g.Key, Total = g.Sum(x => x.Total) })
+            .ToListAsync(ct);
+
+        decimal creditPart = await db.Payments.AsNoTracking()
+            .Where(p => p.InvoiceId == invoice.Id && p.Method == PaymentMethods.Credit)
+            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+
+        // The invoice total already carries every discount and the rounding; share it over the lines.
+        var ordered = invoice.Lines.OrderBy(l => l.LineNo).ThenBy(l => l.Id).ToList();
+        var shares = SalesCalculator.Allocate(invoice.Total, ordered.Select(l => l.LineTotal).ToList());
+
+        return new InvoiceRefundState(
+            returned,
+            ordered.Select((l, i) => (l.Id, Share: shares[i])).ToDictionary(x => x.Id, x => x.Share),
+            creditPart,
+            refunds.Where(r => r.Method != SalesRefundMethods.Credit).Sum(r => r.Total),
+            refunds.Where(r => r.Method == SalesRefundMethods.Credit).Sum(r => r.Total));
+    }
+
+    public decimal MaxCashRefund(decimal invoiceTotal, decimal customerBalance) =>
+        ReturnCalculator.MaxCashRefund(invoiceTotal, CreditPart, RefundedInCash, RefundedToAccount, customerBalance);
+}
+
 public sealed class GetInvoiceReturnableLinesHandler(
     SalesDbContext db,
-    ICatalogLookup catalog)
+    ICatalogLookup catalog,
+    IInventoryPoster inventory,
+    ICustomerCreditService customers)
 {
     public async Task<Result<ReturnableInvoiceDto>> Handle(Guid invoiceId, CancellationToken ct)
     {
@@ -126,29 +197,38 @@ public sealed class GetInvoiceReturnableLinesHandler(
             return Error.NotFound("sales.invoice_not_found", "الفاتورة غير موجودة");
         }
 
-        var lineIds = invoice.Lines.Select(l => l.Id).ToList();
-        var returnedByLine = await db.SalesReturnLines.AsNoTracking()
-            .Where(rl => rl.OriginalLineId != null && lineIds.Contains(rl.OriginalLineId.Value))
-            .GroupBy(rl => rl.OriginalLineId!.Value)
-            .Select(g => new { LineId = g.Key, QtyBase = g.Sum(x => x.QtyBase) })
-            .ToDictionaryAsync(x => x.LineId, x => x.QtyBase, ct);
+        var state = await InvoiceRefundState.LoadAsync(db, invoice, ct);
+        var products = await catalog.GetProductsByIdsAsync(invoice.Lines.Select(l => l.ProductId).Distinct().ToList(), ct);
+        var batches = await inventory.GetBatchInfoAsync(invoice.Lines.Select(l => l.BatchId).Distinct().ToList(), ct);
+        var customer = invoice.CustomerId is { } customerId
+            ? (await customers.GetByIdsAsync([customerId], ct)).GetValueOrDefault(customerId)
+            : null;
 
-        var productIds = invoice.Lines.Select(l => l.ProductId).Distinct().ToList();
-        var products = await catalog.GetProductsByIdsAsync(productIds, ct);
-
-        var lines = invoice.Lines.Select(l =>
+        var lines = invoice.Lines.OrderBy(l => l.LineNo).ThenBy(l => l.Id).Select(l =>
         {
             products.TryGetValue(l.ProductId, out var p);
-            var u = p?.Units.FirstOrDefault(x => x.Id == l.UnitId);
-            int returned = returnedByLine.GetValueOrDefault(l.Id, 0);
-            int remaining = ReturnCalculator.CalculateReturnableBase(l.QtyBase, returned);
+            batches.TryGetValue(l.BatchId, out var batch);
+            var soldUnit = p?.Units.FirstOrDefault(x => x.Id == l.UnitId);
+            int returned = state.ReturnedBaseByLine.GetValueOrDefault(l.Id, 0);
+            var units = (p?.Units ?? [])
+                .Where(u => u.Factor <= l.QtyBase)
+                .OrderByDescending(u => u.Factor)
+                .Select(u => new ReturnUnitDto(u.Id, u.Name, u.Factor))
+                .ToList();
             return new ReturnableLineDto(
                 l.Id, l.ProductId, p?.NameAr ?? "-", p?.NameEn ?? "-",
-                l.BatchId, l.UnitId, u?.Name ?? "-", l.UnitFactor,
-                l.QtyBase, returned, remaining, l.UnitPrice, l.UnitCostBase);
+                l.BatchId, l.UnitId, soldUnit?.Name ?? "-", l.UnitFactor,
+                l.QtyBase, returned, ReturnCalculator.CalculateReturnableBase(l.QtyBase, returned),
+                l.UnitPrice, l.UnitCostBase, state.PaidByLine[l.Id], batch?.BatchNo, batch?.ExpiryDate, units);
         }).ToList();
 
-        return new ReturnableInvoiceDto(invoice.Id, invoice.Number, invoice.CustomerId, invoice.IssuedAt, invoice.Total, lines);
+        decimal balance = customer?.CurrentBalance ?? 0m;
+        decimal maxCash = state.MaxCashRefund(invoice.Total, balance);
+        string suggested = state.CreditPart > 0m && balance > 0m ? SalesRefundMethods.Credit : SalesRefundMethods.Cash;
+
+        return new ReturnableInvoiceDto(
+            invoice.Id, invoice.Number, invoice.CustomerId, invoice.IssuedAt, invoice.Total, lines,
+            customer?.Name, balance, state.RefundedInCash + state.RefundedToAccount, maxCash, suggested);
     }
 }
 
@@ -162,8 +242,27 @@ public sealed class CreateSalesReturnHandler(
     IDocumentNumberGenerator numbers,
     ISharedSqlSession sqlSession,
     ITenantContext context,
+    GetSalesReturnHandler getReturn,
     TimeProvider clock)
 {
+    private sealed record PreparedLine(
+        Guid ReturnLineId,
+        Guid? OriginalLineId,
+        Guid ProductId,
+        Guid? BatchId,
+        Guid UnitId,
+        int UnitFactor,
+        int QtyBase,
+        decimal LineTotal,
+        decimal? UnitCostBase,
+        decimal BatchSellPrice,
+        int BatchPriceUnitFactor,
+        bool Restock)
+    {
+        public decimal Qty => decimal.Round((decimal)QtyBase / UnitFactor, 3, MidpointRounding.AwayFromZero);
+        public decimal UnitPrice => SalesCalculator.RoundMoney(LineTotal * UnitFactor / QtyBase);
+    }
+
     public async Task<Result<SalesReturnDetailDto>> Handle(CreateSalesReturnRequest request, CancellationToken ct)
     {
         if (context.TenantId is not { } tenantId || context.UserId is not { } userId)
@@ -171,8 +270,8 @@ public sealed class CreateSalesReturnHandler(
             return Error.Unauthorized("sales.unauthorized", "يجب تسجيل الدخول أولًا");
         }
 
-        bool hasOriginalInvoice = request.OriginalInvoiceId is { } checkOrig && checkOrig != Guid.Empty;
-        if (!hasOriginalInvoice && !context.HasPermission(Permissions.SalesReturnNoInvoice))
+        Guid? originalInvoiceId = request.OriginalInvoiceId is { } oid && oid != Guid.Empty ? oid : null;
+        if (originalInvoiceId is null && !context.HasPermission(Permissions.SalesReturnNoInvoice))
         {
             return Error.Forbidden("sales.return_no_invoice_forbidden", "لا تملك صلاحية مرتجع بيع بدون فاتورة");
         }
@@ -183,6 +282,11 @@ public sealed class CreateSalesReturnHandler(
             return Error.NotFound("sales.branch_not_found", "الفرع غير موجود أو غير نشط");
         }
 
+        if (await FindPostedAsync(request.ClientRequestId, ct) is { } alreadyPosted)
+        {
+            return await getReturn.Handle(alreadyPosted, ct);
+        }
+
         var openShift = await treasury.GetOpenShiftAsync(branch.Id, userId, ct);
         if (openShift is null)
         {
@@ -191,180 +295,74 @@ public sealed class CreateSalesReturnHandler(
 
         var returnId = NewId.Next();
         var now = clock.GetUtcNow();
-        Guid? effectiveCustomerId = request.CustomerId is { } rcid && rcid != Guid.Empty ? rcid : null;
-
-        var prepared = new List<(
-            Guid ReturnLineId,
-            Guid? OriginalLineId,
-            Guid ProductId,
-            string NameAr,
-            string NameEn,
-            Guid? BatchId,
-            Guid UnitId,
-            string UnitName,
-            int UnitFactor,
-            decimal Qty,
-            int QtyBase,
-            decimal UnitPrice,
-            decimal LineTotal,
-            decimal UnitCostBase,
-            decimal SellPriceForBatch,
-            int PriceUnitFactor,
-            bool Restock)>();
-
-        if (request.OriginalInvoiceId is { } origId && origId != Guid.Empty)
-        {
-            var origInvoice = await db.SalesInvoices.AsNoTracking()
-                .Include(i => i.Lines)
-                .FirstOrDefaultAsync(i => i.Id == origId, ct);
-
-            if (origInvoice is null)
-            {
-                return Error.NotFound("sales.invoice_not_found", "الفاتورة الأصلية غير موجودة");
-            }
-
-            effectiveCustomerId ??= origInvoice.CustomerId;
-
-            var origLineIds = origInvoice.Lines.Select(l => l.Id).ToList();
-            var returnedMap = await db.SalesReturnLines.AsNoTracking()
-                .Where(rl => rl.OriginalLineId != null && origLineIds.Contains(rl.OriginalLineId.Value))
-                .GroupBy(rl => rl.OriginalLineId!.Value)
-                .Select(g => new { LineId = g.Key, QtyBase = g.Sum(x => x.QtyBase) })
-                .ToDictionaryAsync(x => x.LineId, x => x.QtyBase, ct);
-
-            var products = await catalog.GetProductsByIdsAsync(origInvoice.Lines.Select(l => l.ProductId).Distinct().ToList(), ct);
-            var runningRequested = new Dictionary<Guid, int>();
-
-            foreach (var reqLine in request.Lines)
-            {
-                if (reqLine.OriginalLineId is not { } olid)
-                {
-                    return Error.Validation("sales.original_line_required", "يجب تحديد سطر الفاتورة الأصلية");
-                }
-
-                var origLine = origInvoice.Lines.FirstOrDefault(l => l.Id == olid);
-                if (origLine is null)
-                {
-                    return Error.NotFound("sales.original_line_not_found", "سطر الفاتورة الأصلية غير موجود");
-                }
-
-                decimal rawBase = reqLine.Qty * origLine.UnitFactor;
-                if (rawBase <= 0m || rawBase != decimal.Truncate(rawBase))
-                {
-                    return Error.Validation("sales.non_integer_base_qty", "كمية المرتجع يجب أن تعادل عددًا صحيحًا من أصغر وحدة");
-                }
-
-                int qtyBase = (int)rawBase;
-                int prevReturned = returnedMap.GetValueOrDefault(origLine.Id, 0) + runningRequested.GetValueOrDefault(origLine.Id, 0);
-                var qtyCheck = ReturnCalculator.ValidateReturnQty(origLine.QtyBase, prevReturned, qtyBase);
-                if (!qtyCheck.IsSuccess)
-                {
-                    return qtyCheck.Error!;
-                }
-
-                runningRequested[origLine.Id] = runningRequested.GetValueOrDefault(origLine.Id, 0) + qtyBase;
-
-                products.TryGetValue(origLine.ProductId, out var prod);
-                var unit = prod?.Units.FirstOrDefault(u => u.Id == origLine.UnitId);
-
-                decimal effectiveUnitPrice = origLine.Qty > 0m
-                    ? SalesCalculator.RoundMoney(origLine.LineTotal / origLine.Qty)
-                    : origLine.UnitPrice;
-                decimal lineTotal = SalesCalculator.RoundMoney(reqLine.Qty * effectiveUnitPrice);
-
-                prepared.Add((
-                    NewId.Next(),
-                    origLine.Id,
-                    origLine.ProductId,
-                    prod?.NameAr ?? "-",
-                    prod?.NameEn ?? "-",
-                    origLine.BatchId,
-                    origLine.UnitId,
-                    unit?.Name ?? "-",
-                    origLine.UnitFactor,
-                    decimal.Round(reqLine.Qty, 3, MidpointRounding.AwayFromZero),
-                    qtyBase,
-                    effectiveUnitPrice,
-                    lineTotal,
-                    origLine.UnitCostBase,
-                    origLine.UnitPrice,
-                    origLine.UnitFactor,
-                    reqLine.Restock));
-            }
-        }
-        else
-        {
-            var prodIds = request.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).Distinct().ToList();
-            if (prodIds.Count == 0)
-            {
-                return Error.Validation("sales.product_required", "حدد الصنف والوحدة للمرتجع بدون فاتورة");
-            }
-
-            var products = await catalog.GetProductsByIdsAsync(prodIds, ct);
-            var stockMap = await inventory.GetPosStockAsync(branch.Id, prodIds, branch.Settings.NearExpiryDays, ct);
-
-            foreach (var reqLine in request.Lines)
-            {
-                if (reqLine.ProductId is not { } pid || !products.TryGetValue(pid, out var prod))
-                {
-                    return Error.NotFound("sales.product_not_found", "أحد الأصناف غير موجود");
-                }
-
-                var unit = prod.Units.FirstOrDefault(u => u.Id == reqLine.UnitId)
-                           ?? prod.Units.FirstOrDefault(u => u.Id == prod.PriceUnitId)
-                           ?? prod.Units.FirstOrDefault();
-
-                if (unit is null)
-                {
-                    return Error.Validation("sales.invalid_unit", $"الوحدة غير صالحة للصنف {prod.NameAr}");
-                }
-
-                decimal rawBase = reqLine.Qty * unit.Factor;
-                if (rawBase <= 0m || rawBase != decimal.Truncate(rawBase))
-                {
-                    return Error.Validation("sales.non_integer_base_qty", $"الكمية للصنف {prod.NameAr} يجب أن تعادل عددًا صحيحًا من أصغر وحدة");
-                }
-
-                stockMap.TryGetValue(pid, out var stock);
-                decimal refPrice = stock?.FefoSellPrice ?? prod.OfficialPrice ?? 0m;
-                int refFactor = stock?.FefoPriceUnitFactor ?? prod.PriceUnitFactor;
-                decimal unitPrice = reqLine.UnitPrice is { } explicitPrice
-                    ? SalesCalculator.RoundMoney(explicitPrice)
-                    : SalesCalculator.ComputeUnitSellPrice(refPrice, refFactor, unit.Factor, branch.Settings.PriceRounding);
-                decimal lineTotal = SalesCalculator.RoundMoney(reqLine.Qty * unitPrice);
-
-                prepared.Add((
-                    NewId.Next(),
-                    null,
-                    pid,
-                    prod.NameAr,
-                    prod.NameEn,
-                    null,
-                    unit.Id,
-                    unit.Name,
-                    unit.Factor,
-                    decimal.Round(reqLine.Qty, 3, MidpointRounding.AwayFromZero),
-                    (int)rawBase,
-                    unitPrice,
-                    lineTotal,
-                    0m,
-                    refPrice > 0m ? refPrice : unitPrice,
-                    refFactor,
-                    reqLine.Restock));
-            }
-        }
-
-        if (request.RefundMethod == SalesRefundMethods.Credit && effectiveCustomerId is null)
-        {
-            return Error.Validation("sales.customer_required", "رد المبلغ على حساب العميل يتطلب تحديد العميل");
-        }
-
-        decimal total = SalesCalculator.RoundMoney(prepared.Sum(p => p.LineTotal));
+        Guid? customerId = request.CustomerId is { } rcid && rcid != Guid.Empty ? rcid : null;
 
         await using var tx = await sqlSession.BeginTransactionAsync(ct);
         await sqlSession.EnlistAsync(db, ct);
 
+        // Taken first: it serializes returns of the branch, so "already returned" below cannot go stale.
         string number = await numbers.NextNumberAsync(branch.Id, DocumentTypes.SaleReturn, now, ct);
+        if (await FindPostedAsync(request.ClientRequestId, ct) is { } postedMeanwhile)
+        {
+            await tx.RollbackAsync(ct);
+            return await getReturn.Handle(postedMeanwhile, ct);
+        }
+
+        SalesInvoice? invoice = null;
+        InvoiceRefundState? state = null;
+        Result<List<PreparedLine>> prepared;
+        if (originalInvoiceId is { } invoiceId)
+        {
+            invoice = await db.SalesInvoices.AsNoTracking()
+                .Include(i => i.Lines)
+                .FirstOrDefaultAsync(i => i.Id == invoiceId, ct);
+            if (invoice is null)
+            {
+                return Error.NotFound("sales.invoice_not_found", "الفاتورة الأصلية غير موجودة");
+            }
+
+            if (invoice.BranchId != branch.Id)
+            {
+                return Error.Conflict("sales.return_other_branch", "الفاتورة دي من فرع تاني، سجّل المرتجع من نفس الفرع");
+            }
+
+            customerId ??= invoice.CustomerId;
+            state = await InvoiceRefundState.LoadAsync(db, invoice, ct);
+            prepared = PrepareFromInvoice(request, invoice, state);
+        }
+        else
+        {
+            prepared = await PrepareWithoutInvoiceAsync(request, branch, ct);
+        }
+
+        if (!prepared.IsSuccess)
+        {
+            return prepared.Error!;
+        }
+
+        var lines = prepared.Value!;
+        decimal total = SalesCalculator.RoundMoney(lines.Sum(p => p.LineTotal));
+
+        if (request.RefundMethod == SalesRefundMethods.Credit)
+        {
+            if (customerId is null)
+            {
+                return Error.Validation("sales.customer_required", "رد المبلغ على حساب العميل يتطلب تحديد العميل");
+            }
+        }
+        else if (invoice is not null && state!.CreditPart > 0m)
+        {
+            decimal balance = invoice.CustomerId is { } debtorId
+                ? (await customerCredit.GetByIdsAsync([debtorId], ct)).GetValueOrDefault(debtorId)?.CurrentBalance ?? 0m
+                : 0m;
+            decimal maxCash = state.MaxCashRefund(invoice.Total, balance);
+            if (total > maxCash)
+            {
+                return Error.Conflict(
+                    "sales.refund_exceeds_paid",
+                    $"الفاتورة فيها جزء آجل لسه على العميل. أقصى مبلغ يترد نقدي {maxCash:0.00}، اختار الرد على حساب العميل");
+            }
+        }
 
         var restockRes = await inventory.RestockSaleReturnAsync(
             new RestockSaleReturnCommand(
@@ -372,14 +370,14 @@ public sealed class CreateSalesReturnHandler(
                 returnId,
                 number,
                 now,
-                prepared.Select(p => new RestockSaleReturnLineInput(
+                lines.Select(p => new RestockSaleReturnLineInput(
                     p.ReturnLineId,
                     p.ProductId,
                     p.BatchId,
                     p.QtyBase,
                     p.UnitCostBase,
-                    p.SellPriceForBatch,
-                    p.PriceUnitFactor,
+                    p.BatchSellPrice,
+                    p.BatchPriceUnitFactor,
                     p.Restock)).ToList()),
             ct);
 
@@ -389,23 +387,27 @@ public sealed class CreateSalesReturnHandler(
         }
 
         var batchMap = restockRes.Value!;
-        var entity = new SalesReturn
+        var batchInfo = await inventory.GetBatchInfoAsync(batchMap.Values.Distinct().ToList(), ct);
+
+        db.SalesReturns.Add(new SalesReturn
         {
             Id = returnId,
             TenantId = tenantId,
             BranchId = branch.Id,
             Number = number,
-            OriginalInvoiceId = request.OriginalInvoiceId is { } oi && oi != Guid.Empty ? oi : null,
+            OriginalInvoiceId = originalInvoiceId,
             ShiftId = openShift.Id,
             CashierId = userId,
-            CustomerId = effectiveCustomerId,
+            CustomerId = customerId,
             IssuedAt = now,
             Total = total,
             RefundMethod = request.RefundMethod,
             Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim(),
-            Lines = prepared.Select(p => new SalesReturnLine
+            ClientRequestId = request.ClientRequestId,
+            Lines = lines.Select((p, i) => new SalesReturnLine
             {
                 Id = p.ReturnLineId,
+                LineNo = i + 1,
                 TenantId = tenantId,
                 ReturnId = returnId,
                 OriginalLineId = p.OriginalLineId,
@@ -417,12 +419,10 @@ public sealed class CreateSalesReturnHandler(
                 QtyBase = p.QtyBase,
                 UnitPrice = p.UnitPrice,
                 LineTotal = p.LineTotal,
-                UnitCostBase = p.UnitCostBase,
+                UnitCostBase = p.UnitCostBase ?? batchInfo[batchMap[p.ReturnLineId]].UnitCostBase,
                 Restock = p.Restock,
             }).ToList(),
-        };
-
-        db.SalesReturns.Add(entity);
+        });
         db.Payments.Add(new SalePayment
         {
             TenantId = tenantId,
@@ -438,7 +438,7 @@ public sealed class CreateSalesReturnHandler(
         if (request.RefundMethod == SalesRefundMethods.Credit)
         {
             var creditRes = await customerCredit.CreditSaleReturnAsync(
-                new CreditCustomerReturnCommand(branch.Id, effectiveCustomerId!.Value, total, "sale_return", returnId, now, number),
+                new CreditCustomerReturnCommand(branch.Id, customerId!.Value, total, "sale_return", returnId, now, number),
                 ct);
             if (!creditRes.IsSuccess)
             {
@@ -464,20 +464,148 @@ public sealed class CreateSalesReturnHandler(
         }
 
         await tx.CommitAsync(ct);
+        return await getReturn.Handle(returnId, ct);
+    }
 
-        var lineDtos = prepared.Select(p => new SalesReturnLineDto(
-            p.ReturnLineId, p.OriginalLineId, p.ProductId, p.NameAr, p.NameEn,
-            batchMap[p.ReturnLineId], p.UnitId, p.UnitName, p.UnitFactor,
-            p.Qty, p.QtyBase, p.UnitPrice, p.LineTotal, p.UnitCostBase, p.Restock)).ToList();
+    private static Result<List<PreparedLine>> PrepareFromInvoice(
+        CreateSalesReturnRequest request,
+        SalesInvoice invoice,
+        InvoiceRefundState state)
+    {
+        var lines = new List<PreparedLine>(request.Lines.Count);
+        var returnedBase = new Dictionary<Guid, int>(state.ReturnedBaseByLine);
 
-        return new SalesReturnDetailDto(
-            entity.Id, entity.BranchId, entity.Number, entity.OriginalInvoiceId,
-            entity.ShiftId, entity.CashierId, entity.CustomerId,
-            entity.IssuedAt, entity.Total, entity.RefundMethod, entity.Reason, lineDtos);
+        foreach (var reqLine in request.Lines)
+        {
+            if (reqLine.OriginalLineId is not { } originalLineId)
+            {
+                return Error.Validation("sales.original_line_required", "يجب تحديد سطر الفاتورة الأصلية");
+            }
+
+            var original = invoice.Lines.FirstOrDefault(l => l.Id == originalLineId);
+            if (original is null)
+            {
+                return Error.NotFound("sales.original_line_not_found", "سطر الفاتورة الأصلية غير موجود");
+            }
+
+            if (ToBaseQty(reqLine, original.UnitFactor) is not { } qtyBase)
+            {
+                return Error.Validation("sales.non_integer_base_qty", "كمية المرتجع يجب أن تعادل عددًا صحيحًا من أصغر وحدة");
+            }
+
+            int before = returnedBase.GetValueOrDefault(original.Id, 0);
+            var qtyCheck = ReturnCalculator.ValidateReturnQty(original.QtyBase, before, qtyBase);
+            if (!qtyCheck.IsSuccess)
+            {
+                return qtyCheck.Error!;
+            }
+
+            returnedBase[original.Id] = before + qtyBase;
+            lines.Add(new PreparedLine(
+                NewId.Next(),
+                original.Id,
+                original.ProductId,
+                original.BatchId,
+                original.UnitId,
+                original.UnitFactor,
+                qtyBase,
+                ReturnCalculator.RefundFor(state.PaidByLine[original.Id], original.QtyBase, before, qtyBase),
+                original.UnitCostBase,
+                original.UnitPrice,
+                original.UnitFactor,
+                reqLine.Restock));
+        }
+
+        return lines;
+    }
+
+    private async Task<Result<List<PreparedLine>>> PrepareWithoutInvoiceAsync(
+        CreateSalesReturnRequest request,
+        BranchSummary branch,
+        CancellationToken ct)
+    {
+        var productIds = request.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).Distinct().ToList();
+        if (productIds.Count == 0)
+        {
+            return Error.Validation("sales.product_required", "حدد الصنف والوحدة للمرتجع بدون فاتورة");
+        }
+
+        var products = await catalog.GetProductsByIdsAsync(productIds, ct);
+        var stockMap = await inventory.GetPosStockAsync(branch.Id, productIds, branch.Settings.NearExpiryDays, ct);
+        var lines = new List<PreparedLine>(request.Lines.Count);
+
+        foreach (var reqLine in request.Lines)
+        {
+            if (reqLine.ProductId is not { } pid || !products.TryGetValue(pid, out var prod))
+            {
+                return Error.NotFound("sales.product_not_found", "أحد الأصناف غير موجود");
+            }
+
+            var unit = prod.Units.FirstOrDefault(u => u.Id == reqLine.UnitId)
+                       ?? prod.Units.FirstOrDefault(u => u.Id == prod.PriceUnitId)
+                       ?? prod.Units.FirstOrDefault();
+            if (unit is null)
+            {
+                return Error.Validation("sales.invalid_unit", $"الوحدة غير صالحة للصنف {prod.NameAr}");
+            }
+
+            if (ToBaseQty(reqLine, unit.Factor) is not { } qtyBase)
+            {
+                return Error.Validation("sales.non_integer_base_qty", $"الكمية للصنف {prod.NameAr} يجب أن تعادل عددًا صحيحًا من أصغر وحدة");
+            }
+
+            stockMap.TryGetValue(pid, out var stock);
+            decimal refPrice = stock?.FefoSellPrice ?? prod.OfficialPrice ?? 0m;
+            int refFactor = stock?.FefoPriceUnitFactor ?? prod.PriceUnitFactor;
+            decimal unitPrice = reqLine.UnitPrice is { } explicitPrice
+                ? SalesCalculator.RoundMoney(explicitPrice)
+                : SalesCalculator.ComputeUnitSellPrice(refPrice, refFactor, unit.Factor, branch.Settings.PriceRounding);
+
+            lines.Add(new PreparedLine(
+                NewId.Next(),
+                null,
+                pid,
+                reqLine.BatchId,
+                unit.Id,
+                unit.Factor,
+                qtyBase,
+                SalesCalculator.RoundMoney(unitPrice * qtyBase / unit.Factor),
+                null,
+                refPrice > 0m ? refPrice : unitPrice,
+                refPrice > 0m ? refFactor : unit.Factor,
+                reqLine.Restock));
+        }
+
+        return lines;
+    }
+
+    /// <summary>Quantity in the smallest unit, or null when it is not a whole number of it.</summary>
+    private static int? ToBaseQty(CreateSalesReturnLineRequest line, int unitFactor)
+    {
+        if (line.QtyBase is { } explicitBase)
+        {
+            return explicitBase > 0 ? explicitBase : null;
+        }
+
+        decimal raw = line.Qty * unitFactor;
+        return raw > 0m && raw <= int.MaxValue && raw == decimal.Truncate(raw) ? (int)raw : null;
+    }
+
+    private async Task<Guid?> FindPostedAsync(Guid? clientRequestId, CancellationToken ct)
+    {
+        if (clientRequestId is not { } key || key == Guid.Empty)
+        {
+            return null;
+        }
+
+        return await db.SalesReturns.AsNoTracking()
+            .Where(r => r.ClientRequestId == key)
+            .Select(r => (Guid?)r.Id)
+            .FirstOrDefaultAsync(ct);
     }
 }
 
-public sealed class ListSalesReturnsHandler(SalesDbContext db)
+public sealed class ListSalesReturnsHandler(SalesDbContext db, ICustomerCreditService customers)
 {
     public async Task<PagedResult<SalesReturnListItemDto>> Handle(
         Guid? branchId,
@@ -498,7 +626,8 @@ public sealed class ListSalesReturnsHandler(SalesDbContext db)
         if (!string.IsNullOrWhiteSpace(search))
         {
             string term = search.Trim();
-            query = query.Where(r => r.Number.Contains(term));
+            query = query.Where(r => r.Number.Contains(term)
+                || db.SalesInvoices.Any(i => i.Id == r.OriginalInvoiceId && i.Number.Contains(term)));
         }
 
         int total = await query.CountAsync(ct);
@@ -506,16 +635,31 @@ public sealed class ListSalesReturnsHandler(SalesDbContext db)
             .OrderByDescending(r => r.IssuedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(r => new SalesReturnListItemDto(
-                r.Id, r.BranchId, r.Number, r.OriginalInvoiceId, r.ShiftId,
-                r.IssuedAt, r.Total, r.RefundMethod, r.Lines.Count))
+            .Select(r => new
+            {
+                Item = new SalesReturnListItemDto(
+                    r.Id, r.BranchId, r.Number, r.OriginalInvoiceId, r.ShiftId,
+                    r.IssuedAt, r.Total, r.RefundMethod, r.Lines.Count,
+                    db.SalesInvoices.Where(i => i.Id == r.OriginalInvoiceId).Select(i => i.Number).FirstOrDefault(),
+                    null),
+                r.CustomerId,
+            })
             .ToListAsync(ct);
+        var names = await customers.GetByIdsAsync(
+            items.Where(x => x.CustomerId.HasValue).Select(x => x.CustomerId!.Value).Distinct().ToList(), ct);
 
-        return new PagedResult<SalesReturnListItemDto>(items, total, page, pageSize);
+        return new PagedResult<SalesReturnListItemDto>(
+            items.Select(x => x.CustomerId is { } cid ? x.Item with { CustomerName = names.GetValueOrDefault(cid)?.Name } : x.Item).ToList(),
+            total, page, pageSize);
     }
 }
 
-public sealed class GetSalesReturnHandler(SalesDbContext db, ICatalogLookup catalog)
+public sealed class GetSalesReturnHandler(
+    SalesDbContext db,
+    ICatalogLookup catalog,
+    IInventoryPoster inventory,
+    ICustomerCreditService customers,
+    IUserDirectory users)
 {
     public async Task<Result<SalesReturnDetailDto>> Handle(Guid id, CancellationToken ct)
     {
@@ -529,18 +673,29 @@ public sealed class GetSalesReturnHandler(SalesDbContext db, ICatalogLookup cata
         }
 
         var products = await catalog.GetProductsByIdsAsync(ret.Lines.Select(l => l.ProductId).Distinct().ToList(), ct);
-        var lines = ret.Lines.Select(l =>
+        var batches = await inventory.GetBatchInfoAsync(ret.Lines.Select(l => l.BatchId).Distinct().ToList(), ct);
+        var lines = ret.Lines.OrderBy(l => l.LineNo).Select(l =>
         {
             products.TryGetValue(l.ProductId, out var p);
+            batches.TryGetValue(l.BatchId, out var batch);
             var u = p?.Units.FirstOrDefault(x => x.Id == l.UnitId);
             return new SalesReturnLineDto(
                 l.Id, l.OriginalLineId, l.ProductId, p?.NameAr ?? "-", p?.NameEn ?? "-",
                 l.BatchId, l.UnitId, u?.Name ?? "-", l.UnitFactor,
-                l.Qty, l.QtyBase, l.UnitPrice, l.LineTotal, l.UnitCostBase, l.Restock);
+                l.Qty, l.QtyBase, l.UnitPrice, l.LineTotal, l.UnitCostBase, l.Restock, batch?.BatchNo, batch?.ExpiryDate);
         }).ToList();
+
+        string? invoiceNumber = ret.OriginalInvoiceId is { } invoiceId
+            ? await db.SalesInvoices.AsNoTracking().Where(i => i.Id == invoiceId).Select(i => i.Number).FirstOrDefaultAsync(ct)
+            : null;
+        string? customerName = ret.CustomerId is { } customerId
+            ? (await customers.GetByIdsAsync([customerId], ct)).GetValueOrDefault(customerId)?.Name
+            : null;
+        string? cashierName = (await users.GetUserFullNamesAsync([ret.CashierId], ct)).GetValueOrDefault(ret.CashierId);
 
         return new SalesReturnDetailDto(
             ret.Id, ret.BranchId, ret.Number, ret.OriginalInvoiceId, ret.ShiftId, ret.CashierId,
-            ret.CustomerId, ret.IssuedAt, ret.Total, ret.RefundMethod, ret.Reason, lines);
+            ret.CustomerId, ret.IssuedAt, ret.Total, ret.RefundMethod, ret.Reason, lines,
+            invoiceNumber, customerName, cashierName);
     }
 }

@@ -131,6 +131,29 @@ internal sealed class CustomerCreditService(
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+        return await ToSummariesAsync(rows, cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, CustomerCreditSummary>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> customerIds,
+        CancellationToken cancellationToken)
+    {
+        if (customerIds.Count == 0)
+        {
+            return new Dictionary<Guid, CustomerCreditSummary>();
+        }
+
+        await sqlSession.EnlistAsync(db, cancellationToken);
+        var rows = await db.Customers.AsNoTracking()
+            .Where(c => customerIds.Contains(c.Id))
+            .ToListAsync(cancellationToken);
+        return (await ToSummariesAsync(rows, cancellationToken)).ToDictionary(c => c.Id);
+    }
+
+    private async Task<IReadOnlyList<CustomerCreditSummary>> ToSummariesAsync(
+        IReadOnlyList<Customer> rows,
+        CancellationToken cancellationToken)
+    {
         if (rows.Count == 0)
         {
             return [];

@@ -22,6 +22,9 @@ public sealed class SalesInvoice : BranchEntity
     public int PrintedCount { get; set; }
     public string? EReceiptUuid { get; set; }
 
+    /// <summary>Sent by the screen once per checkout, so a double click or a retry cannot post twice. Local to the node.</summary>
+    public Guid? ClientRequestId { get; set; }
+
     public ICollection<SalesInvoiceLine> Lines { get; set; } = [];
     public ICollection<SalePayment> Payments { get; set; } = [];
 }

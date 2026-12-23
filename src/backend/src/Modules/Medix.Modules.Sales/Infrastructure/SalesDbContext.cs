@@ -47,6 +47,10 @@ internal sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<Sales
             .HasFilter("is_deleted = 0");
         builder.HasIndex(i => new { i.BranchId, i.IssuedAt });
         builder.HasIndex(i => i.ShiftId);
+        builder.HasIndex(i => i.CustomerId);
+        builder.HasIndex(i => new { i.TenantId, i.ClientRequestId })
+            .IsUnique()
+            .HasFilter("client_request_id IS NOT NULL");
 
         builder.HasMany(i => i.Lines)
             .WithOne()
@@ -121,6 +125,9 @@ internal sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesR
         builder.HasIndex(r => new { r.BranchId, r.IssuedAt });
         builder.HasIndex(r => r.OriginalInvoiceId);
         builder.HasIndex(r => r.ShiftId);
+        builder.HasIndex(r => new { r.TenantId, r.ClientRequestId })
+            .IsUnique()
+            .HasFilter("client_request_id IS NOT NULL");
 
         builder.HasMany(r => r.Lines)
             .WithOne()

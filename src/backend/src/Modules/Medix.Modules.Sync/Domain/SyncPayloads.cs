@@ -643,4 +643,5 @@ public sealed record SalesReturnPayload(
     Guid? UpdatedBy,
     bool IsDeleted,
     Guid? OriginNodeId,
-    IReadOnlyList<SalesReturnLinePayload> Lines);
+    IReadOnlyList<SalesReturnLinePayload> Lines,
+    IReadOnlyList<SalePaymentPayload>? Payments = null);

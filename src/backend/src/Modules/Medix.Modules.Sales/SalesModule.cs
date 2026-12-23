@@ -21,6 +21,7 @@ public static class SalesModule
 
         services.AddScoped<PosProductSearchHandler>();
         services.AddScoped<CreateSaleHandler>();
+        services.AddScoped<SalesInvoiceSearch>();
         services.AddScoped<ListSalesInvoicesHandler>();
         services.AddScoped<GetSaleInvoiceHandler>();
         services.AddScoped<GetReceiptDataHandler>();
@@ -54,8 +55,8 @@ public static class SalesModule
             .WithValidation<CreateSaleRequest>()
             .WithName("CreateSaleInvoice");
 
-        group.MapGet("/invoices", async (Guid? branchId, Guid? shiftId, string? search, int? page, int? pageSize, ListSalesInvoicesHandler handler, CancellationToken ct) =>
-                TypedResults.Ok(await handler.Handle(branchId, shiftId, search, page ?? 1, pageSize ?? 50, ct)))
+        group.MapGet("/invoices", async (Guid? branchId, Guid? shiftId, string? search, DateOnly? from, DateOnly? to, int? page, int? pageSize, ListSalesInvoicesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, shiftId, search, page ?? 1, pageSize ?? 50, ct, from, to)))
             .WithName("ListSalesInvoices");
 
         group.MapGet("/invoices/{id:guid}", async (Guid id, GetSaleInvoiceHandler handler, CancellationToken ct) =>
