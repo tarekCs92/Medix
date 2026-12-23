@@ -37,10 +37,16 @@ Readex Pro (Google Fonts), Arabic + Latin. Titles 600–700; body 400 / 16px; ta
 
 ## POS UX rules
 - Keyboard first; barcode input always focused after each action.
-- Shortcuts (proposal): F2 search product, F4 change unit, F6 discount, F8 hold cart, F9 customer, F10/Enter pay, Esc cancel line.
-- Show per line: name, unit, batch expiry badge (warning/danger colors), qty, price, total.
+- Shortcuts: F2 search, ↑↓ pick line, +/- qty, Del remove, F3 qty, F4 unit, F6 discount, F7 customer, F8 hold, F9 return, F10 checkout, Esc close. `3*` before a name or barcode = quantity 3.
+- Stock is always shown in packs ("4 علبة + 1 شريط"), in search results and on each line; amber when low or near expiry, red when out.
+- Show per line: name, unit, batch/expiry (choosable), qty, price, total. When a quantity spans two prices, say so on the line.
+- Search order: exact code, names starting with the text (even if out of stock), then what is in stock.
+- Out of stock → offer alternatives and "add to shortage notebook" in the same message.
+- Never lose a cart: autosaved draft, holding again replaces the held copy, clear can be undone.
+- Returns: one search box (receipt barcode, short number, customer, phone, item) → pick quantities → done, with "exchange" as the next step.
+- Scripts: `wwwroot/js/pos.js`, `returns.js`, shared helpers in `site.js` (`window.Medix`); page data comes from a JSON config block in the view.
 - Offline badge always visible in header: online / offline + pending sync count + last sync time.
 - Scan → line visible < 150 ms; payment → print < 1 s.
 
 ## Receipt (80mm)
-Pharmacy logo + name + branch + phone, number, date/time, cashier, lines (name, qty × unit, price, total), discount, total, paid, change, footer text, "Powered by Medix". Arabic-first.
+Pharmacy logo + name + branch + phone, number, date/time, cashier, lines (name, qty × unit, price, total), discount, total, paid, change, footer text, Code 128 barcode of the invoice number (`Code128SvgGenerator`, shared with the Print Agent), "Powered by Medix". Arabic-first.

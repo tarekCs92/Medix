@@ -66,7 +66,7 @@
                 {
                     <tr>
                         <td class="fw-semibold"><bdi>@p.Number</bdi></td>
-                        <td class="small">@p.ReceivedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(p.ReceivedAt).ToString("yyyy-MM-dd HH:mm")</td>
                         <td>@p.CustomerName</td>
                         <td>@p.Method</td>
                         <td class="fw-bold text-success">@p.Amount.ToString("0.00")</td>

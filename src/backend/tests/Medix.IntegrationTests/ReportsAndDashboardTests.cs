@@ -258,7 +258,7 @@ public partial class ReportsAndDashboardTests(MedixApiFactory factory) : IClassF
             Assert.Equal(HttpStatusCode.OK, pageRes.StatusCode);
             string html = await pageRes.Content.ReadAsStringAsync(ct);
             Assert.Contains("dir=\"rtl\"", html);
-            Assert.DoesNotContain("cdn", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("cdn.", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
         }
     }

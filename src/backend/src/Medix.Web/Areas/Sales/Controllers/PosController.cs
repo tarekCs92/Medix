@@ -1,6 +1,8 @@
 using Medix.Infrastructure.Auth;
 using Medix.Modules.Customers.Contracts;
+using Medix.Modules.Customers.Features;
 using Medix.Modules.Identity.Contracts;
+using Medix.Modules.Inventory.Features;
 using Medix.Modules.Sales.Domain;
 using Medix.Modules.Sales.Features;
 using Medix.Modules.Treasury.Features;
@@ -26,6 +28,8 @@ public sealed class PosController(
     IPrintJobDispatcher printDispatcher,
     ICustomerCreditService customers,
     DrugAlternativesService alternatives,
+    CreateCustomerHandler createCustomer,
+    AddShortageNoteHandler addShortage,
     ITenantContext context) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -50,6 +54,9 @@ public sealed class PosController(
         ViewBag.MaxDiscountPercent = maxDiscountPct;
         ViewBag.CanPriceOverride = context.HasPermission(Permissions.SalesPriceOverride);
         ViewBag.CanCredit = context.HasPermission(Permissions.CustomersCredit);
+        ViewBag.CanReturn = context.HasPermission(Permissions.SalesReturn);
+        ViewBag.CanAddCustomer = context.HasPermission(Permissions.CustomersManage);
+        ViewBag.UserId = context.UserId;
         return View();
     }
 
@@ -58,6 +65,42 @@ public sealed class PosController(
     {
         var items = await searchProducts.Handle(null, q ?? "", limit, ct);
         return Json(items);
+    }
+
+    /// <summary>Fresh price and stock for the products already in the cart.</summary>
+    [HttpPost]
+    public async Task<IActionResult> Refresh([FromBody] IReadOnlyList<Guid> productIds, CancellationToken ct) =>
+        Json(await searchProducts.GetByIdsAsync(null, productIds ?? [], ct));
+
+    [HttpPost]
+    public async Task<IActionResult> AddShortage([FromBody] AddShortageNoteRequest request, CancellationToken ct)
+    {
+        var result = await addShortage.Handle(request, ct);
+        return result.IsSuccess
+            ? Json(new { count = result.Value })
+            : BadRequest(new { code = result.Error!.Code, error = result.Error.Message });
+    }
+
+    /// <summary>Name and phone only; credit terms stay on the customer screen.</summary>
+    [HttpPost]
+    [HasPermission(Permissions.CustomersManage)]
+    public async Task<IActionResult> AddCustomer([FromBody] QuickCustomerRequest request, CancellationToken ct)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Name))
+        {
+            return BadRequest(new { error = "اكتب اسم العميل" });
+        }
+
+        if (request.Name.Trim().Length > 120 || request.Phone?.Trim().Length > 32)
+        {
+            return BadRequest(new { error = "الاسم أو رقم الموبايل أطول من المسموح" });
+        }
+
+        var result = await createCustomer.Handle(
+            new CreateCustomerRequest(null, request.Name, request.Phone, null, null, false, null, 0m, null, true), ct);
+        return result.IsSuccess
+            ? Json(new { result.Value!.Id, result.Value.Name, result.Value.Phone, allowCredit = false, currentBalance = 0m })
+            : BadRequest(new { code = result.Error!.Code, error = result.Error.Message });
     }
 
     [HttpGet]
@@ -168,8 +211,14 @@ public sealed class PosController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> Receipt(Guid id, bool autoprint = false, CancellationToken ct = default)
+    public async Task<IActionResult> Receipt(Guid id, bool autoprint = false, bool embed = false, CancellationToken ct = default)
     {
+        if (embed)
+        {
+            // The sell screen prints through a hidden frame of its own origin; every other page stays DENY.
+            Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        }
+
         var result = await getReceipt.Handle(id, ct);
         if (!result.IsSuccess)
         {
@@ -185,5 +234,7 @@ public sealed class PosController(
         return View(result.Value);
     }
 }
+
+public sealed record QuickCustomerRequest(string Name, string? Phone);
 
 public sealed record PrintInvoiceToAgentRequest(Guid InvoiceId, string TerminalName, string? PrinterName);

@@ -60,7 +60,7 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)")
+                        .HasColumnType("nvarchar(max)")
                         .HasColumnName("payload")
                         .UseCollation("Arabic_100_CI_AI");
 

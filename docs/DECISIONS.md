@@ -55,3 +55,12 @@ Docs Claude reads often (CLAUDE.md, ARCHITECTURE, SYNC, database/*, DECISIONS, U
 
 ## ADR-016 Native Edge Windows Service, Express-safe local backups, and safe auto-update · accepted (user decision) · 2026-12-21
 Approved adding `Microsoft.Extensions.Hosting.WindowsServices` (`10.0.16`) so `Medix.Web` runs natively as the `MedixEdge` Windows Service (`ContentRootPath = AppContext.BaseDirectory` when hosted as a service). Daily local backups use `BACKUP DATABASE ... WITH INIT` without `COMPRESSION` (SQL Server Express compatibility) plus a `.sha256` sidecar and retention pruning. Edge auto-updates download from Cloud `/api/sync/releases/*` (strict filename allowlist against path traversal), verify SHA-256, and refuse to apply while any shift is open.
+
+## ADR-017 App locks for stock, shifts and request ids · accepted · 2026-12-23
+Read-then-write checks (stock left, one open shift, already posted?) take `sp_getapplock` inside the shared transaction (`ISharedSqlSession.AcquireLockAsync`), not serializable isolation: short, named, no deadlock-prone range locks. Sales and returns carry a `client_request_id` made by the screen; a resend (double click, dropped LAN) returns the first document. `ExpectedTotal` makes the server refuse (409) a total the cashier did not see.
+
+## ADR-018 Refund what was paid · accepted · 2026-12-23
+Invoice discount and rounding are spread over the lines without losing a piaster, and a refund is the line's paid share, never list price. Cash/card refunds are capped at the paid part of the invoice; the unpaid credit part goes back to the customer's account.
+
+## ADR-019 Single-writer guard in the numbering service · accepted · 2026-12-23
+ADR-006 was only a convention. Every posted document asks `IDocumentNumberGenerator` for a number, so the check lives there and new modules get it for free.

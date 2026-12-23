@@ -199,7 +199,7 @@
                 @foreach (var m in Model.Movements)
                 {
                     <tr>
-                        <td class="small">@m.OccurredAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(m.OccurredAt).ToString("yyyy-MM-dd HH:mm")</td>
                         <td>@TypeLabel(m.Type)</td>
                         <td>
                             <span class="badge text-bg-light border">

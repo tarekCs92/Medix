@@ -19,8 +19,16 @@
         canPriceOverride,
         canCredit,
         isRtl = L.IsRtl,
+        canReturn = ViewBag.CanReturn is true,
+        canAddCustomer = ViewBag.CanAddCustomer is true,
+        allowNegativeStock = branch?.Settings.AllowNegativeStock ?? false,
+        draftKey = $"medix.pos.cart.{ViewBag.UserId}.{branch?.Id}",
+        heldCarts = heldCarts.Select(h => new { h.Id, h.Label, h.Payload }),
         searchUrl = Url.Action("Search", "Pos", new { area = "Sales" }),
+        refreshUrl = Url.Action("Refresh", "Pos", new { area = "Sales" }),
+        shortageUrl = Url.Action("AddShortage", "Pos", new { area = "Sales" }),
         searchCustomersUrl = Url.Action("SearchCustomers", "Pos", new { area = "Sales" }),
+        addCustomerUrl = Url.Action("AddCustomer", "Pos", new { area = "Sales" }),
         alternativesUrl = Url.Action("Alternatives", "Pos", new { area = "Sales" }),
         checkoutUrl = Url.Action("Checkout", "Pos", new { area = "Sales" }),
         holdUrl = Url.Action("HoldCart", "Pos", new { area = "Sales" }),
@@ -29,24 +37,7 @@
         printAgentUrl = Url.Action("PrintToAgent", "Pos", new { area = "Sales" }),
         drawerUrl = Url.Action("OpenDrawer", "Pos", new { area = "Sales" }),
         receiptBaseUrl = Url.Action("Receipt", "Pos", new { area = "Sales" }),
-        msgEmptyCart = L.Pick("السلة فارغة — امسح باركود أو ابحث عن صنف", "Cart is empty — scan a barcode or search"),
-        msgNotFound = L.Pick("لم يتم العثور على الصنف", "Product not found"),
-        msgNearExpiry = L.Pick("قرب انتهاء", "Near expiry"),
-        msgNoStock = L.Pick("نفد", "Out"),
-        msgSaved = L.Pick("تم حفظ الفاتورة رقم ", "Saved invoice "),
-        msgHeld = L.Pick("تم تعليق الفاتورة", "Cart held"),
-        msgDrawerSent = L.Pick("تم إرسال أمر فتح الدرج", "Drawer command sent"),
-        msgSelectTerminal = L.Pick("اختر جهاز Print Agent متصل أولًا", "Select a connected Print Agent terminal first"),
-        msgHoldLabel = L.Pick("اسم اختياري للفاتورة المعلقة:", "Optional label for held cart:"),
-        msgOpenShiftFirst = L.Pick("افتح وردية أولًا لإتمام البيع", "Open a shift first to complete sales"),
-        msgSelectCustomer = L.Pick("اختر العميل للبيع الآجل", "Select a customer for credit sale"),
-        msgNoHeld = L.Pick("لا توجد فواتير معلقة", "No held carts"),
-        msgChange = L.Pick("الباقي للعميل", "Change Due"),
-        msgShort = L.Pick("المتبقي للسداد", "Remaining Due"),
-        msgCurrency = L.Pick("ج.م", "EGP"),
-        msgAlt = L.Pick("بدائل", "Alt"),
-        msgAddCart = L.Pick("+ للسلة", "+ Add"),
-        msgNoAlt = L.Pick("لا توجد نتائج مطابقة", "No matching alternatives"),
+        returnUrl = Url.Action("Create", "Returns", new { area = "Sales" }),
     };
 }
 
@@ -101,6 +92,12 @@
         <button type="button" class="btn btn-sm btn-outline-dark" id="btn-open-drawer" title="@L.Pick("فتح الدرج", "Open cash drawer")">
             <i class="bi bi-inbox"></i>
         </button>
+        @if (ViewBag.CanReturn is true)
+        {
+            <a asp-area="Sales" asp-controller="Returns" asp-action="Create" class="btn btn-sm btn-outline-danger">
+                <i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع (F9)", "Return (F9)")
+            </a>
+        }
         <button type="button" class="btn btn-sm btn-outline-primary" id="btn-open-alt">
             <i class="bi bi-arrow-left-right me-1"></i>@L.Pick("بدائل", "Alt")
         </button>
@@ -119,9 +116,16 @@
             <div class="input-group">
                 <span class="input-group-text bg-white"><i class="bi bi-upc-scan text-primary"></i></span>
                 <input type="text" id="pos-search" class="form-control pos-search-input" autocomplete="off"
-                       placeholder="@L.Pick("امسح الباركود أو ابحث بالاسم أو المادة الفعالة (F2)", "Scan barcode or search by name / active ingredient (F2)")" />
+                       placeholder="@L.Pick("امسح الباركود أو اكتب الاسم أو المادة الفعالة (F2)، و3* قبل الاسم معناها 3", "Scan or type a name / ingredient (F2); 3* first means three")" />
             </div>
-            <div id="pos-search-results" class="list-group pos-search-dropdown d-none"></div>
+            <div id="pos-search-results" class="list-group pos-search-dropdown d-none" role="listbox"></div>
+        </div>
+        <div id="pos-alert" class="alert d-none m-2 py-2 small" role="status"></div>
+        <div id="exchange-bar" class="pos-exchange-bar d-none">
+            <i class="bi bi-arrow-repeat"></i>
+            <span id="exchange-text"></span>
+            <strong id="exchange-diff" class="ms-auto"></strong>
+            <button type="button" class="btn-close btn-sm" id="exchange-clear" aria-label="@L.Pick("إخفاء", "Dismiss")"></button>
         </div>
 
         <div class="pos-cart-scroll">
@@ -130,33 +134,29 @@
                     <tr>
                         <th style="width: 34px;" class="text-center">#</th>
                         <th>@L.Pick("الصنف", "Product")</th>
-                        <th style="width: 135px;">@L.Pick("الوحدة (F4)", "Unit (F4)")</th>
+                        <th style="width: 115px;">@L.Pick("الوحدة (F4)", "Unit (F4)")</th>
                         <th style="width: 110px;" class="text-center">@L.Pick("الكمية", "Qty")</th>
                         <th style="width: 90px;" class="text-end">@L.Pick("السعر", "Price")</th>
                         <th style="width: 72px;" class="text-end">@L.Pick("خصم %", "Disc %")</th>
                         <th style="width: 95px;" class="text-end">@L.Pick("الإجمالي", "Total")</th>
-                        <th style="width: 36px;"></th>
+                        <th style="width: 58px;"></th>
                     </tr>
                 </thead>
                 <tbody id="pos-cart-body">
-                    <tr id="pos-empty-row">
-                        <td colspan="8" class="text-center text-secondary py-5">
-                            <i class="bi bi-upc-scan d-block fs-2 mb-2 opacity-50"></i>
-                            @L.Pick("السلة فارغة — امسح باركود أو ابحث عن صنف", "Cart is empty — scan a barcode or search")
-                        </td>
-                    </tr>
                 </tbody>
             </table>
         </div>
 
         <div class="pos-shortcuts">
             <span><kbd>F2</kbd> @L.Pick("بحث", "Search")</span>
-            <span><kbd>↑↓</kbd> @L.Pick("تنقل", "Navigate")</span>
+            <span><kbd>↑↓</kbd> <kbd>+</kbd> <kbd>-</kbd> <kbd>Del</kbd> @L.Pick("السطر المحدد", "Selected line")</span>
+            <span><kbd>F3</kbd> @L.Pick("الكمية", "Qty")</span>
             <span><kbd>F4</kbd> @L.Pick("الوحدة", "Unit")</span>
             <span><kbd>F6</kbd> @L.Pick("خصم", "Discount")</span>
+            <span><kbd>F7</kbd> @L.Pick("العميل", "Customer")</span>
             <span><kbd>F8</kbd> @L.Pick("تعليق", "Hold")</span>
-            <span><kbd>F10</kbd> @L.Pick("تأكيد وحفظ", "Checkout")</span>
-            <span><kbd>Esc</kbd> @L.Pick("إغلاق", "Close")</span>
+            <span><kbd>F9</kbd> @L.Pick("مرتجع", "Return")</span>
+            <span><kbd>F10</kbd> @L.Pick("تأكيد", "Checkout")</span>
         </div>
     </div>
 
@@ -174,6 +174,35 @@
         </div>
 
         <div class="pos-register-body">
+            <div id="last-sale" class="pos-last-sale d-none">
+                <div class="pos-last-sale-info">
+                    <span class="small">@L.Pick("آخر فاتورة", "Last sale") <bdi id="last-sale-number"></bdi> · <span id="last-sale-total"></span></span>
+                    <span class="pos-last-sale-change">@L.Pick("الباقي", "Change") <strong id="last-sale-change"></strong></span>
+                </div>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-light border flex-fill" id="last-sale-print"><i class="bi bi-printer me-1"></i>@L.Pick("طباعة تاني", "Reprint")</button>
+                    @if (ViewBag.CanReturn is true)
+                    {
+                        <button type="button" class="btn btn-sm btn-light border flex-fill" id="last-sale-return"><i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع", "Return")</button>
+                    }
+                </div>
+            </div>
+
+            <div class="pos-customer">
+                <div id="pos-customer-pick">
+                    <input type="text" id="pos-customer-search" class="form-control form-control-sm" autocomplete="off"
+                           placeholder="@L.Pick("العميل: اسم أو موبايل (F7)", "Customer: name or phone (F7)")" />
+                    <div id="pos-customer-results" class="list-group pos-customer-dropdown d-none"></div>
+                </div>
+                <div id="pos-customer-card" class="pos-customer-card d-none">
+                    <div class="min-w-0">
+                        <div class="fw-semibold small text-truncate" id="pos-customer-name"></div>
+                        <div class="small" id="pos-customer-info"></div>
+                    </div>
+                    <button type="button" class="btn-close btn-sm" id="pos-customer-clear" aria-label="@L.Pick("إزالة العميل", "Remove customer")"></button>
+                </div>
+            </div>
+
             <div class="pos-sum-row">
                 <span class="text-secondary">@L.Pick("الإجمالي الفرعي", "Subtotal")</span>
                 <span class="fw-semibold" id="sum-subtotal">0.00</span>
@@ -183,6 +212,10 @@
                 <input type="number" step="0.5" min="0" max="@maxDiscountPct" value="0" id="pos-inv-discount"
                        class="form-control form-control-sm text-end" style="width: 82px;"
                        @(maxDiscountPct <= 0 ? "disabled" : "") />
+            </div>
+            <div class="pos-sum-row d-none" id="row-discount">
+                <span class="text-secondary">@L.Pick("إجمالي الخصم", "Total discount")</span>
+                <span id="sum-discount">0.00</span>
             </div>
             <div class="pos-sum-row d-none" id="row-tax">
                 <span class="text-secondary">@L.Pick("الضريبة", "Tax")</span>
@@ -226,15 +259,9 @@
             </div>
 
             <!-- Credit Pane -->
-            @if (canCredit)
-            {
-                <div id="pane-credit" class="pay-pane d-none">
-                    <label class="form-label small text-secondary mb-1">@L.Pick("العميل", "Customer")</label>
-                    <select id="pay-credit-customer" class="form-select form-select-sm pos-customer-select">
-                        <option value="">@L.Pick("اختر العميل...", "Select customer...")</option>
-                    </select>
-                </div>
-            }
+            <div id="pane-credit" class="pay-pane d-none small text-secondary">
+                @L.Pick("الإجمالي هيتسجل على حساب العميل المختار فوق.", "The total goes on the account of the customer selected above.")
+            </div>
 
             <!-- Split Pane -->
             <div id="pane-split" class="pay-pane d-none">
@@ -257,15 +284,9 @@
                     </div>
                     @if (canCredit)
                     {
-                        <div class="col-5">
+                        <div class="col-6">
                             <label class="form-label small text-secondary mb-0">@L.Pick("آجل", "Credit")</label>
                             <input type="number" step="0.01" min="0" id="split-credit" class="form-control form-control-sm text-end" value="0" />
-                        </div>
-                        <div class="col-7">
-                            <label class="form-label small text-secondary mb-0">@L.Pick("العميل", "Customer")</label>
-                            <select id="split-customer" class="form-select form-select-sm pos-customer-select">
-                                <option value="">@L.Pick("اختر...", "Select...")</option>
-                            </select>
                         </div>
                     }
                 </div>
@@ -290,8 +311,6 @@
                     </button>
                 </div>
             </div>
-
-            <div id="pos-alert" class="alert d-none mb-0 py-2 small"></div>
         </div>
     </div>
 </div>
@@ -335,22 +354,7 @@
             </div>
             <div class="modal-body p-0">
                 <div class="list-group list-group-flush" id="held-carts-list">
-                    @if (heldCarts.Count == 0)
-                    {
-                        <div class="text-center text-secondary py-4 small" id="held-empty-msg">@L.Pick("لا توجد فواتير معلقة", "No held carts")</div>
-                    }
-                    @foreach (var h in heldCarts)
-                    {
-                        <div class="list-group-item d-flex justify-content-between align-items-center py-2" data-held-id="@h.Id">
-                            <button type="button" class="btn btn-link btn-sm text-start p-0 text-decoration-none btn-resume-held"
-                                    data-held-id="@h.Id" data-payload="@h.Payload">
-                                <i class="bi bi-play-circle me-1"></i>@h.Label
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 btn-delete-held" data-held-id="@h.Id">
-                                <i class="bi bi-x"></i>
-                            </button>
-                        </div>
-                    }
+                    <div class="text-center text-secondary py-4 small" id="held-empty-msg">@L.Pick("لا توجد فواتير معلقة", "No held carts")</div>
                 </div>
             </div>
         </div>
@@ -380,660 +384,29 @@
     </div>
 </div>
 
+<!-- New Customer Modal -->
+<div class="modal fade" id="customerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <form class="modal-content" id="new-customer-form">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold">@L.Pick("عميل جديد", "New Customer")</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L.Pick("إغلاق", "Close")"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label small fw-semibold" for="new-customer-name">@L.Pick("الاسم", "Name")</label>
+                <input type="text" id="new-customer-name" class="form-control mb-2" maxlength="120" required />
+                <label class="form-label small fw-semibold" for="new-customer-phone">@L.Pick("الموبايل", "Phone")</label>
+                <input type="tel" id="new-customer-phone" class="form-control" maxlength="32" dir="ltr" />
+                <div id="new-customer-error" class="text-danger small mt-2"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="submit" class="btn btn-sm btn-primary fw-semibold">@L.Pick("حفظ واختيار", "Save & Select")</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
-    <script>
-        $(function () {
-            var cfg = @Html.Raw(JsonSerializer.Serialize(posConfig));
-            var cart = [];
-            var activeHeldId = null;
-            var selectedIdx = -1;
-            var payMode = 'cash';
-            var cashEdited = false;
-            var customersLoaded = false;
-            var searchTimer = null;
-            var searchItems = [];
-            var activeResultIdx = -1;
-            var TERMINAL_KEY = 'medix.print.terminal';
-            var heldModalEl = document.getElementById('heldModal');
-            var heldModal = new bootstrap.Modal(heldModalEl);
-            var altModal = new bootstrap.Modal(document.getElementById('altModal'));
-
-            var savedTerminal = localStorage.getItem(TERMINAL_KEY);
-            if (savedTerminal && $('#pos-terminal option[value="' + CSS.escape(savedTerminal) + '"]').length) {
-                $('#pos-terminal').val(savedTerminal);
-            }
-            $('#pos-terminal').on('change', function () {
-                localStorage.setItem(TERMINAL_KEY, $(this).val() || '');
-            });
-
-            function showAlert(msg, kind) {
-                var $a = $('#pos-alert');
-                $a.removeClass('d-none alert-success alert-danger alert-warning')
-                  .addClass('alert-' + (kind || 'success'))
-                  .text(msg);
-                setTimeout(function () { $a.addClass('d-none'); }, 4500);
-            }
-
-            function roundMoney(v) { return Math.round((v + Number.EPSILON) * 100) / 100; }
-            function roundToStep(v, step) {
-                if (!step || step <= 0) return roundMoney(v);
-                return roundMoney(Math.round(v / step) * step);
-            }
-
-            function computeTotals() {
-                var subtotal = 0, lineDisc = 0, tax = 0;
-                cart.forEach(function (item) {
-                    var unit = item.units.find(function (u) { return u.unitId === item.unitId; }) || item.units[0];
-                    var price = item.priceOverride != null ? item.priceOverride : unit.sellPrice;
-                    var gross = roundMoney(item.qty * price);
-                    var disc = roundMoney(gross * (item.discountPct || 0) / 100);
-                    var net = roundMoney(gross - disc);
-                    var t = roundMoney(net * (item.taxRate || 0) / 100);
-                    subtotal += gross;
-                    lineDisc += disc;
-                    tax += t;
-                });
-                subtotal = roundMoney(subtotal);
-                var invDiscPct = parseFloat($('#pos-inv-discount').val()) || 0;
-                if (invDiscPct > cfg.maxDiscountPct) { invDiscPct = cfg.maxDiscountPct; $('#pos-inv-discount').val(invDiscPct); }
-                var invDisc = roundMoney((subtotal - lineDisc) * invDiscPct / 100);
-                var rawTotal = roundMoney(subtotal - lineDisc - invDisc + tax);
-                var total = roundToStep(rawTotal, cfg.priceRounding);
-                var rounding = roundMoney(total - rawTotal);
-                return { subtotal: subtotal, totalDisc: roundMoney(lineDisc + invDisc), tax: roundMoney(tax), rounding: rounding, total: total };
-            }
-
-            function updateChangeBar() {
-                var due = computeTotals().total;
-                var diff = 0;
-                if (payMode === 'cash') {
-                    var tendered = parseFloat($('#pay-cash-tendered').val()) || 0;
-                    diff = roundMoney(tendered - due);
-                } else if (payMode === 'split') {
-                    var sum = (parseFloat($('#split-cash').val()) || 0)
-                        + (parseFloat($('#split-card').val()) || 0)
-                        + (parseFloat($('#split-wallet').val()) || 0)
-                        + (parseFloat($('#split-credit').val()) || 0);
-                    diff = roundMoney(sum - due);
-                } else {
-                    diff = 0;
-                }
-
-                var isShort = diff < 0 && due > 0;
-                $('#change-bar').toggleClass('is-short', isShort);
-                $('#change-label').text(isShort ? cfg.msgShort : cfg.msgChange);
-                $('#change-value').text(Math.abs(diff).toFixed(2));
-            }
-
-            function loadCustomers() {
-                if (!cfg.canCredit || customersLoaded) return;
-                $.getJSON(cfg.searchCustomersUrl, { limit: 50 }).done(function (list) {
-                    customersLoaded = true;
-                    $('.pos-customer-select').each(function () {
-                        var $sel = $(this);
-                        var prev = $sel.val();
-                        $sel.find('option:not(:first)').remove();
-                        (list || []).forEach(function (c) {
-                            var label = c.name + (c.allowCredit ? ' (' + c.currentBalance.toFixed(2) + ')' : '');
-                            $sel.append($('<option>').val(c.id).text(label));
-                        });
-                        if (prev) $sel.val(prev);
-                    });
-                });
-            }
-
-            $('.pos-pay-tab').on('click', function () {
-                payMode = $(this).data('mode');
-                $('.pos-pay-tab').removeClass('active');
-                $(this).addClass('active');
-                $('.pay-pane').addClass('d-none');
-                $('#pane-' + payMode).removeClass('d-none');
-                if (payMode === 'credit' || payMode === 'split') loadCustomers();
-                if (payMode === 'split' && (parseFloat($('#split-cash').val()) || 0) === 0 && (parseFloat($('#split-card').val()) || 0) === 0) {
-                    $('#split-cash').val(computeTotals().total.toFixed(2));
-                }
-                updateChangeBar();
-            });
-
-            $('#pay-cash-tendered').on('input', function () {
-                cashEdited = true;
-                updateChangeBar();
-            });
-
-            $('#split-cash, #split-card, #split-wallet, #split-credit').on('input', updateChangeBar);
-
-            $('.quick-cash').on('click', function () {
-                var mode = $(this).data('mode');
-                var val = mode === 'exact' ? computeTotals().total : parseFloat($(this).data('amount'));
-                cashEdited = mode !== 'exact';
-                $('#pay-cash-tendered').val(roundMoney(val).toFixed(2));
-                updateChangeBar();
-            });
-
-            function renderCart() {
-                var $body = $('#pos-cart-body').empty();
-                if (cart.length === 0) {
-                    $body.append(
-                        '<tr id="pos-empty-row"><td colspan="8" class="text-center text-secondary py-5">' +
-                        '<i class="bi bi-upc-scan d-block fs-2 mb-2 opacity-50"></i>' +
-                        cfg.msgEmptyCart + '</td></tr>'
-                    );
-                    selectedIdx = -1;
-                } else {
-                    cart.forEach(function (item, idx) {
-                        var unit = item.units.find(function (u) { return u.unitId === item.unitId; }) || item.units[0];
-                        var price = item.priceOverride != null ? item.priceOverride : unit.sellPrice;
-                        var gross = roundMoney(item.qty * price);
-                        var disc = roundMoney(gross * (item.discountPct || 0) / 100);
-                        var lineTotal = roundMoney(gross - disc);
-
-                        var $tr = $('<tr>').toggleClass('table-active', idx === selectedIdx).on('click', function () {
-                            selectedIdx = idx;
-                            $('#pos-cart-body tr').removeClass('table-active');
-                            $(this).addClass('table-active');
-                        });
-
-                        var $idxTd = $('<td class="text-center text-secondary small">').text(idx + 1);
-                        var $nameTd = $('<td>').append($('<div class="fw-semibold">').text(cfg.isRtl ? item.nameAr : item.nameEn));
-                        var $meta = $('<div class="small text-secondary">').text(item.code + ' · ' + (item.totalSellableBase || 0));
-                        if (item.hasNearExpiry) {
-                            $meta.append(' ').append($('<span class="badge text-bg-warning">').text(cfg.msgNearExpiry));
-                        }
-                        $nameTd.append($meta);
-
-                        var $unitSelect = $('<select class="form-select form-select-sm">').on('change', function () {
-                            item.unitId = $(this).val();
-                            item.priceOverride = null;
-                            renderCart();
-                        });
-                        item.units.forEach(function (u) {
-                            $unitSelect.append($('<option>').val(u.unitId).text(u.name + ' (' + u.sellPrice.toFixed(2) + ')').prop('selected', u.unitId === item.unitId));
-                        });
-
-                        var $stepper = $('<div class="pos-qty-stepper">');
-                        $('<button type="button">-</button>').on('click', function (e) {
-                            e.stopPropagation();
-                            if (item.qty > 1) { item.qty = roundMoney(item.qty - 1); renderCart(); }
-                        }).appendTo($stepper);
-                        $('<input type="number" min="0.001" step="1">').val(item.qty).on('change', function () {
-                            var v = parseFloat($(this).val()) || 1;
-                            item.qty = v > 0 ? v : 1;
-                            renderCart();
-                        }).appendTo($stepper);
-                        $('<button type="button">+</button>').on('click', function (e) {
-                            e.stopPropagation();
-                            item.qty = roundMoney(item.qty + 1);
-                            renderCart();
-                        }).appendTo($stepper);
-
-                        var $price = $('<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end">')
-                            .val(price.toFixed(2))
-                            .prop('readonly', !cfg.canPriceOverride)
-                            .on('change', function () {
-                                item.priceOverride = parseFloat($(this).val()) || 0;
-                                renderCart();
-                            });
-
-                        var $disc = $('<input type="number" min="0" step="0.5" class="form-control form-control-sm text-end">')
-                            .attr('max', cfg.maxDiscountPct)
-                            .val(item.discountPct || 0)
-                            .prop('disabled', cfg.maxDiscountPct <= 0)
-                            .on('change', function () {
-                                var v = parseFloat($(this).val()) || 0;
-                                item.discountPct = Math.min(Math.max(v, 0), cfg.maxDiscountPct);
-                                renderCart();
-                            });
-
-                        var $actions = $('<td class="text-center text-nowrap">');
-                        $('<button type="button" class="btn btn-sm btn-link text-primary p-0 me-2" title="' + cfg.msgAlt + '"><i class="bi bi-arrow-left-right"></i></button>')
-                            .on('click', function (e) {
-                                e.stopPropagation();
-                                openAlternatives(item.productId, item.nameAr);
-                            }).appendTo($actions);
-                        $('<button type="button" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-x-lg"></i></button>')
-                            .on('click', function (e) {
-                                e.stopPropagation();
-                                cart.splice(idx, 1);
-                                if (selectedIdx >= cart.length) selectedIdx = cart.length - 1;
-                                renderCart();
-                                $('#pos-search').trigger('focus');
-                            }).appendTo($actions);
-
-                        $tr.append($idxTd)
-                           .append($nameTd)
-                           .append($('<td>').append($unitSelect))
-                           .append($('<td class="text-center">').append($stepper))
-                           .append($('<td>').append($price))
-                           .append($('<td>').append($disc))
-                           .append($('<td class="fw-bold text-end">').text(lineTotal.toFixed(2)))
-                           .append($actions);
-                        $body.append($tr);
-                    });
-                }
-
-                var t = computeTotals();
-                $('#sum-items').text(cart.length);
-                $('#sum-subtotal').text(t.subtotal.toFixed(2));
-                $('#sum-tax').text(t.tax.toFixed(2));
-                $('#row-tax').toggleClass('d-none', t.tax === 0);
-                $('#sum-rounding').text(t.rounding.toFixed(2));
-                $('#row-rounding').toggleClass('d-none', t.rounding === 0);
-                $('#sum-total').text(t.total.toFixed(2));
-
-                if (!cashEdited) {
-                    $('#pay-cash-tendered').val(t.total.toFixed(2));
-                }
-                updateChangeBar();
-            }
-
-            function closeSearchDropdown() {
-                $('#pos-search-results').addClass('d-none').empty();
-                searchItems = [];
-                activeResultIdx = -1;
-            }
-
-            function addProduct(p) {
-                var unitId = p.matchedUnitId || p.defaultUnitId || (p.units[0] && p.units[0].unitId);
-                var existing = cart.find(function (c) { return c.productId === p.productId && c.unitId === unitId && c.priceOverride == null; });
-                if (existing) {
-                    existing.qty += 1;
-                    selectedIdx = cart.indexOf(existing);
-                } else {
-                    cart.push({
-                        productId: p.productId,
-                        code: p.code,
-                        nameAr: p.nameAr,
-                        nameEn: p.nameEn,
-                        taxRate: p.taxRate || 0,
-                        unitId: unitId,
-                        qty: 1,
-                        discountPct: 0,
-                        priceOverride: null,
-                        totalSellableBase: p.totalSellableBase || 0,
-                        hasNearExpiry: p.hasNearExpiry || false,
-                        units: p.units || []
-                    });
-                    selectedIdx = cart.length - 1;
-                }
-                renderCart();
-                closeSearchDropdown();
-                $('#pos-search').val('').trigger('focus');
-            }
-
-            function highlightSearchItem() {
-                var $items = $('#pos-search-results .pos-search-item');
-                $items.removeClass('active');
-                if (activeResultIdx >= 0 && activeResultIdx < $items.length) {
-                    var $el = $items.eq(activeResultIdx).addClass('active');
-                    $el[0].scrollIntoView({ block: 'nearest' });
-                }
-            }
-
-            function runSearch(q, autoPickExact) {
-                q = (q || '').trim();
-                if (!q) { closeSearchDropdown(); return; }
-                $.getJSON(cfg.searchUrl, { q: q, limit: 15 }).done(function (items) {
-                    var $res = $('#pos-search-results').empty();
-                    searchItems = items || [];
-                    activeResultIdx = -1;
-                    if (searchItems.length === 0) {
-                        if (autoPickExact) showAlert(cfg.msgNotFound, 'warning');
-                        $res.addClass('d-none');
-                        return;
-                    }
-                    if (autoPickExact && (searchItems.length === 1 || searchItems[0].matchedUnitId)) {
-                        addProduct(searchItems[0]);
-                        return;
-                    }
-                    searchItems.forEach(function (p, i) {
-                        var $btn = $('<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center pos-search-item">');
-                        var $left = $('<div>').append($('<span class="fw-semibold">').text(cfg.isRtl ? p.nameAr : p.nameEn))
-                            .append(' ').append($('<small class="text-secondary">').text(p.code));
-                        var $right = $('<div class="text-end small d-flex align-items-center gap-2">');
-                        var firstUnit = p.units.find(function (u) { return u.unitId === p.defaultUnitId; }) || p.units[0];
-                        if (firstUnit) $right.append($('<span class="fw-bold">').text(firstUnit.sellPrice.toFixed(2)));
-                        $right.append($('<span class="badge ' + (p.totalSellableBase > 0 ? (p.hasNearExpiry ? 'text-bg-warning' : 'text-bg-success') : 'text-bg-danger') + '">')
-                            .text(p.totalSellableBase > 0 ? p.totalSellableBase : cfg.msgNoStock));
-                        var $altBtn = $('<button type="button" class="btn btn-sm btn-outline-primary py-0 px-1" style="font-size:.72rem;">').text(cfg.msgAlt)
-                            .on('click', function (e) {
-                                e.stopPropagation();
-                                closeSearchDropdown();
-                                openAlternatives(p.productId, p.nameAr);
-                            });
-                        $right.append($altBtn);
-                        $btn.append($left).append($right).on('click', function () { addProduct(p); });
-                        $res.append($btn);
-                    });
-                    activeResultIdx = 0;
-                    highlightSearchItem();
-                    $res.removeClass('d-none');
-                });
-            }
-
-            $('#pos-search').on('input', function () {
-                clearTimeout(searchTimer);
-                var val = $(this).val();
-                searchTimer = setTimeout(function () { runSearch(val, false); }, 160);
-            }).on('keydown', function (e) {
-                if (e.key === 'ArrowDown' && searchItems.length > 0) {
-                    e.preventDefault();
-                    activeResultIdx = (activeResultIdx + 1) % searchItems.length;
-                    highlightSearchItem();
-                } else if (e.key === 'ArrowUp' && searchItems.length > 0) {
-                    e.preventDefault();
-                    activeResultIdx = activeResultIdx <= 0 ? searchItems.length - 1 : activeResultIdx - 1;
-                    highlightSearchItem();
-                } else if (e.key === 'Enter') {
-                    e.preventDefault();
-                    clearTimeout(searchTimer);
-                    if (activeResultIdx >= 0 && searchItems[activeResultIdx]) {
-                        addProduct(searchItems[activeResultIdx]);
-                    } else {
-                        runSearch($(this).val(), true);
-                    }
-                }
-            }).trigger('focus');
-
-            $(document).on('click', function (e) {
-                if (!$(e.target).closest('.pos-search-wrap').length) closeSearchDropdown();
-            });
-
-            $('#pos-inv-discount').on('change', function () { renderCart(); });
-
-            function dispatchPrint(invoiceId) {
-                var terminal = $('#pos-terminal').val();
-                if (terminal) {
-                    $.ajax({
-                        url: cfg.printAgentUrl,
-                        method: 'POST',
-                        contentType: 'application/json',
-                        data: JSON.stringify({ invoiceId: invoiceId, terminalName: terminal, printerName: null })
-                    }).fail(function () {
-                        window.open(cfg.receiptBaseUrl + '/' + invoiceId + '?autoprint=true', '_blank', 'width=360,height=640');
-                    });
-                } else {
-                    window.open(cfg.receiptBaseUrl + '/' + invoiceId + '?autoprint=true', '_blank', 'width=360,height=640');
-                }
-            }
-
-            function submitCheckout() {
-                if (!cfg.hasOpenShift) { showAlert(cfg.msgOpenShiftFirst, 'warning'); return; }
-                if (cart.length === 0) { showAlert(cfg.msgEmptyCart, 'warning'); return; }
-
-                var total = computeTotals().total;
-                var payments = [];
-                var customerId = null;
-
-                if (payMode === 'cash') {
-                    var cashVal = parseFloat($('#pay-cash-tendered').val()) || 0;
-                    if (cashVal <= 0) cashVal = total;
-                    payments.push({ method: 'cash', amount: cashVal });
-                } else if (payMode === 'card') {
-                    var cardRef = ($('#pay-card-ref-only').val() || '').trim() || null;
-                    payments.push({ method: 'card', amount: total, reference: cardRef });
-                } else if (payMode === 'credit') {
-                    customerId = ($('#pay-credit-customer').val() || '') || null;
-                    if (!customerId) { showAlert(cfg.msgSelectCustomer, 'warning'); return; }
-                    payments.push({ method: 'credit', amount: total });
-                } else {
-                    var sc = parseFloat($('#split-cash').val()) || 0;
-                    var sd = parseFloat($('#split-card').val()) || 0;
-                    var sw = parseFloat($('#split-wallet').val()) || 0;
-                    var skr = parseFloat($('#split-credit').val()) || 0;
-                    var sref = ($('#split-ref').val() || '').trim() || null;
-                    if (sc > 0) payments.push({ method: 'cash', amount: sc });
-                    if (sd > 0) payments.push({ method: 'card', amount: sd, reference: sref });
-                    if (sw > 0) payments.push({ method: 'wallet', amount: sw, reference: sref });
-                    if (skr > 0) {
-                        customerId = ($('#split-customer').val() || '') || null;
-                        if (!customerId) { showAlert(cfg.msgSelectCustomer, 'warning'); return; }
-                        payments.push({ method: 'credit', amount: skr });
-                    }
-                }
-
-                var $btn = $('#btn-checkout').prop('disabled', true);
-                $.ajax({
-                    url: cfg.checkoutUrl,
-                    method: 'POST',
-                    contentType: 'application/json',
-                    data: JSON.stringify({
-                        branchId: cfg.branchId,
-                        customerId: customerId,
-                        invoiceDiscountPercent: parseFloat($('#pos-inv-discount').val()) || 0,
-                        invoiceDiscountAmount: 0,
-                        notes: null,
-                        heldCartId: activeHeldId,
-                        lines: cart.map(function (c) {
-                            return {
-                                productId: c.productId,
-                                unitId: c.unitId,
-                                qty: c.qty,
-                                discountPercent: c.discountPct || 0,
-                                unitPriceOverride: c.priceOverride
-                            };
-                        }),
-                        payments: payments
-                    })
-                }).done(function (res) {
-                    if (activeHeldId) {
-                        $('[data-held-id="' + activeHeldId + '"]').closest('.list-group-item').remove();
-                        updateHeldCount();
-                    }
-                    activeHeldId = null;
-                    cart = [];
-                    cashEdited = false;
-                    $('#pos-inv-discount').val('0');
-                    $('#pay-card-ref-only, #split-ref').val('');
-                    $('#split-cash, #split-card, #split-wallet, #split-credit').val('0');
-                    renderCart();
-                    showAlert(cfg.msgSaved + res.number, 'success');
-                    dispatchPrint(res.id);
-                    $('#pos-search').trigger('focus');
-                }).fail(function (xhr) {
-                    var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'تعذر حفظ الفاتورة';
-                    showAlert(msg, 'danger');
-                }).always(function () {
-                    $btn.prop('disabled', false);
-                });
-            }
-
-            $('#btn-checkout').on('click', submitCheckout);
-
-            function updateHeldCount() {
-                var count = $('#held-carts-list .list-group-item').length;
-                $('#held-count').text(count);
-                if (count === 0 && !$('#held-empty-msg').length) {
-                    $('#held-carts-list').append('<div class="text-center text-secondary py-4 small" id="held-empty-msg">' + cfg.msgNoHeld + '</div>');
-                } else if (count > 0) {
-                    $('#held-empty-msg').remove();
-                }
-            }
-
-            function holdCurrentCart() {
-                if (cart.length === 0) { showAlert(cfg.msgEmptyCart, 'warning'); return; }
-                var label = prompt(cfg.msgHoldLabel, '');
-                if (label === null) return;
-                $.ajax({
-                    url: cfg.holdUrl,
-                    method: 'POST',
-                    contentType: 'application/json',
-                    data: JSON.stringify({ branchId: cfg.branchId, label: label, payload: JSON.stringify(cart) })
-                }).done(function (h) {
-                    var $item = $('<div class="list-group-item d-flex justify-content-between align-items-center py-2">').attr('data-held-id', h.id);
-                    var $resume = $('<button type="button" class="btn btn-link btn-sm text-start p-0 text-decoration-none btn-resume-held">')
-                        .attr('data-held-id', h.id).attr('data-payload', h.payload)
-                        .append('<i class="bi bi-play-circle me-1"></i>').append(document.createTextNode(h.label));
-                    var $del = $('<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 btn-delete-held"><i class="bi bi-x"></i></button>')
-                        .attr('data-held-id', h.id);
-                    $item.append($resume).append($del);
-                    $('#held-carts-list').prepend($item);
-                    updateHeldCount();
-                    cart = [];
-                    activeHeldId = null;
-                    cashEdited = false;
-                    renderCart();
-                    showAlert(cfg.msgHeld, 'success');
-                });
-            }
-
-            $('#btn-hold-cart').on('click', holdCurrentCart);
-            $('#btn-clear-cart').on('click', function () {
-                cart = [];
-                activeHeldId = null;
-                cashEdited = false;
-                $('#pos-inv-discount').val('0');
-                renderCart();
-                $('#pos-search').trigger('focus');
-            });
-
-            $(document).on('click', '.btn-resume-held', function () {
-                try {
-                    cart = JSON.parse($(this).attr('data-payload') || '[]');
-                    activeHeldId = $(this).attr('data-held-id');
-                    selectedIdx = cart.length - 1;
-                    cashEdited = false;
-                    renderCart();
-                    heldModal.hide();
-                    $('#pos-search').trigger('focus');
-                } catch (e) { }
-            });
-
-            $(document).on('click', '.btn-delete-held', function () {
-                var id = $(this).attr('data-held-id');
-                var $row = $(this).closest('.list-group-item');
-                $.post(cfg.deleteHeldUrl + '?id=' + encodeURIComponent(id)).done(function () {
-                    $row.remove();
-                    if (activeHeldId === id) activeHeldId = null;
-                    updateHeldCount();
-                });
-            });
-
-            $('#btn-refresh-terminals').on('click', function () {
-                $.getJSON(cfg.terminalsUrl).done(function (list) {
-                    var cur = $('#pos-terminal').val();
-                    var $sel = $('#pos-terminal');
-                    $sel.find('option:not(:first)').remove();
-                    (list || []).forEach(function (t) {
-                        $sel.append($('<option>').val(t.terminalName).text(t.terminalName + ' (' + t.printers.length + ')'));
-                    });
-                    if (cur && $sel.find('option[value="' + CSS.escape(cur) + '"]').length) $sel.val(cur);
-                });
-            });
-
-            $('#btn-open-drawer').on('click', function () {
-                var terminal = $('#pos-terminal').val();
-                if (!terminal) { showAlert(cfg.msgSelectTerminal, 'warning'); return; }
-                $.ajax({
-                    url: cfg.drawerUrl,
-                    method: 'POST',
-                    contentType: 'application/json',
-                    data: JSON.stringify({ terminalName: terminal, printerName: null })
-                }).done(function () {
-                    showAlert(cfg.msgDrawerSent, 'success');
-                }).fail(function (xhr) {
-                    showAlert((xhr.responseJSON && xhr.responseJSON.error) || 'Failed', 'danger');
-                });
-            });
-
-            function renderAltSection(title, badgeClass, items) {
-                if (!items || items.length === 0) return null;
-                var $sec = $('<div class="mb-3">');
-                $sec.append($('<div class="fw-bold small mb-1">').append($('<span class="badge ' + badgeClass + ' me-1">').text(items.length)).append(title));
-                var $list = $('<div class="list-group list-group-flush border rounded">');
-                items.forEach(function (it) {
-                    var $row = $('<div class="list-group-item d-flex justify-content-between align-items-center py-2">');
-                    var $info = $('<div>')
-                        .append($('<div class="fw-semibold small">').text(cfg.isRtl ? it.nameAr : it.nameEn))
-                        .append($('<div class="text-secondary" style="font-size:.75rem;">').text((it.genericName || '') + (it.nearestExpiry ? ' · ' + it.nearestExpiry : '')));
-                    var $right = $('<div class="d-flex align-items-center gap-2">');
-                    if (it.sellPrice != null) $right.append($('<span class="small fw-bold">').text(it.sellPrice.toFixed(2)));
-                    $right.append($('<span class="badge ' + (!it.inPharmacyCatalog ? 'text-bg-secondary' : (it.totalSellableBase > 0 ? (it.hasNearExpiry ? 'text-bg-warning' : 'text-bg-success') : 'text-bg-danger')) + '">')
-                        .text(!it.inPharmacyCatalog ? 'Master' : (it.totalSellableBase > 0 ? it.totalSellableBase : cfg.msgNoStock)));
-                    if (it.inPharmacyCatalog && it.productId && it.units && it.units.length > 0 && it.totalSellableBase > 0) {
-                        $('<button type="button" class="btn btn-sm btn-primary py-0 px-2">').text(cfg.msgAddCart)
-                            .on('click', function () {
-                                addProduct({
-                                    productId: it.productId,
-                                    code: it.code,
-                                    nameAr: it.nameAr,
-                                    nameEn: it.nameEn,
-                                    taxRate: it.taxRate || 0,
-                                    defaultUnitId: it.defaultUnitId,
-                                    matchedUnitId: it.defaultUnitId,
-                                    totalSellableBase: it.totalSellableBase,
-                                    hasNearExpiry: it.hasNearExpiry,
-                                    units: it.units
-                                });
-                                altModal.hide();
-                            }).appendTo($right);
-                    }
-                    $row.append($info).append($right);
-                    $list.append($row);
-                });
-                $sec.append($list);
-                return $sec;
-            }
-
-            function fetchAlternatives(productId, query) {
-                $('#alt-body').empty().append('<div class="text-center text-secondary py-3 small">...</div>');
-                $('#alt-meta').empty();
-                $('#alt-notice').addClass('d-none').text('');
-                $.getJSON(cfg.alternativesUrl, { productId: productId || null, q: query || '', includeOnline: true }).done(function (res) {
-                    if (res.activeIngredient) {
-                        $('#alt-meta').append($('<span class="badge text-bg-primary me-1">').text(res.activeIngredient));
-                    }
-                    if (res.therapeuticClass) {
-                        $('#alt-meta').append($('<span class="badge text-bg-light border text-dark">').text(res.therapeuticClass));
-                    }
-                    if (res.notice) {
-                        $('#alt-notice').removeClass('d-none').text(res.notice);
-                    }
-                    var $b = $('#alt-body').empty();
-                    var s1 = renderAltSection(cfg.isRtl ? 'المثائل (نفس المادة الفعالة)' : 'Exact Generics', 'text-bg-success', res.exactGenerics);
-                    var s2 = renderAltSection(cfg.isRtl ? 'البدائل العلاجية (لمراجعة الصيدلي)' : 'Therapeutic Alternatives (Review)', 'text-bg-warning', res.therapeuticAlternatives);
-                    if (s1) $b.append(s1);
-                    if (s2) $b.append(s2);
-                    if (!s1 && !s2) $b.append('<div class="text-center text-secondary py-3 small">' + cfg.msgNoAlt + '</div>');
-                });
-            }
-
-            function openAlternatives(productId, label) {
-                $('#alt-search-input').val(label || '');
-                altModal.show();
-                fetchAlternatives(productId, label || '');
-            }
-
-            $('#btn-open-alt').on('click', function () {
-                var q = ($('#pos-search').val() || '').trim();
-                openAlternatives(null, q);
-            });
-            $('#btn-alt-search').on('click', function () {
-                fetchAlternatives(null, ($('#alt-search-input').val() || '').trim());
-            });
-            $('#alt-search-input').on('keydown', function (e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    fetchAlternatives(null, ($(this).val() || '').trim());
-                }
-            });
-
-            $(document).on('keydown', function (e) {
-                if (e.key === 'F2') { e.preventDefault(); $('#pos-search').trigger('focus').trigger('select'); }
-                else if (e.key === 'F4') {
-                    e.preventDefault();
-                    if (selectedIdx >= 0 && cart[selectedIdx] && cart[selectedIdx].units.length > 1) {
-                        var item = cart[selectedIdx];
-                        var i = item.units.findIndex(function (u) { return u.unitId === item.unitId; });
-                        item.unitId = item.units[(i + 1) % item.units.length].unitId;
-                        item.priceOverride = null;
-                        renderCart();
-                    }
-                }
-                else if (e.key === 'F6') { e.preventDefault(); $('#pos-inv-discount').trigger('focus').trigger('select'); }
-                else if (e.key === 'F8') { e.preventDefault(); holdCurrentCart(); }
-                else if (e.key === 'F10') { e.preventDefault(); submitCheckout(); }
-                else if (e.key === 'Escape') { closeSearchDropdown(); }
-            });
-        });
-    </script>
+    <script type="application/json" id="pos-config">@Html.Raw(JsonSerializer.Serialize(posConfig, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/pos.js" asp-append-version="true"></script>
 }

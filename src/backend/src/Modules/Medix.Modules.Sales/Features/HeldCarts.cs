@@ -17,7 +17,8 @@ public sealed record HeldCartDto(
 public sealed record SaveHeldCartRequest(
     Guid? BranchId,
     string? Label,
-    string Payload);
+    string Payload,
+    Guid? ReplacesId = null);
 
 internal sealed class SaveHeldCartValidator : AbstractValidator<SaveHeldCartRequest>
 {
@@ -85,6 +86,13 @@ public sealed class SaveHeldCartHandler(
             Label = label,
             Payload = request.Payload,
         };
+
+        // Holding a resumed cart again moves it instead of leaving two copies in the list.
+        if (request.ReplacesId is { } oldId
+            && await db.HeldCarts.FirstOrDefaultAsync(h => h.Id == oldId && h.UserId == userId, ct) is { } old)
+        {
+            db.HeldCarts.Remove(old);
+        }
 
         db.HeldCarts.Add(cart);
         await db.SaveChangesAsync(ct);

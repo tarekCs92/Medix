@@ -27,6 +27,9 @@ public static class InventoryModule
         services.AddScoped<RebuildStockBalancesHandler>();
         services.AddScoped<GetExpiryAlertsHandler>();
         services.AddScoped<GetReorderReportHandler>();
+        services.AddScoped<ListShortageNotesHandler>();
+        services.AddScoped<AddShortageNoteHandler>();
+        services.AddScoped<SetShortageNoteStatusHandler>();
 
         services.AddScoped<ListAdjustmentsHandler>();
         services.AddScoped<GetAdjustmentHandler>();
@@ -68,8 +71,8 @@ public static class InventoryModule
                 TypedResults.Ok(await handler.Handle(branchId, ct)))
             .WithName("GetExpiryAlerts");
 
-        view.MapGet("/reports/shortages", async (Guid? branchId, bool? includeAllZeroStock, GetReorderReportHandler handler, CancellationToken ct) =>
-                TypedResults.Ok(await handler.Handle(branchId, includeAllZeroStock ?? false, ct)))
+        view.MapGet("/reports/shortages", async (Guid? branchId, bool? includeAllZeroStock, int? coverDays, GetReorderReportHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, includeAllZeroStock ?? false, ct, coverDays ?? GetReorderReportHandler.DefaultCoverDays)))
             .WithName("GetReorderReport");
 
         view.MapGet("/adjustments", async (string? reason, string? status, int? page, int? pageSize, ListAdjustmentsHandler handler, CancellationToken ct) =>

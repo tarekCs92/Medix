@@ -39,7 +39,7 @@
                 @foreach (var e in Model.Entries)
                 {
                     <tr>
-                        <td class="small">@e.OccurredAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(e.OccurredAt).ToString("yyyy-MM-dd HH:mm")</td>
                         <td><bdi>@e.EntryType</bdi></td>
                         <td class="fw-semibold @(e.Amount > 0 ? "text-danger" : "text-success")">@e.Amount.ToString("0.00")</td>
                         <td class="fw-bold">@e.RunningBalance.ToString("0.00")</td>

@@ -1,10 +1,14 @@
 using System.Drawing.Printing;
+using Medix.Web.Services;
 
 namespace Medix.PrintAgent;
 
 /// <summary>Renders 80mm Arabic RTL receipts silently via Windows GDI+ PrintDocument.</summary>
 public static class ReceiptRenderer
 {
+    // The Windows zone follows Egyptian summer time.
+    private static readonly TimeZoneInfo CairoZone = TimeZoneInfo.FindSystemTimeZoneById("Egypt Standard Time");
+
     public static void Print(ReceiptPayload receipt, string? printerName)
     {
         using var doc = new PrintDocument();
@@ -118,7 +122,7 @@ public static class ReceiptRenderer
 
         DrawDivider();
         DrawPair("فاتورة:", r.Number, normalFont);
-        DrawPair("التاريخ:", r.IssuedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm"), normalFont);
+        DrawPair("التاريخ:", TimeZoneInfo.ConvertTime(r.IssuedAt, CairoZone).ToString("yyyy-MM-dd HH:mm"), normalFont);
         if (!string.IsNullOrWhiteSpace(r.CashierName)) DrawPair("الكاشير:", r.CashierName, normalFont);
 
         DrawDivider();
@@ -158,6 +162,36 @@ public static class ReceiptRenderer
         DrawDivider();
         if (!string.IsNullOrWhiteSpace(r.ReceiptFooter)) DrawCenter(r.ReceiptFooter, smallFont);
         DrawCenter("شكرًا لزيارتكم", smallFont);
+        DrawBarcode();
         DrawCenter("Powered by Medix", smallFont);
+
+        // The invoice number as a barcode: scanning it on the return screen opens the invoice.
+        void DrawBarcode()
+        {
+            if (Code128SvgGenerator.Widths(r.Number) is not { } widths)
+            {
+                return;
+            }
+
+            // Whole printer dots per module, otherwise thermal heads blur narrow bars and scanners fail.
+            const int quietModules = 10;
+            int modules = widths.Sum() + (2 * quietModules);
+            int dots = Math.Max(1, (int)(width / 100f * g.DpiX / modules));
+            float dot = 100f / g.DpiX;
+            float left = MathF.Round((x + ((width - (modules * dots * dot)) / 2f)) / dot) + (quietModules * dots);
+            y = MathF.Ceiling((y + 4f) / dot) * dot;
+            for (int i = 0; i < widths.Count; i++)
+            {
+                int w = widths[i] * dots;
+                if (i % 2 == 0)
+                {
+                    g.FillRectangle(Brushes.Black, left * dot, y, w * dot, 38f);
+                }
+
+                left += w;
+            }
+
+            y += 41f;
+        }
     }
 }

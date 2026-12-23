@@ -282,6 +282,13 @@ public sealed class SyncEndToEndTests
         // Assert zero pending outbox rows and full parity between Edge and Cloud!
         await AssertParityAsync(edge, cloud, tenantId, shift.Id, supplier.Id, customer.Id, ct);
 
+        // Single writer: the cloud refuses to post for a branch that runs on its own Edge node.
+        cloudToken = (await LoginAsync(cloudClient, MedixApiFactory.SeedTenant, MedixApiFactory.SeedUser, MedixApiFactory.SeedPassword, ct)).AccessToken;
+        var cloudShift = await cloudClient.SendAsync(
+            Authed(HttpMethod.Post, "/api/treasury/shifts/open", cloudToken, new OpenShiftRequest(null, 0m, "CLOUD", null)), ct);
+        Assert.Equal(HttpStatusCode.Conflict, cloudShift.StatusCode);
+        Assert.Contains("sync.branch_on_edge", await cloudShift.Content.ReadAsStringAsync(ct));
+
         // 6. Bidirectional shared sync + LWW conflict logging.
         // Edit customer on Cloud at t+1h, and on Edge (offline) at t+2h -> Edge wins & conflict logged.
         link.Offline = true;
@@ -487,6 +494,12 @@ public sealed class SyncEndToEndTests
         Assert.Equal(
             await eSales.SalesInvoices.AsNoTracking().CountAsync(ct),
             await cSales.SalesInvoices.IgnoreQueryFilters().AsNoTracking().Where(i => i.TenantId == tenantId).CountAsync(ct));
+
+        // Refund payments of returns travel too, so the cloud reports the same cash.
+        decimal edgeRefunds = await eSales.Payments.AsNoTracking().Where(p => p.ReturnId != null).SumAsync(p => p.Amount, ct);
+        Assert.NotEqual(0m, edgeRefunds);
+        Assert.Equal(edgeRefunds, await cSales.Payments.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.TenantId == tenantId && p.ReturnId != null).SumAsync(p => p.Amount, ct));
 
         var eTr = edgeScope.ServiceProvider.GetRequiredService<TreasuryDbContext>();
         var cTr = cloudScope.ServiceProvider.GetRequiredService<TreasuryDbContext>();

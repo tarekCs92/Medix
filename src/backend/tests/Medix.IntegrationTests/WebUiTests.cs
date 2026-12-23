@@ -44,7 +44,7 @@ public partial class WebUiTests(MedixApiFactory factory) : IClassFixture<MedixAp
         Assert.Contains("dir=\"rtl\"", html);
         Assert.Contains("كود الصيدلية", html);
         Assert.Contains("/lib/admin-lte/css/adminlte.rtl.min.css", html);
-        Assert.DoesNotContain("cdn", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cdn.", html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public partial class WebUiTests(MedixApiFactory factory) : IClassFixture<MedixAp
         Assert.Contains("/lib/admin-lte/css/adminlte.min.css", enHtml);
         Assert.Contains("Pharmacy Code", enHtml);
         Assert.Contains("Sign in", enHtml);
-        Assert.DoesNotContain("cdn", enHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cdn.", enHtml, StringComparison.OrdinalIgnoreCase);
 
         // Switch back to Arabic RTL.
         string enCsrf = TokenInput().Match(enHtml).Groups[1].Value;

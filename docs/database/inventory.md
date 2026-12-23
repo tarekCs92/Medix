@@ -55,7 +55,13 @@ BRANCH + `number`, `reason` (`damaged` `expired` `lost` `correction` `opening`),
 ## inventory.adjustment_lines · implemented: AddCountsAndAdjustments · LINE
 `adjustment_id`, `product_id`, `batch_id`, `qty_base int` (signed), `unit_cost_base`.
 
+## inventory.shortage_notes · implemented: InventoryShortageNotes · `local`
+Items customers asked for and did not find; a working list, not a stock document.
+`branch_id`, `product_id null` (not in catalog), `item_name nvarchar(200)`, `request_count int` (asked again while open → +1), `customer_name null`, `customer_phone null`, `notes null`, `status` (`open` `ordered` `done`), `last_requested_at`.
+
 ## Rules
+- Writes that check stock take the branch stock app lock first, so two cashiers cannot sell the last piece twice (ADR-017).
+- Reorder suggestion (`ReorderPlanner`, no table): net sales of the last 30 days → days of cover; reasons `out` / `below_level` / `runs_out` (≤ 7 days); quantity covers N days (default 15), rounded up to the purchase unit.
 - FEFO: POS picks the non-blocked, non-expired batch with the nearest expiry; splits across batches if needed.
 - Selling expired batches is blocked.
 - Near-expiry = expiry_date <= today + branch.settings.nearExpiryDays.

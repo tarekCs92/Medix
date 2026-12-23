@@ -43,14 +43,31 @@ public sealed class SalesInvoiceSearch(SalesDbContext db, ICatalogLookup catalog
             return query;
         }
 
-        // "57" or a receipt barcode typed under the Arabic keyboard layout still ends with the sequence digits.
         string digits = new(term.Reverse().TakeWhile(char.IsAsciiDigit).Reverse().ToArray());
-        bool looksLikeNumber = digits.Length is > 0 and <= ShortNumberMaxDigits
-            && (digits.Length == term.Length || term.Contains('-'));
-        if (looksLikeNumber)
+        if (digits.Length is > 0 and <= ShortNumberMaxDigits)
         {
-            string suffix = "-" + digits.PadLeft(ShortNumberMaxDigits, '0');
-            return query.Where(i => i.Number.Contains(term) || i.Number.EndsWith(suffix));
+            string serial = digits.PadLeft(ShortNumberMaxDigits, '0');
+            string suffix = "-" + serial;
+            if (digits.Length == term.Length)
+            {
+                // "57" is the invoice serial, not any number that contains 57; "010" can also start a phone number.
+                var byPhone = term[0] == '0' && term.Length >= 3
+                    ? (await customers.QuickSearchAsync(term, 30, ct)).Select(c => (Guid?)c.Id).ToList()
+                    : [];
+                return query.Where(i => i.Number.EndsWith(suffix) || byPhone.Contains(i.CustomerId));
+            }
+
+            if (term[^(digits.Length + 1)] == '-')
+            {
+                // A receipt barcode scanned under the Arabic keyboard layout has wrong letters but the right serial.
+                if (!term.All(char.IsAscii))
+                {
+                    return query.Where(i => i.Number.EndsWith(suffix));
+                }
+
+                string number = term[..^digits.Length] + serial;
+                return query.Where(i => i.Number.EndsWith(number));
+            }
         }
 
         var productIds = (await catalog.QuickSearchAsync(term, 30, ct)).Select(p => p.Id).ToList();

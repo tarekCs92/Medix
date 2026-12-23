@@ -14,6 +14,7 @@ Read the "Now" section of `docs/PROGRESS.md` first. Update it at the end of ever
 |---|---|
 | Product scope, users, business (Arabic) | `docs/PROJECT.md` |
 | Medix Core plan, sprints, checklist (Arabic) | `docs/ROADMAP.md` |
+| What to build next in Core, by priority (Arabic) | `docs/IMPROVEMENT_PLAN.md` |
 | System design, solution layout, modules, stack | `docs/ARCHITECTURE.md` |
 | Offline/Edge sync protocol | `docs/SYNC.md` |
 | DB conventions + table index | `docs/database/README.md` |

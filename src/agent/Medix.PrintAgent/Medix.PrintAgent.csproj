@@ -12,4 +12,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- One barcode encoder for the browser receipt and the printed one. -->
+    <Compile Include="..\..\backend\src\Medix.Web\Services\Code128SvgGenerator.cs" Link="Code128SvgGenerator.cs" />
+  </ItemGroup>
 </Project>

@@ -3,14 +3,26 @@
     ViewData["Title"] = L.Pick("فواتير البيع", "Sales Invoices");
     string? search = ViewBag.Search as string;
     Guid? shiftId = ViewBag.ShiftId as Guid?;
+    DateOnly? from = ViewBag.From as DateOnly?;
+    DateOnly? to = ViewBag.To as DateOnly?;
+    int lastPage = Math.Max(1, Model.TotalPages);
+    bool canReturn = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.SalesReturn);
 }
 
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
             <div class="col-md-4">
-                <label class="form-label small fw-semibold">@L.Pick("بحث برقم الفاتورة", "Invoice Number")</label>
-                <input type="text" name="search" value="@search" class="form-control" placeholder="B01-S26-..." />
+                <label class="form-label small fw-semibold">@L.Pick("رقم الفاتورة أو العميل أو الصنف", "Invoice, customer, or item")</label>
+                <input type="text" name="search" value="@search" class="form-control" placeholder="@L.Pick("مثال: 57 أو بنادول أو 010...", "Example: 57, Panadol, 010...")" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">@L.Pick("من", "From")</label>
+                <input type="date" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-semibold">@L.Pick("إلى", "To")</label>
+                <input type="date" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control" />
             </div>
             @if (shiftId.HasValue)
             {
@@ -19,7 +31,7 @@
             <div class="col-md-2">
                 <button type="submit" class="btn btn-primary w-100">@L.Pick("بحث", "Search")</button>
             </div>
-            <div class="col-md-6 text-end">
+            <div class="col-md-2 text-end">
                 <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-success">
                     <i class="bi bi-cart3 me-1"></i>@L.Pick("فاتورة بيع جديدة", "New Sale (POS)")
                 </a>
@@ -35,35 +47,37 @@
                 <tr>
                     <th>@L.Pick("الرقم", "Number")</th>
                     <th>@L.Pick("التاريخ", "Date")</th>
-                    <th>@L.Pick("الأسطر", "Lines")</th>
+                    <th>@L.Pick("الأصناف", "Items")</th>
+                    <th>@L.Pick("العميل", "Customer")</th>
                     <th>@L.Pick("الخصم", "Discount")</th>
                     <th>@L.Pick("الإجمالي", "Total")</th>
-                    <th>@L.Pick("المدفوع", "Paid")</th>
-                    <th>@L.Pick("الباقي", "Change")</th>
-                    <th>@L.Pick("الطباعة", "Prints")</th>
+                    <th>@L.Pick("المرتجع", "Returned")</th>
                     <th></th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.Items.Count == 0)
                 {
-                    <tr><td colspan="9" class="text-center text-secondary py-4">@L.Pick("لا توجد فواتير بيع.", "No sales invoices found.")</td></tr>
+                    <tr><td colspan="8" class="text-center text-secondary py-4">@L.Pick("لا توجد فواتير بيع.", "No sales invoices found.")</td></tr>
                 }
                 @foreach (var inv in Model.Items)
                 {
                     <tr>
                         <td class="fw-semibold"><bdi>@inv.Number</bdi></td>
-                        <td class="small">@inv.IssuedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
-                        <td>@inv.LineCount</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(inv.IssuedAt).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small">@string.Join(L.Pick("، ", ", "), inv.ItemNames ?? [])@(inv.LineCount > (inv.ItemNames?.Count ?? 0) ? " …" : "")</td>
+                        <td>@(inv.CustomerName ?? "-")</td>
                         <td>@inv.DiscountTotal.ToString("0.00")</td>
                         <td class="fw-bold">@inv.Total.ToString("0.00")</td>
-                        <td>@inv.PaidTotal.ToString("0.00")</td>
-                        <td>@inv.ChangeDue.ToString("0.00")</td>
-                        <td>@inv.PrintedCount</td>
+                        <td class="@(inv.ReturnedTotal > 0 ? "text-danger" : "text-secondary")">@(inv.ReturnedTotal > 0 ? inv.ReturnedTotal.ToString("0.00") : "-")</td>
                         <td class="text-end text-nowrap">
                             <a asp-area="Sales" asp-controller="Pos" asp-action="Receipt" asp-route-id="@inv.Id" asp-route-autoprint="true" target="_blank" class="btn btn-sm btn-outline-secondary" title="@L.Pick("طباعة", "Print")">
                                 <i class="bi bi-printer"></i>
                             </a>
+                            @if (canReturn && inv.ReturnedTotal < inv.Total)
+                            {
+                                <a asp-controller="Returns" asp-action="Create" asp-route-invoiceId="@inv.Id" class="btn btn-sm btn-outline-danger">@L.Pick("مرتجع", "Return")</a>
+                            }
                             <a asp-action="Details" asp-route-id="@inv.Id" class="btn btn-sm btn-outline-primary">
                                 @L.Pick("عرض", "View")
                             </a>
@@ -74,3 +88,18 @@
         </table>
     </div>
 </div>
+
+@if (lastPage > 1)
+{
+    <nav class="d-flex justify-content-center align-items-center gap-3 mt-3">
+        @if (Model.Page > 1)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-search="@search" asp-route-shiftId="@shiftId" asp-route-from="@from?.ToString("yyyy-MM-dd")" asp-route-to="@to?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page - 1)">@L.Pick("السابق", "Previous")</a>
+        }
+        <span class="small text-secondary">@Model.Page / @lastPage</span>
+        @if (Model.Page < lastPage)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-search="@search" asp-route-shiftId="@shiftId" asp-route-from="@from?.ToString("yyyy-MM-dd")" asp-route-to="@to?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page + 1)">@L.Pick("التالي", "Next")</a>
+        }
+    </nav>
+}

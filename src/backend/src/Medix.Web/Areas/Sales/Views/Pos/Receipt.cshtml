@@ -2,7 +2,7 @@
 @{
     Layout = null;
     bool autoPrint = ViewBag.AutoPrint is true;
-    var cairoTime = Model.IssuedAt.ToOffset(TimeSpan.FromHours(2));
+    var cairoTime = Medix.SharedKernel.CairoTime.ToCairo(Model.IssuedAt);
 }
 <!DOCTYPE html>
 <html lang="@L.Lang" dir="@L.Dir">
@@ -25,6 +25,7 @@
         .logo { max-height: 36px; margin-bottom: 4px; }
         .title { font-size: 14px; font-weight: 700; margin: 2px 0; }
         .muted { font-size: 10px; color: #333; }
+        .barcode svg { display: block; width: 62mm; height: 11mm; margin: 4px auto 0; direction: ltr; }
         .divider { border-top: 1px dashed #000; margin: 5px 0; }
         table { width: 100%; border-collapse: collapse; }
         th, td { padding: 2px 1px; vertical-align: top; }
@@ -80,7 +81,9 @@
                 <tr>
                     <td>
                         @L.Pick(line.ProductNameAr, line.ProductNameEn)
-                        <div class="muted">@line.UnitName</div>
+                        <div class="muted">
+                            @line.UnitName@(line.ExpiryDate is { } exp ? L.Pick($" · ص {exp:MM/yyyy}", $" · exp {exp:MM/yyyy}") : "")
+                        </div>
                     </td>
                     <td class="num">@line.Qty.ToString("0.###")</td>
                     <td class="num">@line.UnitPrice.ToString("0.00")</td>
@@ -129,6 +132,8 @@
             <div>@Model.ReceiptFooter</div>
         }
         <div>@L.Pick("شكرًا لزيارتكم", "Thank you for visiting")</div>
+        <div class="barcode">@Html.Raw(Medix.Web.Services.Code128SvgGenerator.ToSvg(Model.Number))</div>
+        <div><bdi>@Model.Number</bdi></div>
         <div>Powered by Medix</div>
     </div>
 

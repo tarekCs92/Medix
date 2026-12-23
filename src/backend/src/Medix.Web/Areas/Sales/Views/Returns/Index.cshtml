@@ -8,7 +8,7 @@
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
             <div class="col-md-4">
-                <label class="form-label small fw-semibold">@L.Pick("بحث برقم المرتجع", "Return Number")</label>
+                <label class="form-label small fw-semibold">@L.Pick("بحث برقم المرتجع أو الفاتورة", "Return or invoice number")</label>
                 <input type="text" name="search" value="@search" class="form-control" />
             </div>
             <div class="col-md-2">
@@ -31,6 +31,8 @@
                     <th>@L.Pick("الرقم", "Number")</th>
                     <th>@L.Pick("التاريخ", "Date")</th>
                     <th>@L.Pick("طريقة الرد", "Refund")</th>
+                    <th>@L.Pick("الفاتورة", "Invoice")</th>
+                    <th>@L.Pick("العميل", "Customer")</th>
                     <th>@L.Pick("الأسطر", "Lines")</th>
                     <th>@L.Pick("الإجمالي", "Total")</th>
                     <th></th>
@@ -39,14 +41,16 @@
             <tbody>
                 @if (Model.Items.Count == 0)
                 {
-                    <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد مرتجعات بيع.", "No sales returns found.")</td></tr>
+                    <tr><td colspan="8" class="text-center text-secondary py-4">@L.Pick("لا توجد مرتجعات بيع.", "No sales returns found.")</td></tr>
                 }
                 @foreach (var r in Model.Items)
                 {
                     <tr>
                         <td class="fw-semibold"><bdi>@r.Number</bdi></td>
-                        <td class="small">@r.IssuedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
-                        <td>@r.RefundMethod</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(r.IssuedAt).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@SalesLabels.RefundMethod(L, r.RefundMethod)</td>
+                        <td><bdi>@(r.OriginalInvoiceNumber ?? L.Pick("بدون فاتورة", "None"))</bdi></td>
+                        <td>@(r.CustomerName ?? "-")</td>
                         <td>@r.LineCount</td>
                         <td class="fw-bold text-danger">@r.Total.ToString("0.00")</td>
                         <td class="text-end">

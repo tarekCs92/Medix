@@ -5,6 +5,7 @@ using Medix.Modules.Inventory.Domain;
 using Medix.Modules.Inventory.Infrastructure;
 using Medix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using MiniExcelLibs;
 
 namespace Medix.Modules.Inventory.Features;
 
@@ -45,7 +46,17 @@ public sealed record ReorderItemDto(
     string? CategoryNameAr,
     int CurrentAvailableQtyBase,
     int ReorderLevelBase,
-    int ShortageBase);
+    int ShortageBase,
+    string AvailableText = "",
+    string ReorderLevelText = "",
+    int SoldLast30Base = 0,
+    string SoldLast30Text = "",
+    int? DaysOfCover = null,
+    int SuggestedQtyBase = 0,
+    decimal SuggestedPacks = 0m,
+    string SuggestedUnitName = "",
+    string Reason = "",
+    int RequestedCount = 0);
 
 public sealed class ListStockByBatchHandler(
     InventoryDbContext db,
@@ -278,10 +289,17 @@ public sealed class GetReorderReportHandler(
     IBranchDirectory branches,
     TimeProvider clock)
 {
+    public const int DefaultCoverDays = 15;
+
+    /// <summary>
+    /// Items to buy: at or below their reorder level, out of stock, or about to run out at their recent selling rate,
+    /// each with a suggested quantity in purchase packs that covers <paramref name="coverDays"/> days.
+    /// </summary>
     public async Task<IReadOnlyList<ReorderItemDto>> Handle(
         Guid? branchId,
         bool includeAllZeroStock,
-        CancellationToken ct)
+        CancellationToken ct,
+        int coverDays = DefaultCoverDays)
     {
         var branch = await branches.ResolveBranchAsync(branchId, ct);
         if (branch is null)
@@ -289,38 +307,93 @@ public sealed class GetReorderReportHandler(
             return [];
         }
 
-        var today = CairoTime.Today(clock.GetUtcNow());
+        coverDays = Math.Clamp(coverDays, 1, 90);
+        var now = clock.GetUtcNow();
         var products = await catalog.ListActiveProductsAsync(null, ct);
+        var stockByProduct = await StockAvailability.LoadAsync(db, branch.Id, CairoTime.Today(now), null, ct);
 
-        // Available stock = non-blocked, non-expired batches in this branch.
-        var stockByProduct = await (
-            from sb in db.StockBalances.AsNoTracking()
-            join b in db.Batches.AsNoTracking() on sb.BatchId equals b.Id
-            where sb.BranchId == branch.Id
-                && sb.QtyBase > 0
-                && !b.IsBlocked
-                && (b.ExpiryDate == null || b.ExpiryDate >= today)
-            group sb by sb.ProductId into g
-            select new { ProductId = g.Key, Qty = g.Sum(x => x.QtyBase) })
+        var salesFrom = now.AddDays(-ReorderPlanner.SalesWindowDays);
+        var soldByProduct = await db.StockMovements.AsNoTracking()
+            .Where(m => m.BranchId == branch.Id
+                && m.OccurredAt >= salesFrom
+                && (m.MovementType == StockMovementTypes.Sale || m.MovementType == StockMovementTypes.SaleReturn))
+            .GroupBy(m => m.ProductId)
+            .Select(g => new { ProductId = g.Key, Qty = -g.Sum(x => x.QtyBase) })
             .ToDictionaryAsync(x => x.ProductId, x => x.Qty, ct);
+
+        var firstReceived = await db.Batches.AsNoTracking()
+            .Where(b => b.BranchId == branch.Id)
+            .GroupBy(b => b.ProductId)
+            .Select(g => new { ProductId = g.Key, At = g.Min(x => x.FirstReceivedAt) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.At, ct);
+
+        var requested = await db.ShortageNotes.AsNoTracking()
+            .Where(n => n.BranchId == branch.Id && n.Status == ShortageNoteStatus.Open && n.ProductId != null)
+            .GroupBy(n => n.ProductId!.Value)
+            .Select(g => new { ProductId = g.Key, Count = g.Sum(x => x.RequestCount) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Count, ct);
 
         var items = new List<ReorderItemDto>();
         foreach (var p in products)
         {
-            int qty = stockByProduct.TryGetValue(p.Id, out int q) ? q : 0;
-            bool isShort = (p.ReorderLevelBase > 0 && qty <= p.ReorderLevelBase)
-                || (includeAllZeroStock && qty == 0);
+            int qty = stockByProduct.GetValueOrDefault(p.Id);
+            int sold = Math.Max(0, soldByProduct.GetValueOrDefault(p.Id));
+            var purchaseUnit = p.Units.Where(u => u.IsPurchasable).OrderByDescending(u => u.Factor).FirstOrDefault()
+                ?? p.Units.OrderByDescending(u => u.Factor).FirstOrDefault();
+            int packFactor = Math.Max(1, purchaseUnit?.Factor ?? 1);
+            int historyDays = firstReceived.TryGetValue(p.Id, out var since)
+                ? (int)Math.Ceiling((now - since).TotalDays)
+                : ReorderPlanner.SalesWindowDays;
 
-            if (!isShort)
+            var plan = ReorderPlanner.Plan(qty, p.ReorderLevelBase, sold, historyDays, coverDays, packFactor);
+            if (plan.Reason is null && !(includeAllZeroStock && qty == 0))
             {
                 continue;
             }
 
+            var units = p.Units.Select(u => (u.Name, u.Factor)).ToList();
             items.Add(new ReorderItemDto(
                 p.Id, p.Code, p.NameAr, p.NameEn, p.CategoryNameAr,
-                qty, p.ReorderLevelBase, Math.Max(0, p.ReorderLevelBase - qty)));
+                qty, p.ReorderLevelBase, Math.Max(0, p.ReorderLevelBase - qty),
+                PackQuantity.Format(qty, units),
+                PackQuantity.Format(p.ReorderLevelBase, units),
+                sold,
+                PackQuantity.Format(sold, units),
+                plan.DaysOfCover,
+                plan.SuggestedQtyBase,
+                (decimal)plan.SuggestedQtyBase / packFactor,
+                purchaseUnit?.Name ?? "-",
+                plan.Reason ?? ReorderReasons.OutOfStock,
+                requested.GetValueOrDefault(p.Id)));
         }
 
-        return items.OrderBy(i => i.CurrentAvailableQtyBase).ThenByDescending(i => i.ShortageBase).ToList();
+        return items
+            .OrderBy(i => i.CurrentAvailableQtyBase > 0)
+            .ThenByDescending(i => i.SoldLast30Base > 0)
+            .ThenBy(i => i.DaysOfCover ?? int.MaxValue)
+            .ThenByDescending(i => i.ShortageBase)
+            .ToList();
+    }
+}
+
+/// <summary>The reorder list as an Excel sheet ready to send to a supplier.</summary>
+public static class ReorderSheetGenerator
+{
+    public static byte[] BuildXlsx(IReadOnlyList<ReorderItemDto> items)
+    {
+        var rows = items.Select(i => new Dictionary<string, object>
+        {
+            ["الكود"] = i.ProductCode,
+            ["الصنف"] = i.ProductNameAr,
+            ["الاسم الإنجليزي"] = i.ProductNameEn,
+            ["المتاح"] = i.AvailableText,
+            ["المباع آخر 30 يوم"] = i.SoldLast30Text,
+            ["الكمية المقترحة"] = i.SuggestedPacks,
+            ["الوحدة"] = i.SuggestedUnitName,
+        }).ToList();
+
+        using var ms = new MemoryStream();
+        ms.SaveAs(rows, excelType: ExcelType.XLSX);
+        return ms.ToArray();
     }
 }

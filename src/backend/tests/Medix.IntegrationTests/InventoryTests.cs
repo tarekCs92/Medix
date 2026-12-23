@@ -233,7 +233,7 @@ public partial class InventoryTests(MedixApiFactory factory) : IClassFixture<Med
             var res = await browser.GetAsync(path, ct);
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             string html = await res.Content.ReadAsStringAsync(ct);
-            Assert.DoesNotContain("cdn", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("cdn.", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
         }
     }

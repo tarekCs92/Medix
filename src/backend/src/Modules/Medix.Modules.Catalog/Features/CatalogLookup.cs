@@ -131,7 +131,9 @@ internal sealed class CatalogLookup(
             products = await db.Products.AsNoTracking()
                 .Include(p => p.Units)
                 .Where(p => p.IsActive && (p.SearchText.Contains(norm) || p.Code == trimmed))
-                .OrderBy(p => p.NameAr)
+                .OrderByDescending(p => p.Code == trimmed)
+                .ThenByDescending(p => p.NameAr.StartsWith(trimmed) || p.NameEn.StartsWith(trimmed))
+                .ThenBy(p => p.NameAr)
                 .Take(limit)
                 .ToListAsync(cancellationToken);
         }
@@ -158,7 +160,8 @@ internal sealed class CatalogLookup(
 
             results.Add(new ProductQuickPickDto(
                 p.Id, p.Code, p.NameAr, p.NameEn, p.TrackExpiry, p.TaxRate,
-                p.PriceUnitId, priceFactor, officialPrice, matchedUnitId, units));
+                p.PriceUnitId, priceFactor, officialPrice, matchedUnitId, units,
+                barcodeMatch is not null || string.Equals(p.Code, trimmed, StringComparison.OrdinalIgnoreCase)));
         }
 
         return results;

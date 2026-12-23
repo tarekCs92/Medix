@@ -14,6 +14,9 @@ public sealed class StockController(
     RebuildStockBalancesHandler rebuildBalances,
     GetExpiryAlertsHandler expiryAlerts,
     GetReorderReportHandler reorderReport,
+    ListShortageNotesHandler listNotes,
+    AddShortageNoteHandler addNote,
+    SetShortageNoteStatusHandler setNoteStatus,
     ImportOpeningStockHandler importOpening,
     IUiLocalizer localizer) : Controller
 {
@@ -63,10 +66,59 @@ public sealed class StockController(
         View(await expiryAlerts.Handle(null, ct));
 
     [HasPermission(Permissions.InventoryView)]
-    public async Task<IActionResult> Shortages(bool includeAllZeroStock = false, CancellationToken ct = default)
+    public async Task<IActionResult> Shortages(
+        bool includeAllZeroStock = false,
+        int coverDays = GetReorderReportHandler.DefaultCoverDays,
+        bool showDone = false,
+        CancellationToken ct = default)
     {
         ViewBag.IncludeAllZeroStock = includeAllZeroStock;
-        return View(await reorderReport.Handle(null, includeAllZeroStock, ct));
+        ViewBag.CoverDays = Math.Clamp(coverDays, 1, 90);
+        ViewBag.ShowDone = showDone;
+        ViewBag.Notes = await listNotes.Handle(null, showDone, ct);
+        return View(await reorderReport.Handle(null, includeAllZeroStock, ct, coverDays));
+    }
+
+    [HttpGet]
+    [HasPermission(Permissions.InventoryView)]
+    public async Task<IActionResult> ShortagesExcel(
+        bool includeAllZeroStock = false,
+        int coverDays = GetReorderReportHandler.DefaultCoverDays,
+        CancellationToken ct = default)
+    {
+        var items = await reorderReport.Handle(null, includeAllZeroStock, ct, coverDays);
+        return File(
+            ReorderSheetGenerator.BuildXlsx(items),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"medix-reorder-{CairoTime.Today(DateTimeOffset.UtcNow):yyyy-MM-dd}.xlsx");
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.InventoryView)]
+    public async Task<IActionResult> AddShortageNote(string itemName, string? customerName, string? customerPhone, CancellationToken ct)
+    {
+        var result = string.IsNullOrWhiteSpace(itemName) || itemName.Trim().Length > 200 || customerName?.Trim().Length > 120 || customerPhone?.Trim().Length > 32
+            ? Error.Validation("inventory.shortage_invalid", localizer.Pick("اكتب اسم الصنف، وراجع طول البيانات.", "Enter the item name and check the lengths."))
+            : await addNote.Handle(new AddShortageNoteRequest(null, itemName, customerName, customerPhone), ct);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.Error!.Message;
+        }
+
+        return RedirectToAction(nameof(Shortages), null, "notebook");
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.InventoryView)]
+    public async Task<IActionResult> SetShortageStatus(Guid id, string status, CancellationToken ct)
+    {
+        var result = await setNoteStatus.Handle(id, status, ct);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.Error!.Message;
+        }
+
+        return RedirectToAction(nameof(Shortages), null, "notebook");
     }
 
     [HttpGet]

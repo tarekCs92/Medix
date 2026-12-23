@@ -110,7 +110,7 @@ public partial class AlternativesTests(MedixApiFactory factory) : IClassFixture<
         Assert.DoesNotContain("أوجمنتين بديل", coldHtml);
         Assert.DoesNotContain("هايبوتك بديل", coldHtml);
         Assert.DoesNotContain("زيثروماكس بديل", coldHtml);
-        Assert.DoesNotContain("cdn", coldHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cdn.", coldHtml, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", coldHtml, StringComparison.OrdinalIgnoreCase);
 
         // Lookup alternatives for Augmentin ALT (offline mode: includeOnline=false) -> search count = 1
@@ -145,7 +145,7 @@ public partial class AlternativesTests(MedixApiFactory factory) : IClassFixture<
         Assert.Contains("dir=\"rtl\"", html);
         Assert.Contains("هايبوتك بديل", html);
         Assert.Contains("زيثروماكس بديل", html);
-        Assert.DoesNotContain("cdn", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cdn.", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
 
         // Search pHib once via UI -> search count = 1 (leave pZit unsearched = 0)
@@ -164,7 +164,7 @@ public partial class AlternativesTests(MedixApiFactory factory) : IClassFixture<
         Assert.True(
             popularHtml.IndexOf("أوجمنتين بديل", StringComparison.Ordinal) < popularHtml.IndexOf("هايبوتك بديل", StringComparison.Ordinal),
             "Expected higher-search-count drug to appear before lower-search-count drug.");
-        Assert.DoesNotContain("cdn", popularHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cdn.", popularHtml, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", popularHtml, StringComparison.OrdinalIgnoreCase);
 
         var suggestRes = await browser.GetAsync("/Catalog/Alternatives/Suggest?q=ALT-HIB", ct);

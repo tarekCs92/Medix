@@ -1,7 +1,8 @@
 using Medix.Infrastructure.Auth;
-using Medix.Modules.Catalog.Contracts;
-using Medix.Modules.Customers.Contracts;
+using Medix.Modules.Identity.Contracts;
+using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Sales.Features;
+using Medix.Modules.Treasury.Features;
 using Medix.SharedKernel;
 using Medix.Web.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,8 +16,11 @@ public sealed class ReturnsController(
     GetSalesReturnHandler getReturn,
     GetInvoiceReturnableLinesHandler getReturnable,
     CreateSalesReturnHandler createReturn,
-    ICustomerCreditService customers,
-    ICatalogLookup catalog,
+    ListSalesInvoicesHandler listInvoices,
+    PosProductSearchHandler searchProducts,
+    IInventoryPoster inventory,
+    IBranchDirectory branches,
+    GetCurrentShiftHandler getCurrentShift,
     ITenantContext context,
     IUiLocalizer localizer) : Controller
 {
@@ -39,46 +43,85 @@ public sealed class ReturnsController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create(Guid? invoiceId, CancellationToken ct)
+    public async Task<IActionResult> Create(Guid? invoiceId, string? q, CancellationToken ct)
     {
-        ReturnableInvoiceDto? invoice = null;
-        if (invoiceId is { } id && id != Guid.Empty)
-        {
-            var res = await getReturnable.Handle(id, ct);
-            if (res.IsSuccess)
-            {
-                invoice = res.Value;
-            }
-            else
-            {
-                TempData["Error"] = res.Error!.Message;
-            }
-        }
-
-        ViewBag.Invoice = invoice;
-        ViewBag.Customers = await customers.QuickSearchAsync(null, 50, ct);
+        ViewBag.InvoiceId = invoiceId;
+        ViewBag.Query = q;
+        ViewBag.HasOpenShift = await getCurrentShift.Handle(null, ct) is not null;
         ViewBag.CanReturnNoInvoice = context.HasPermission(Permissions.SalesReturnNoInvoice);
+        ViewBag.CanSell = context.HasPermission(Permissions.SalesSell);
         return View();
     }
 
+    /// <summary>Invoices of this branch by number, customer, phone, or item; the latest ones when nothing is typed.</summary>
+    [HttpGet]
+    public async Task<IActionResult> FindInvoices(string? q, CancellationToken ct)
+    {
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        var page = await listInvoices.Handle(branch?.Id, null, q, 1, 12, ct);
+        return Json(page.Items.Select(i => new
+        {
+            i.Id,
+            i.Number,
+            At = CairoTime.ToCairo(i.IssuedAt).ToString("yyyy-MM-dd HH:mm"),
+            i.Total,
+            i.ReturnedTotal,
+            i.CustomerName,
+            i.ItemNames,
+            i.LineCount,
+        }));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Returnable(Guid id, CancellationToken ct)
+    {
+        var result = await getReturnable.Handle(id, ct);
+        return result.IsSuccess ? Json(result.Value) : NotFound(new { error = result.Error!.Message });
+    }
+
+    /// <summary>Items for a return without an invoice, with the batches the branch received lately (sold out ones too).</summary>
     [HttpGet]
     public async Task<IActionResult> SearchProducts(string? q, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(q))
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        if (branch is null || !context.HasPermission(Permissions.SalesReturnNoInvoice))
         {
             return Json(Array.Empty<object>());
         }
 
-        var items = await catalog.QuickSearchAsync(q.Trim(), 12, ct);
+        var items = await searchProducts.Handle(branch.Id, q ?? "", 12, ct);
+        var recent = await inventory.ListRecentBatchesAsync(branch.Id, items.Select(i => i.ProductId).ToList(), 8, ct);
         return Json(items.Select(p => new
         {
-            p.Id,
+            p.ProductId,
             p.Code,
             p.NameAr,
             p.NameEn,
-            p.OfficialPrice,
-            Units = p.Units.Select(u => new { u.Id, u.Name, u.Factor }).ToList(),
+            p.DefaultUnitId,
+            p.MatchedUnitId,
+            p.IsExactMatch,
+            p.Units,
+            RecentBatches = recent.GetValueOrDefault(p.ProductId, []),
         }));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Receipt(Guid id, bool embed = false, CancellationToken ct = default)
+    {
+        var result = await getReturn.Handle(id, ct);
+        if (!result.IsSuccess)
+        {
+            return NotFound(result.Error!.Message);
+        }
+
+        if (embed)
+        {
+            // Printed through a hidden frame of our own origin; every other page stays DENY.
+            Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        }
+
+        ViewBag.Branch = await branches.FindByIdAsync(result.Value!.BranchId, ct);
+        return View(result.Value);
     }
 
     [HttpPost]
@@ -94,13 +137,14 @@ public sealed class ReturnsController(
                 ErrorType.Conflict => StatusCodes.Status409Conflict,
                 _ => StatusCodes.Status400BadRequest,
             };
-            return StatusCode(status, new { error = result.Error.Message });
+            return StatusCode(status, new { code = result.Error.Code, error = result.Error.Message });
         }
 
         return Json(new
         {
             id = result.Value!.Id,
             number = result.Value.Number,
+            total = result.Value.Total,
             message = localizer.Pick($"تم تسجيل مرتجع البيع {result.Value.Number}", $"Created sales return {result.Value.Number}"),
             redirectUrl = Url.Action(nameof(Details), new { id = result.Value.Id }),
         });

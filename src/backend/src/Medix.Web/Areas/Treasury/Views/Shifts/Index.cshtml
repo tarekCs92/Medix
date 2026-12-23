@@ -112,7 +112,7 @@ else
                     <tr>
                         <td class="fw-semibold"><bdi>@s.Number</bdi></td>
                         <td><bdi>@(s.TerminalName ?? "-")</bdi></td>
-                        <td class="small">@s.OpenedAt.ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="small">@Medix.SharedKernel.CairoTime.ToCairo(s.OpenedAt).ToString("yyyy-MM-dd HH:mm")</td>
                         <td>@s.OpeningCash.ToString("0.00")</td>
                         <td>@s.CashNet.ToString("0.00")</td>
                         <td>@s.CardNet.ToString("0.00")</td>

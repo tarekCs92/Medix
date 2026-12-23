@@ -1,0 +1,63 @@
+@model SalesReturnDetailDto
+@{
+    Layout = null;
+    var branch = ViewBag.Branch as Medix.Modules.Identity.Contracts.BranchSummary;
+}
+<!DOCTYPE html>
+<html lang="@L.Lang" dir="@L.Dir">
+<head>
+    <meta charset="utf-8" />
+    <title>@Model.Number · Medix</title>
+    <style>
+        @@page { size: 80mm auto; margin: 2mm; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; width: 76mm; margin: 0 auto; padding: 2mm; color: #000; font-size: 11px; line-height: 1.35; }
+        .center { text-align: center; }
+        .title { font-size: 14px; font-weight: 700; }
+        .divider { border-top: 1px dashed #000; margin: 5px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 2px 1px; vertical-align: top; }
+        .num { text-align: end; white-space: nowrap; }
+        .total td { font-weight: 700; font-size: 13px; }
+        .sign { margin-top: 14px; }
+    </style>
+</head>
+<body>
+    <div class="center">
+        <div class="title">@User.FindFirst(MedixClaims.TenantName)?.Value</div>
+        <div>@branch?.Name</div>
+        <div class="title">@L.Pick("إيصال مرتجع بيع", "Sales Return Receipt")</div>
+    </div>
+    <div class="divider"></div>
+    <table>
+        <tr><td>@L.Pick("مرتجع:", "Return:")</td><td class="num"><bdi>@Model.Number</bdi></td></tr>
+        @if (Model.OriginalInvoiceNumber is not null)
+        {
+            <tr><td>@L.Pick("من فاتورة:", "Invoice:")</td><td class="num"><bdi>@Model.OriginalInvoiceNumber</bdi></td></tr>
+        }
+        <tr><td>@L.Pick("التاريخ:", "Date:")</td><td class="num">@Medix.SharedKernel.CairoTime.ToCairo(Model.IssuedAt).ToString("yyyy-MM-dd HH:mm")</td></tr>
+        <tr><td>@L.Pick("الكاشير:", "Cashier:")</td><td class="num">@Model.CashierName</td></tr>
+        @if (Model.CustomerName is not null)
+        {
+            <tr><td>@L.Pick("العميل:", "Customer:")</td><td class="num">@Model.CustomerName</td></tr>
+        }
+    </table>
+    <div class="divider"></div>
+    <table>
+        @foreach (var line in Model.Lines)
+        {
+            <tr>
+                <td>@L.Pick(line.ProductNameAr, line.ProductNameEn)<br />@line.Qty.ToString("0.###") @line.UnitName</td>
+                <td class="num">@line.LineTotal.ToString("0.00")</td>
+            </tr>
+        }
+    </table>
+    <div class="divider"></div>
+    <table>
+        <tr class="total"><td>@L.Pick("المبلغ المردود:", "Refund:")</td><td class="num">@Model.Total.ToString("0.00")</td></tr>
+        <tr><td>@L.Pick("طريقة الرد:", "Method:")</td><td class="num">@SalesLabels.RefundMethod(L, Model.RefundMethod)</td></tr>
+    </table>
+    <div class="sign">@L.Pick("توقيع العميل:", "Customer signature:") ....................................</div>
+    <script>window.addEventListener('load', function () { window.print(); });</script>
+</body>
+</html>

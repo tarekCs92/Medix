@@ -2,6 +2,7 @@ using Medix.Modules.Catalog.Contracts;
 using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Sales.Domain;
+using Medix.SharedKernel;
 
 namespace Medix.Modules.Sales.Features;
 
@@ -12,6 +13,13 @@ public sealed record PosUnitOptionDto(
     bool IsBase,
     decimal SellPrice);
 
+/// <summary>Any unit of the product, sellable or not: used only to word stock as packs.</summary>
+public sealed record PosStockUnitDto(string Name, int Factor);
+
+/// <summary>
+/// A product on the sell screen. <c>RefPrice</c>/<c>RefPriceFactor</c> price it when no batch is in stock;
+/// <c>Batches</c> are the sellable ones in FEFO order. <c>IsExactMatch</c>: found by barcode or code, not by name.
+/// </summary>
 public sealed record PosProductItemDto(
     Guid ProductId,
     string Code,
@@ -24,13 +32,19 @@ public sealed record PosProductItemDto(
     DateOnly? NearestExpiry,
     bool HasNearExpiry,
     IReadOnlyList<PosUnitOptionDto> Units,
-    IReadOnlyList<PosBatchStockInfo> Batches);
+    IReadOnlyList<PosBatchStockInfo> Batches,
+    IReadOnlyList<PosStockUnitDto> StockUnits,
+    decimal RefPrice,
+    int RefPriceFactor,
+    bool IsExactMatch);
 
 public sealed class PosProductSearchHandler(
     ICatalogLookup catalog,
     IInventoryPoster inventory,
     IBranchDirectory branches)
 {
+    private const int MaxRefreshProducts = 200;
+
     public async Task<IReadOnlyList<PosProductItemDto>> Handle(
         Guid? branchId,
         string query,
@@ -42,15 +56,45 @@ public sealed class PosProductSearchHandler(
             return [];
         }
 
-        limit = Math.Clamp(limit, 1, 50);
-        var branch = await branches.ResolveBranchAsync(branchId, ct);
-        if (branch is null)
-        {
-            return [];
-        }
+        var products = await catalog.QuickSearchAsync(query.Trim(), Math.Clamp(limit, 1, 50), ct);
+        var items = await BuildAsync(branchId, products, ct);
 
-        var products = await catalog.QuickSearchAsync(query.Trim(), limit, ct);
-        if (products.Count == 0)
+        // An exact hit first, then names that start with what was typed (even out of stock, so a similar name is not
+        // sold by mistake), then what can be sold now.
+        string typed = ArabicText.Normalize(query.Trim());
+        return items
+            .OrderByDescending(i => i.IsExactMatch)
+            .ThenByDescending(i => ArabicText.Normalize(i.NameAr).StartsWith(typed, StringComparison.Ordinal)
+                || ArabicText.Normalize(i.NameEn).StartsWith(typed, StringComparison.Ordinal))
+            .ThenByDescending(i => i.TotalSellableBase > 0)
+            .ToList();
+    }
+
+    /// <summary>Current price and stock of known products: refreshes a resumed cart or one whose price changed.</summary>
+    public async Task<IReadOnlyList<PosProductItemDto>> GetByIdsAsync(
+        Guid? branchId,
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken ct)
+    {
+        var products = await catalog.GetProductsByIdsAsync(productIds.Distinct().Take(MaxRefreshProducts).ToList(), ct);
+        return await BuildAsync(
+            branchId,
+            products.Values
+                .Where(p => p.IsActive)
+                .Select(p => new ProductQuickPickDto(
+                    p.Id, p.Code, p.NameAr, p.NameEn, p.TrackExpiry, p.TaxRate, p.PriceUnitId, p.PriceUnitFactor,
+                    p.OfficialPrice, null, p.Units))
+                .ToList(),
+            ct);
+    }
+
+    private async Task<List<PosProductItemDto>> BuildAsync(
+        Guid? branchId,
+        IReadOnlyList<ProductQuickPickDto> products,
+        CancellationToken ct)
+    {
+        var branch = products.Count == 0 ? null : await branches.ResolveBranchAsync(branchId, ct);
+        if (branch is null)
         {
             return [];
         }
@@ -65,35 +109,23 @@ public sealed class PosProductSearchHandler(
         foreach (var p in products)
         {
             stockMap.TryGetValue(p.Id, out var stock);
-            decimal baseBatchPrice = stock?.FefoSellPrice ?? p.OfficialPrice ?? 0m;
-            int priceUnitFactor = stock?.FefoPriceUnitFactor ?? Math.Max(1, p.PriceUnitFactor);
+            decimal refPrice = stock?.FefoSellPrice ?? p.OfficialPrice ?? 0m;
+            int refFactor = stock?.FefoPriceUnitFactor ?? Math.Max(1, p.PriceUnitFactor);
 
-            var sellableUnits = p.Units
-                .Where(u => u.IsSellable)
-                .OrderByDescending(u => u.Factor)
+            var ordered = p.Units.OrderByDescending(u => u.Factor).ToList();
+            var sellable = ordered.Where(u => u.IsSellable).ToList();
+            var units = (sellable.Count > 0 ? sellable : ordered)
                 .Select(u => new PosUnitOptionDto(
                     u.Id,
                     u.Name,
                     u.Factor,
                     u.IsBase,
-                    SalesCalculator.ComputeUnitSellPrice(baseBatchPrice, priceUnitFactor, u.Factor, branch.Settings.PriceRounding)))
+                    SalesCalculator.ComputeUnitSellPrice(refPrice, refFactor, u.Factor, branch.Settings.PriceRounding)))
                 .ToList();
 
-            if (sellableUnits.Count == 0)
-            {
-                sellableUnits = p.Units
-                    .Select(u => new PosUnitOptionDto(
-                        u.Id,
-                        u.Name,
-                        u.Factor,
-                        u.IsBase,
-                        SalesCalculator.ComputeUnitSellPrice(baseBatchPrice, priceUnitFactor, u.Factor, branch.Settings.PriceRounding)))
-                    .ToList();
-            }
-
-            Guid defaultUnitId = p.MatchedUnitId
-                ?? sellableUnits.FirstOrDefault(u => u.UnitId == p.PriceUnitId)?.UnitId
-                ?? sellableUnits.FirstOrDefault()?.UnitId
+            Guid defaultUnitId = units.FirstOrDefault(u => u.UnitId == p.MatchedUnitId)?.UnitId
+                ?? units.FirstOrDefault(u => u.UnitId == p.PriceUnitId)?.UnitId
+                ?? units.FirstOrDefault()?.UnitId
                 ?? p.PriceUnitId;
 
             items.Add(new PosProductItemDto(
@@ -107,8 +139,12 @@ public sealed class PosProductSearchHandler(
                 stock?.TotalSellableBase ?? 0,
                 stock?.NearestExpiry,
                 stock?.HasNearExpiry ?? false,
-                sellableUnits,
-                stock?.Batches ?? []));
+                units,
+                stock?.Batches ?? [],
+                ordered.Select(u => new PosStockUnitDto(u.Name, u.Factor)).ToList(),
+                refPrice,
+                refFactor,
+                p.IsExactMatch));
         }
 
         return items;

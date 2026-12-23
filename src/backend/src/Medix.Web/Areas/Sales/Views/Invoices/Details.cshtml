@@ -1,6 +1,7 @@
 @model SaleInvoiceDetailDto
 @{
     ViewData["Title"] = L.Pick($"فاتورة {Model.Number}", $"Invoice {Model.Number}");
+    bool canReturn = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.SalesReturn);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -8,14 +9,23 @@
         <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للفواتير", "Back")
     </a>
     <div class="d-flex gap-2">
-        <a asp-area="Sales" asp-controller="Returns" asp-action="Create" asp-route-invoiceId="@Model.Id" class="btn btn-outline-danger btn-sm">
-            <i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع بيع", "Return")
-        </a>
+        @if (canReturn && Model.ReturnedTotal < Model.Total)
+        {
+            <a asp-area="Sales" asp-controller="Returns" asp-action="Create" asp-route-invoiceId="@Model.Id" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع بيع", "Return")
+            </a>
+        }
         <a asp-area="Sales" asp-controller="Pos" asp-action="Receipt" asp-route-id="@Model.Id" asp-route-autoprint="true" target="_blank" class="btn btn-primary btn-sm">
             <i class="bi bi-printer me-1"></i>@L.Pick("طباعة إيصال 80mm", "Print 80mm Receipt")
         </a>
     </div>
 </div>
+
+<p class="text-secondary">
+    @Medix.SharedKernel.CairoTime.ToCairo(Model.IssuedAt).ToString("yyyy-MM-dd HH:mm") · @Model.CashierName
+    @if (Model.CustomerName is not null) { <span>· @Model.CustomerName</span> }
+    @if (Model.ReturnedTotal > 0) { <span class="badge text-bg-danger">@L.Pick("اترجع منها", "Returned") @Model.ReturnedTotal.ToString("0.00")</span> }
+</p>
 
 <div class="row g-3 mb-3">
     <div class="col-md-3"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الإجمالي الفرعي", "Subtotal")</div><div class="fs-5 fw-semibold">@Model.Subtotal.ToString("0.00")</div></div></div>
@@ -43,7 +53,7 @@
                 @foreach (var l in Model.Lines)
                 {
                     <tr>
-                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn)</td>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn) <small class="text-secondary"><bdi>@l.BatchNo</bdi>@(l.ExpiryDate is { } exp ? $" · {exp:yyyy-MM}" : "")</small></td>
                         <td>@l.UnitName</td>
                         <td>@l.Qty.ToString("0.###")</td>
                         <td>@l.UnitPrice.ToString("0.00")</td>
@@ -72,7 +82,7 @@
                 @foreach (var p in Model.Payments)
                 {
                     <tr>
-                        <td>@(p.Method switch { "cash" => L.Pick("كاش", "Cash"), "card" => L.Pick("فيزا", "Card"), "wallet" => L.Pick("محفظة", "Wallet"), "credit" => L.Pick("آجل", "Credit"), _ => p.Method })</td>
+                        <td>@SalesLabels.PaymentMethod(L, p.Method)</td>
                         <td class="fw-semibold">@p.Amount.ToString("0.00")</td>
                         <td><bdi>@(p.Reference ?? "-")</bdi></td>
                     </tr>

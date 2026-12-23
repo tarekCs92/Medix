@@ -40,7 +40,8 @@ public sealed record ProductQuickPickDto(
     int PriceUnitFactor,
     decimal? OfficialPrice,
     Guid? MatchedUnitId,
-    IReadOnlyList<ProductUnitInfo> Units);
+    IReadOnlyList<ProductUnitInfo> Units,
+    bool IsExactMatch = false);
 
 /// <summary>Public read contract of Catalog for Purchasing, Inventory, and Sales.</summary>
 public interface ICatalogLookup

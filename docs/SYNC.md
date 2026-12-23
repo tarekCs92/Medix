@@ -65,6 +65,13 @@ Shared-entity edits use type `<module>.<entity>.upserted` with the full row.
 - Outbox is pushed strictly in `seq` order; cloud stops the batch at the first message failing on a missing FK and retries later (e.g., new customer must land before the invoice that uses it; both are in order anyway).
 - `rejected` messages (validation/business) stop the queue and raise an alert in the owner UI; they never get silently dropped.
 
+## Enforcement of the single writer
+`IDocumentNumberGenerator` runs for every posted document and refuses: on Cloud, a branch with an active Edge node (`sync.branch_on_edge`); on Edge, any branch but its own (`sync.other_branch`). Both are HTTP 409.
+
+## Payload notes
+- `sales.return.posted` carries its refund `payments`, so Cloud reports show the same cash as the branch. Messages from an older Edge without them still apply.
+- `sales.held_carts` and `inventory.shortage_notes` are `local`: never sent.
+
 ## LWW details (shared class)
 - `updated_at` stamped with node clock corrected by the heartbeat offset.
 - Cloud compares incoming `updated_at` with stored; newer wins; equal → higher node_id wins (deterministic). Loser stored in `sync.conflicts` for review.

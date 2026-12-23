@@ -11,11 +11,13 @@ public sealed class InvoicesController(
     ListSalesInvoicesHandler listInvoices,
     GetSaleInvoiceHandler getInvoice) : Controller
 {
-    public async Task<IActionResult> Index(string? search, Guid? shiftId, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? search, Guid? shiftId, DateOnly? from, DateOnly? to, int page = 1, CancellationToken ct = default)
     {
         ViewBag.Search = search;
         ViewBag.ShiftId = shiftId;
-        return View(await listInvoices.Handle(null, shiftId, search, page, 50, ct));
+        ViewBag.From = from;
+        ViewBag.To = to;
+        return View(await listInvoices.Handle(null, shiftId, search, page, 50, ct, from, to));
     }
 
     public async Task<IActionResult> Details(Guid id, CancellationToken ct)

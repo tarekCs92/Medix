@@ -21,6 +21,7 @@ BRANCH +
 | notes | text null | |
 | printed_count | int | `local`-ish counter, not part of message |
 | e_receipt_uuid | text null | reserved for Egyptian e-receipt (later) |
+| client_request_id | uuid null | `SalesRequestIds`; unique (tenant_id, client_request_id) when set: a resent checkout returns the first invoice |
 
 ## sales.sales_invoice_lines · implemented: InitialSales · LINE
 | column | type | notes |
@@ -30,7 +31,7 @@ BRANCH +
 | qty | numeric(18,3) | in unit |
 | qty_base | int | qty × unit_factor (must be integer) |
 | unit_price | numeric(18,2) | per unit |
-| discount_amount | numeric(18,2) | |
+| discount_amount | numeric(18,2) | line discount + this line's share of the invoice discount |
 | tax_rate, tax_amount | numeric | |
 | line_total | numeric(18,2) | |
 | unit_cost_base | numeric(18,4) | COGS snapshot from batch |
@@ -40,11 +41,12 @@ Post writes: `sale` movements (−qty_base), payments, cash movements, customer_
 LEDGER + `invoice_id null`, `return_id null`, `method` (`cash` `card` `credit` `wallet`), `amount numeric(18,2)` (+ received, − refunded), `reference text null` (card approval no.), `shift_id`.
 
 ## sales.sales_returns · implemented: AddSalesReturns · sync `branch`
-BRANCH + `number`, `original_invoice_id null` (null needs `sales.return_no_invoice`), `shift_id`, `cashier_id`, `customer_id null`, `issued_at`, `total`, `refund_method` (`cash` `card` `credit`), `reason null`.
+BRANCH + `number`, `original_invoice_id null` (null needs `sales.return_no_invoice`), `shift_id`, `cashier_id`, `customer_id null`, `issued_at`, `total`, `refund_method` (`cash` `card` `credit`), `reason null`, `client_request_id null` (`SalesRequestIds`, unique per tenant when set).
+Refund = share of what the customer really paid (after discounts and rounding); partial refunds of a line add up to exactly its paid amount. Cash/card refund is capped at the paid part of the invoice (ADR-018).
 
 ## sales.sales_return_lines · implemented: AddSalesReturns · LINE
 `original_line_id null`, `product_id`, `batch_id`, `unit_id`, `unit_factor`, `qty`, `qty_base`, `unit_price`, `line_total`, `unit_cost_base`, `restock bool`.
 Returnable qty = original line qty_base − SUM(previous return lines qty_base). `restock=false` (damaged) → no stock movement.
 
-## sales.held_carts · implemented: InitialSales · `local`
-`id`, `branch_id`, `user_id`, `label`, `payload json`, `created_at`. Parked POS carts; not synced.
+## sales.held_carts · implemented: InitialSales, HeldCartPayloadMax (payload was nvarchar(200)) · `local`
+`id`, `branch_id`, `user_id`, `label`, `payload nvarchar(max)` (JSON), `created_at`. Parked POS carts; not synced.

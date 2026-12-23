@@ -1,224 +1,131 @@
-@using Medix.Modules.Customers.Contracts
 @{
-    ViewData["Title"] = L.Pick("مرتجع بيع جديد", "New Sales Return");
-    var invoice = ViewBag.Invoice as ReturnableInvoiceDto;
-    var customers = ViewBag.Customers as IReadOnlyList<CustomerCreditSummary> ?? [];
+    ViewData["Title"] = L.Pick("مرتجع بيع", "Sales Return");
     bool canNoInvoice = ViewBag.CanReturnNoInvoice is true;
-
-    var cfg = new
+    bool canSell = ViewBag.CanSell is true;
+    bool hasOpenShift = ViewBag.HasOpenShift is true;
+    var config = new
     {
-        hasInvoice = invoice is not null,
-        invoiceId = invoice?.InvoiceId,
-        defaultCustomerId = invoice?.CustomerId,
-        createUrl = Url.Action("Create", "Returns", new { area = "Sales" }),
-        searchUrl = Url.Action("SearchProducts", "Returns", new { area = "Sales" }),
         isRtl = L.IsRtl,
-        invoiceLines = invoice?.Lines ?? [],
+        canSell,
+        hasOpenShift,
+        invoiceId = ViewBag.InvoiceId as Guid?,
+        query = ViewBag.Query as string,
+        findUrl = Url.Action("FindInvoices", "Returns", new { area = "Sales" }),
+        returnableUrl = Url.Action("Returnable", "Returns", new { area = "Sales" }),
+        searchUrl = Url.Action("SearchProducts", "Returns", new { area = "Sales" }),
+        createUrl = Url.Action("Create", "Returns", new { area = "Sales", invoiceId = (Guid?)null }),
+        receiptUrl = Url.Action("Receipt", "Returns", new { area = "Sales" }),
+        posUrl = Url.Action("Index", "Pos", new { area = "Sales" }),
     };
 }
 
 @Html.AntiForgeryToken()
 
-<div class="card card-primary card-outline mb-3">
-    <div class="card-body">
-        <div class="row g-3 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold">@L.Pick("طريقة رد المبلغ", "Refund Method")</label>
-                <select id="ret-method" class="form-select">
-                    <option value="cash">@L.Pick("كاش من الوردية", "Cash")</option>
-                    <option value="card">@L.Pick("بطاقة / فيزا", "Card")</option>
-                    <option value="credit">@L.Pick("خصم من حساب العميل", "Customer Credit")</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">@L.Pick("العميل (مطلوب للآجل)", "Customer (required for credit)")</label>
-                <select id="ret-customer" class="form-select">
-                    <option value="">@L.Pick("بدون عميل", "None")</option>
-                    @foreach (var c in customers)
-                    {
-                        <option value="@c.Id" selected="@(invoice?.CustomerId == c.Id)">@c.Name (@c.CurrentBalance.ToString("0.00"))</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-5">
-                <label class="form-label small fw-semibold">@L.Pick("سبب المرتجع", "Reason")</label>
-                <input type="text" id="ret-reason" class="form-control" maxlength="500" />
-            </div>
-        </div>
-    </div>
-</div>
-
-@if (invoice is not null)
+@if (!hasOpenShift)
 {
-    <div class="card mb-3">
-        <div class="card-header">
-            <h5 class="card-title mb-0">@L.Pick($"أسطر الفاتورة {invoice.Number}", $"Invoice {invoice.Number} Lines")</h5>
-        </div>
-        <div class="card-body table-responsive p-0">
-            <table class="table align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>@L.Pick("الصنف", "Product")</th>
-                        <th>@L.Pick("الوحدة", "Unit")</th>
-                        <th>@L.Pick("المتاح للإرجاع", "Returnable (base)")</th>
-                        <th style="width: 120px;">@L.Pick("كمية المرتجع", "Return Qty")</th>
-                        <th>@L.Pick("إرجاع للمخزون؟", "Restock?")</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var l in invoice.Lines)
-                    {
-                        <tr class="inv-ret-row" data-line-id="@l.OriginalLineId" data-max-unit="@((decimal)l.RemainingQtyBase / l.UnitFactor)">
-                            <td>@L.Pick(l.ProductNameAr, l.ProductNameEn)</td>
-                            <td>@l.UnitName</td>
-                            <td>@l.RemainingQtyBase</td>
-                            <td>
-                                <input type="number" step="1" min="0" max="@((decimal)l.RemainingQtyBase / l.UnitFactor)" value="0"
-                                       class="form-control form-control-sm ret-qty" @(l.RemainingQtyBase <= 0 ? "disabled" : "") />
-                            </td>
-                            <td>
-                                <input type="checkbox" class="form-check-input ret-restock" checked />
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+    <div class="alert alert-warning py-2">
+        @L.Pick("مفيش وردية مفتوحة. افتح وردية الأول علشان تقدر تحفظ المرتجع.", "No open shift. Open one first to save a return.")
+        <a asp-area="Treasury" asp-controller="Shifts" asp-action="Index" class="alert-link">@L.Pick("الورديات", "Shifts")</a>
     </div>
 }
-else if (canNoInvoice)
-{
+<div id="ret-error" class="alert alert-danger d-none py-2" role="alert"></div>
+
+<!-- 1. Find the invoice -->
+<div id="ret-find">
     <div class="card mb-3">
-        <div class="card-header">
-            <h5 class="card-title mb-0">@L.Pick("مرتجع بدون فاتورة — أضف الأصناف", "No-Invoice Return — Add Items")</h5>
-        </div>
         <div class="card-body">
-            <input type="text" id="ret-prod-search" class="form-control mb-2" placeholder="@L.Pick("ابحث عن صنف بالاسم أو الباركود...", "Search product...")" />
-            <div id="ret-search-results" class="list-group mb-3 d-none"></div>
-            <table class="table table-sm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>@L.Pick("الصنف", "Product")</th>
-                        <th>@L.Pick("الوحدة", "Unit")</th>
-                        <th style="width: 100px;">@L.Pick("الكمية", "Qty")</th>
-                        <th style="width: 120px;">@L.Pick("السعر", "Price")</th>
-                        <th>@L.Pick("إرجاع للمخزون؟", "Restock?")</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody id="ret-free-body"></tbody>
-            </table>
+            <label class="form-label fw-semibold" for="ret-search">@L.Pick("امسح باركود الفاتورة، أو اكتب رقمها أو اسم العميل أو موبايله أو اسم الصنف", "Scan the receipt, or type its number, the customer, a phone, or an item")</label>
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
+                <input type="text" id="ret-search" class="form-control form-control-lg" autocomplete="off" placeholder="@L.Pick("مثال: 57 أو بنادول أو 010...", "Example: 57, Panadol, 010...")" />
+            </div>
+            @if (canNoInvoice)
+            {
+                <button type="button" class="btn btn-link btn-sm px-0 mt-2" id="ret-no-invoice">@L.Pick("العميل مش معاه فاتورة؟ مرتجع بدون فاتورة", "No receipt? Return without an invoice")</button>
+            }
         </div>
     </div>
-}
-else
-{
-    <div class="alert alert-warning">
-        @L.Pick("اختر فاتورة بيع من شاشة الفواتير لتسجيل مرتجع (ليس لديك صلاحية مرتجع بدون فاتورة).", "Select a sales invoice from Invoices to return (no-invoice return permission required).")
+    <div class="card">
+        <div class="card-header py-2 fw-semibold" id="ret-list-title">@L.Pick("آخر الفواتير", "Recent invoices")</div>
+        <div class="list-group list-group-flush" id="ret-invoices"></div>
+        <div class="text-center text-secondary py-4 d-none" id="ret-empty">@L.Pick("مفيش فواتير مطابقة. جرّب اسم الصنف أو موبايل العميل.", "No matching invoices. Try an item name or the customer's phone.")</div>
     </div>
-}
-
-<div class="d-flex gap-2">
-    <button type="button" class="btn btn-primary" id="btn-submit-return">@L.Pick("حفظ المرتجع", "Save Return")</button>
-    <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("إلغاء", "Cancel")</a>
 </div>
-<div id="ret-error" class="alert alert-danger d-none mt-3 py-2 small"></div>
+
+<!-- 2. What came back -->
+<div id="ret-work" class="d-none">
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header d-flex align-items-center gap-2 py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ret-back" aria-label="@L.Pick("رجوع", "Back")"><i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left")"></i></button>
+                    <div class="flex-grow-1 min-w-0">
+                        <div class="fw-bold" id="ret-title"></div>
+                        <div class="small text-secondary" id="ret-sub"></div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-danger" id="ret-all"><i class="bi bi-check2-all me-1"></i>@L.Pick("رجّع الفاتورة كلها", "Return everything")</button>
+                </div>
+                <div id="ret-free" class="p-3 border-bottom position-relative">
+                    <input type="text" id="ret-product" class="form-control" autocomplete="off" placeholder="@L.Pick("امسح باركود الصنف أو اكتب اسمه", "Scan or type an item")" />
+                    <div id="ret-products" class="list-group mt-1 d-none"></div>
+                </div>
+                <div id="ret-lines"></div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="pos-total-box">
+                    <div class="pos-total-label"><span>@L.Pick("المبلغ اللي هيترد", "Refund")</span></div>
+                    <span class="pos-total-amount" id="ret-total">0.00</span>
+                </div>
+                <div class="card-body d-grid gap-3">
+                    <div>
+                        <div class="pos-pay-tabs">
+                            <button type="button" class="pos-pay-tab active" data-method="cash">@L.Pick("كاش", "Cash")</button>
+                            <button type="button" class="pos-pay-tab" data-method="card">@L.Pick("فيزا", "Card")</button>
+                            <button type="button" class="pos-pay-tab" data-method="credit">@L.Pick("حساب العميل", "Account")</button>
+                        </div>
+                        <div class="small mt-2" id="ret-hint"></div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold" for="ret-reason">@L.Pick("السبب (اختياري)", "Reason (optional)")</label>
+                        <input type="text" id="ret-reason" class="form-control form-control-sm mb-2" maxlength="500" />
+                        <div class="ret-reasons">
+                            <button type="button" class="btn btn-sm btn-outline-secondary">@L.Pick("العميل غيّر رأيه", "Changed mind")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary">@L.Pick("صنف غلط", "Wrong item")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary">@L.Pick("الدكتور غيّر العلاج", "Prescription changed")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-damaged="true">@L.Pick("تالف أو منتهي", "Damaged or expired")</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary pos-checkout-btn" id="ret-save" disabled>@L.Pick("حفظ المرتجع (F10)", "Save return (F10)")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Done -->
+<div id="ret-done" class="d-none">
+    <div class="card mx-auto" style="max-width: 460px;">
+        <div class="card-body text-center">
+            <div class="text-secondary"><i class="bi bi-check-circle-fill text-success me-1"></i>@L.Pick("اتسجل المرتجع", "Return saved") <bdi id="ret-done-number"></bdi></div>
+            <div class="mt-3" id="ret-done-label"></div>
+            <div class="display-5 fw-bold mb-3" id="ret-done-total"></div>
+            <div class="d-grid gap-2">
+                <button type="button" class="btn btn-success" id="ret-done-exchange"><i class="bi bi-arrow-repeat me-1"></i>@L.Pick("استبدال: بيع صنف تاني", "Exchange: sell something else")</button>
+                <button type="button" class="btn btn-outline-secondary" id="ret-done-print"><i class="bi bi-printer me-1"></i>@L.Pick("طباعة إيصال المرتجع", "Print return receipt")</button>
+                <button type="button" class="btn btn-outline-secondary" id="ret-done-new">@L.Pick("مرتجع تاني", "Another return")</button>
+                @if (canSell)
+                {
+                    <a asp-area="Sales" asp-controller="Pos" asp-action="Index" class="btn btn-link">@L.Pick("رجوع للبيع (F9)", "Back to selling (F9)")</a>
+                }
+                <a href="#" id="ret-done-details" class="btn btn-link btn-sm">@L.Pick("تفاصيل المرتجع", "Return details")</a>
+            </div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
-    <script>
-        $(function () {
-            var cfg = @Html.Raw(JsonSerializer.Serialize(cfg));
-            var freeLines = [];
-
-            function renderFree() {
-                var $b = $('#ret-free-body').empty();
-                freeLines.forEach(function (l, i) {
-                    var $sel = $('<select class="form-select form-select-sm">').on('change', function () { l.unitId = $(this).val(); });
-                    l.units.forEach(function (u) {
-                        $sel.append($('<option>').val(u.id).text(u.name).prop('selected', u.id === l.unitId));
-                    });
-                    var $qty = $('<input type="number" min="1" step="1" class="form-control form-control-sm">').val(l.qty).on('change', function () { l.qty = parseFloat($(this).val()) || 1; });
-                    var $price = $('<input type="number" min="0" step="0.01" class="form-control form-control-sm">').val(l.unitPrice).on('change', function () { l.unitPrice = parseFloat($(this).val()) || 0; });
-                    var $restock = $('<input type="checkbox" class="form-check-input">').prop('checked', l.restock).on('change', function () { l.restock = this.checked; });
-                    var $rm = $('<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1"><i class="bi bi-x"></i></button>').on('click', function () { freeLines.splice(i, 1); renderFree(); });
-                    $b.append($('<tr>').append($('<td>').text(cfg.isRtl ? l.nameAr : l.nameEn)).append($('<td>').append($sel)).append($('<td>').append($qty)).append($('<td>').append($price)).append($('<td>').append($restock)).append($('<td>').append($rm)));
-                });
-            }
-
-            var timer = null;
-            $('#ret-prod-search').on('input', function () {
-                clearTimeout(timer);
-                var q = $(this).val();
-                timer = setTimeout(function () {
-                    if (!q.trim()) { $('#ret-search-results').addClass('d-none').empty(); return; }
-                    $.getJSON(cfg.searchUrl, { q: q }).done(function (items) {
-                        var $res = $('#ret-search-results').empty();
-                        (items || []).forEach(function (p) {
-                            $('<button type="button" class="list-group-item list-group-item-action py-1">')
-                                .text((cfg.isRtl ? p.nameAr : p.nameEn) + ' (' + p.code + ')')
-                                .on('click', function () {
-                                    freeLines.push({
-                                        productId: p.id, nameAr: p.nameAr, nameEn: p.nameEn,
-                                        unitId: p.units[0].id, units: p.units,
-                                        qty: 1, unitPrice: p.officialPrice || 0, restock: true
-                                    });
-                                    renderFree();
-                                    $res.addClass('d-none').empty();
-                                    $('#ret-prod-search').val('');
-                                }).appendTo($res);
-                        });
-                        $res.toggleClass('d-none', !items || !items.length);
-                    });
-                }, 200);
-            });
-
-            $('#btn-submit-return').on('click', function () {
-                var $btn = $(this);
-                var lines = [];
-                if (cfg.hasInvoice) {
-                    $('.inv-ret-row').each(function () {
-                        var qty = parseFloat($(this).find('.ret-qty').val()) || 0;
-                        if (qty > 0) {
-                            lines.push({
-                                originalLineId: $(this).data('line-id'),
-                                qty: qty,
-                                restock: $(this).find('.ret-restock').is(':checked')
-                            });
-                        }
-                    });
-                } else {
-                    lines = freeLines.map(function (l) {
-                        return { productId: l.productId, unitId: l.unitId, qty: l.qty, unitPrice: l.unitPrice, restock: l.restock };
-                    });
-                }
-
-                if (!lines.length) {
-                    $('#ret-error').removeClass('d-none').text('أدخل كمية لصنف واحد على الأقل');
-                    return;
-                }
-
-                $btn.prop('disabled', true);
-                $('#ret-error').addClass('d-none');
-
-                $.ajax({
-                    url: cfg.createUrl,
-                    method: 'POST',
-                    contentType: 'application/json',
-                    data: JSON.stringify({
-                        originalInvoiceId: cfg.invoiceId,
-                        customerId: $('#ret-customer').val() || null,
-                        refundMethod: $('#ret-method').val(),
-                        reason: $('#ret-reason').val() || null,
-                        lines: lines
-                    })
-                }).done(function (res) {
-                    window.location.href = res.redirectUrl;
-                }).fail(function (xhr) {
-                    $('#ret-error').removeClass('d-none').text((xhr.responseJSON && xhr.responseJSON.error) || 'تعذر حفظ المرتجع');
-                }).always(function () {
-                    $btn.prop('disabled', false);
-                });
-            });
-        });
-    </script>
+    <script type="application/json" id="ret-config">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/returns.js" asp-append-version="true"></script>
 }

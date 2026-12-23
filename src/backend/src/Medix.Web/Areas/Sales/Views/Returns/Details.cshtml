@@ -7,19 +7,28 @@
     <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
         <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع", "Back")
     </a>
-    @if (Model.OriginalInvoiceId.HasValue)
-    {
-        <a asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.OriginalInvoiceId" class="btn btn-outline-primary btn-sm">
-            @L.Pick("الفاتورة الأصلية", "Original Invoice")
-        </a>
-    }
+    <div class="d-flex gap-2">
+        @if (Model.OriginalInvoiceId.HasValue)
+        {
+            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.OriginalInvoiceId" class="btn btn-outline-primary btn-sm">
+                @L.Pick("الفاتورة الأصلية", "Original Invoice") <bdi>@Model.OriginalInvoiceNumber</bdi>
+            </a>
+        }
+        <a asp-action="Receipt" asp-route-id="@Model.Id" target="_blank" class="btn btn-primary btn-sm"><i class="bi bi-printer me-1"></i>@L.Pick("طباعة", "Print")</a>
+    </div>
 </div>
 
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الرقم", "Number")</div><div class="fw-bold"><bdi>@Model.Number</bdi></div></div></div>
-    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("طريقة رد المبلغ", "Refund Method")</div><div class="fw-bold">@Model.RefundMethod</div></div></div>
+    <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("طريقة رد المبلغ", "Refund Method")</div><div class="fw-bold">@SalesLabels.RefundMethod(L, Model.RefundMethod)</div></div></div>
     <div class="col-md-4"><div class="card card-body py-2"><div class="small text-secondary">@L.Pick("الإجمالي", "Total")</div><div class="fs-5 fw-bold text-danger">@Model.Total.ToString("0.00")</div></div></div>
 </div>
+
+<p class="text-secondary">
+    @Medix.SharedKernel.CairoTime.ToCairo(Model.IssuedAt).ToString("yyyy-MM-dd HH:mm") · @Model.CashierName
+    @if (Model.CustomerName is not null) { <span>· @Model.CustomerName</span> }
+    @if (Model.Reason is not null) { <span>· @L.Pick("السبب:", "Reason:") @Model.Reason</span> }
+</p>
 
 <div class="card">
     <div class="card-body table-responsive p-0">
@@ -38,7 +47,7 @@
                 @foreach (var l in Model.Lines)
                 {
                     <tr>
-                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn)</td>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn) @if (l.ExpiryDate is { } exp) { <small class="text-secondary">@exp.ToString("yyyy-MM")</small> }</td>
                         <td>@l.UnitName</td>
                         <td>@l.Qty.ToString("0.###")</td>
                         <td>@l.UnitPrice.ToString("0.00")</td>

@@ -159,6 +159,7 @@ internal sealed class HeldCartConfiguration : IEntityTypeConfiguration<HeldCart>
     {
         builder.ToTable("held_carts");
         builder.Property(h => h.Label).HasMaxLength(120);
+        builder.Property(h => h.Payload).HasColumnType("nvarchar(max)");
         builder.HasIndex(h => new { h.BranchId, h.UserId });
     }
 }

@@ -1,44 +1,147 @@
 @model IReadOnlyList<ReorderItemDto>
+@using Medix.Modules.Inventory.Domain
 @{
-    ViewData["Title"] = L.Pick("تقرير النواقص وحد الطلب", "Shortages & Reorder Report");
-    bool includeZero = ViewBag.IncludeAllZeroStock is bool z && z;
+    ViewData["Title"] = L.Pick("النواقص والطلبيات", "Shortages & Reorder");
+    bool includeZero = ViewBag.IncludeAllZeroStock is true;
+    bool showDone = ViewBag.ShowDone is true;
+    int coverDays = ViewBag.CoverDays is int d ? d : GetReorderReportHandler.DefaultCoverDays;
+    var notes = ViewBag.Notes as IReadOnlyList<ShortageNoteDto> ?? [];
 }
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <form method="get" class="d-flex align-items-center gap-2">
-        <div class="form-check mb-0">
-            <input type="checkbox" name="includeAllZeroStock" value="true" class="form-check-input" id="incZero" checked="@includeZero" onchange="this.form.submit()" />
-            <label class="form-check-label small" for="incZero">@L.Pick("عرض كل الأصناف اللي رصيدها صفر حتى بدون حد طلب", "Include all zero-stock products")</label>
+<div class="card mb-3">
+    <div class="card-header d-flex flex-wrap align-items-center gap-3 py-2">
+        <h5 class="card-title mb-0 me-auto">@L.Pick("المقترح للطلب", "Suggested order") <span class="badge text-bg-secondary">@Model.Count</span></h5>
+        <form method="get" class="d-flex flex-wrap align-items-center gap-3">
+            <label class="small d-flex align-items-center gap-2">
+                @L.Pick("يكفي كام يوم؟", "Cover how many days?")
+                <select name="coverDays" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    @foreach (int days in new[] { 7, 15, 30, 45 }.Append(coverDays).Distinct().Order())
+                    {
+                        <option value="@days" selected="@(days == coverDays)">@days</option>
+                    }
+                </select>
+            </label>
+            <div class="form-check mb-0">
+                <input type="checkbox" name="includeAllZeroStock" value="true" class="form-check-input" id="incZero" checked="@includeZero" onchange="this.form.submit()" />
+                <label class="form-check-label small" for="incZero">@L.Pick("كل اللي رصيده صفر", "Everything at zero")</label>
+            </div>
+        </form>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success" id="copy-order"><i class="bi bi-clipboard me-1"></i>@L.Pick("نسخ للواتساب", "Copy for WhatsApp")</button>
+            <a asp-action="ShortagesExcel" asp-route-coverDays="@coverDays" asp-route-includeAllZeroStock="@includeZero" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
         </div>
-    </form>
-    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع للمخزون", "Back to Stock")</a>
-</div>
-<div class="card card-outline card-danger">
+    </div>
     <div class="card-body table-responsive p-0">
         <table class="table table-hover align-middle mb-0">
             <thead>
                 <tr>
-                    <th>@L.Pick("الكود", "Code")</th>
+                    <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="pick-all" checked aria-label="@L.Pick("تحديد الكل", "Select all")" /></th>
                     <th>@L.Pick("الصنف", "Product")</th>
-                    <th>@L.Pick("التصنيف", "Category")</th>
-                    <th>@L.Pick("المتاح حاليًا", "Available")</th>
-                    <th>@L.Pick("حد الطلب", "Reorder Level")</th>
-                    <th>@L.Pick("العجز", "Shortage")</th>
+                    <th>@L.Pick("المتاح", "Available")</th>
+                    <th>@L.Pick("بيع آخر 30 يوم", "Sold, 30 days")</th>
+                    <th>@L.Pick("يكفي", "Lasts")</th>
+                    <th>@L.Pick("السبب", "Why")</th>
+                    <th>@L.Pick("الكمية المقترحة", "Suggested")</th>
                 </tr>
             </thead>
             <tbody>
-                @if (Model.Count == 0) { <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("لا توجد نواقص حاليًا.", "No shortages right now.")</td></tr> }
+                @if (Model.Count == 0) { <tr><td colspan="7" class="text-center text-secondary py-4">@L.Pick("مفيش حاجة محتاجة طلب دلوقتي.", "Nothing to order right now.")</td></tr> }
                 @foreach (var item in Model)
                 {
-                    <tr>
-                        <td><bdi>@item.ProductCode</bdi></td>
-                        <td>@item.ProductNameAr @if (!string.IsNullOrEmpty(item.ProductNameEn)) { <small class="text-secondary">(<bdi>@item.ProductNameEn</bdi>)</small> }</td>
-                        <td>@(item.CategoryNameAr ?? "—")</td>
-                        <td class="fw-semibold @(item.CurrentAvailableQtyBase == 0 ? "text-danger" : "text-warning")">@item.CurrentAvailableQtyBase</td>
-                        <td>@item.ReorderLevelBase</td>
-                        <td class="fw-semibold text-danger">@item.ShortageBase</td>
+                    <tr data-order-name="@item.ProductNameAr" data-order-unit="@item.SuggestedUnitName">
+                        <td><input type="checkbox" class="form-check-input pick" checked="@(item.SuggestedPacks > 0)" aria-label="@item.ProductNameAr" /></td>
+                        <td>
+                            <div class="fw-semibold">@L.Pick(item.ProductNameAr, item.ProductNameEn)</div>
+                            <small class="text-secondary"><bdi>@item.ProductCode</bdi>@(item.CategoryNameAr is null ? "" : $" · {item.CategoryNameAr}")</small>
+                        </td>
+                        <td class="fw-semibold @(item.CurrentAvailableQtyBase == 0 ? "text-danger" : "")">@item.AvailableText</td>
+                        <td>@item.SoldLast30Text</td>
+                        <td>@(item.DaysOfCover is { } cover ? L.Pick($"{cover} يوم", $"{cover} days") : "-")</td>
+                        <td>
+                            @switch (item.Reason)
+                            {
+                                case ReorderReasons.OutOfStock: <span class="pos-stock is-out">@L.Pick("نفد", "Out")</span> break;
+                                case ReorderReasons.BelowLevel: <span class="pos-stock is-near">@L.Pick($"تحت حد الطلب ({item.ReorderLevelText})", $"Below level ({item.ReorderLevelText})")</span> break;
+                                default: <span class="pos-stock is-near">@L.Pick("هيخلص قريب", "Runs out soon")</span> break;
+                            }
+                            @if (item.RequestedCount > 0) { <span class="pos-stock">@L.Pick($"اتطلب {item.RequestedCount} مرة", $"Asked {item.RequestedCount}x")</span> }
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="number" min="0" step="1" class="form-control form-control-sm order-qty" style="width: 80px;" value="@item.SuggestedPacks.ToString("0.###")" aria-label="@L.Pick("الكمية", "Qty")" />
+                                <span>@item.SuggestedUnitName</span>
+                            </div>
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
 </div>
+
+<div class="card" id="notebook">
+    <div class="card-header d-flex flex-wrap align-items-center gap-3 py-2">
+        <h5 class="card-title mb-0 me-auto">@L.Pick("كشكول النواقص", "Shortage notebook") <span class="badge text-bg-secondary">@notes.Count</span></h5>
+        <a class="small" asp-action="Shortages" asp-route-showDone="@(!showDone)" asp-fragment="notebook">@(showDone ? L.Pick("إخفاء اللي خلص", "Hide done") : L.Pick("إظهار اللي خلص", "Show done"))</a>
+    </div>
+    <div class="card-body border-bottom">
+        <form asp-action="AddShortageNote" method="post" class="row g-2">
+            <div class="col-md-5"><input type="text" name="itemName" class="form-control form-control-sm" maxlength="200" required placeholder="@L.Pick("صنف اتطلب ومش موجود", "Item asked for and not found")" /></div>
+            <div class="col-md-3"><input type="text" name="customerName" class="form-control form-control-sm" maxlength="120" placeholder="@L.Pick("اسم العميل (اختياري)", "Customer (optional)")" /></div>
+            <div class="col-md-2"><input type="tel" name="customerPhone" class="form-control form-control-sm" maxlength="32" dir="ltr" placeholder="@L.Pick("الموبايل", "Phone")" /></div>
+            <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">@L.Pick("إضافة", "Add")</button></div>
+        </form>
+    </div>
+    <div class="card-body table-responsive p-0">
+        <table class="table align-middle mb-0">
+            <tbody>
+                @if (notes.Count == 0) { <tr><td class="text-center text-secondary py-4">@L.Pick("الكشكول فاضي. الأصناف اللي تتسجل من شاشة البيع بتظهر هنا.", "Empty. Items added from the sell screen appear here.")</td></tr> }
+                @foreach (var n in notes)
+                {
+                    <tr class="@(n.Status == ShortageNoteStatus.Done ? "opacity-50" : "")">
+                        <td>
+                            <div class="fw-semibold">@n.ItemName @if (n.RequestCount > 1) { <span class="pos-stock">@L.Pick($"اتطلب {n.RequestCount} مرة", $"Asked {n.RequestCount}x")</span> }</div>
+                            <small class="text-secondary">
+                                @Medix.SharedKernel.CairoTime.ToCairo(n.LastRequestedAt).ToString("yyyy-MM-dd HH:mm")
+                                @if (n.CustomerName is not null || n.CustomerPhone is not null) { <span>· @n.CustomerName <bdi>@n.CustomerPhone</bdi></span> }
+                            </small>
+                        </td>
+                        <td>
+                            @if (n.AvailableBase > 0) { <span class="pos-stock is-ok">@L.Pick("وصل: ", "In stock: ")@n.AvailableText</span> }
+                            else if (n.Status == ShortageNoteStatus.Ordered) { <span class="pos-stock is-near">@L.Pick("اتطلب من المورد", "Ordered")</span> }
+                        </td>
+                        <td class="text-end">
+                            <form asp-action="SetShortageStatus" asp-route-id="@n.Id" method="post" class="d-inline-flex gap-1">
+                                @if (n.Status == ShortageNoteStatus.Open) { <button name="status" value="@ShortageNoteStatus.Ordered" class="btn btn-sm btn-outline-primary">@L.Pick("اتطلب", "Ordered")</button> }
+                                @if (n.Status != ShortageNoteStatus.Done) { <button name="status" value="@ShortageNoteStatus.Done" class="btn btn-sm btn-outline-success">@L.Pick("خلص", "Done")</button> }
+                                else { <button name="status" value="@ShortageNoteStatus.Open" class="btn btn-sm btn-outline-secondary">@L.Pick("رجّعه", "Reopen")</button> }
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('#pick-all').on('change', function () { $('.pick').prop('checked', this.checked); });
+            $('#copy-order').on('click', function () {
+                var $btn = $(this), old = $btn.html();
+                var text = $('[data-order-name]').filter(function () {
+                    return $(this).find('.pick').is(':checked') && parseFloat($(this).find('.order-qty').val()) > 0;
+                }).map(function () {
+                    return $(this).data('order-name') + ' - ' + parseFloat($(this).find('.order-qty').val()) + ' ' + $(this).data('order-unit');
+                }).get().join('\n');
+                if (!text) return;
+                // navigator.clipboard is missing on plain-HTTP LAN addresses, so copy through a text area.
+                var area = $('<textarea class="position-fixed opacity-0">').val(text).appendTo('body').trigger('select');
+                var ok = document.execCommand('copy');
+                area.remove();
+                $btn.text(ok ? '@L.Pick("اتنسخ", "Copied")' : '@L.Pick("تعذر النسخ", "Copy failed")');
+                setTimeout(function () { $btn.html(old); }, 1800);
+            });
+        });
+    </script>
+}

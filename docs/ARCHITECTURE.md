@@ -90,6 +90,7 @@ Each module project: `Domain/` (entities), `Features/` (one file per use case: r
 - ASP.NET Core MVC + Razor Views, AdminLTE 4 RTL, jQuery 3.8, Readex Pro, all served from `wwwroot` (no CDN, works offline on Edge). See ADR-008, `docs/UI.md`.
 - Layouts: `Views/Shared/_Layout.cshtml` (navy sidebar, header with pharmacy + user menu), `_AuthLayout.cshtml` (login/error).
 - Controllers call module handlers directly (same plain handlers as the API). Each module's screens go in `Areas/<Module>/` when that module gets UI.
+- MVC filters: `RequestValidationFilter` runs FluentValidation on JSON bodies (same rules as `/api`), `BusinessExceptionFilter` turns `BusinessRuleException` into 409/4xx with an Arabic message.
 - Interactive screens (POS cart, search-as-you-type): jQuery AJAX to MVC actions returning partial views or JSON, antiforgery header added by `wwwroot/js/site.js`.
 - Platform admin (tenants, plans, master drugs) = an `Admin` area in the same app, Cloud mode only.
 - Same UI on Cloud and Edge; Edge hides cloud-only parts (pharmacy code on login, admin area).
