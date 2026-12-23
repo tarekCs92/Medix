@@ -1,5 +1,7 @@
 using Medix.Infrastructure.Auth;
 using Medix.Modules.Catalog.Contracts;
+using Medix.Modules.Identity.Contracts;
+using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Purchasing.Features;
 using Medix.SharedKernel;
 using Medix.Web.Areas.Purchasing.Models;
@@ -16,8 +18,15 @@ public sealed class InvoicesController(
     PostPurchaseInvoiceHandler postInvoice,
     CancelPurchaseInvoiceHandler cancelInvoice,
     ListSuppliersHandler listSuppliers,
+    GetPurchaseOrderHandler getOrder,
+    GetSupplierPricesHandler supplierPrices,
+    IInventoryPoster inventory,
+    IBranchDirectory branches,
     ICatalogLookup catalogLookup) : Controller
 {
+    public const string CashOutsideShiftWarning =
+        "مفيش وردية مفتوحة باسمك، فالمبلغ الكاش اتسجل على الموزع بس مش ظاهر في أي درج. لو اتدفع من الدرج، سجّله مصروف في الوردية.";
+
     [HasPermission(Permissions.PurchasingView)]
     public async Task<IActionResult> Index(Guid? supplierId, string? status, string? search, int page = 1, CancellationToken ct = default)
     {
@@ -38,33 +47,43 @@ public sealed class InvoicesController(
 
     [HttpGet]
     [HasPermission(Permissions.PurchasingPost)]
-    public async Task<IActionResult> Create(CancellationToken ct)
+    public async Task<IActionResult> Create(Guid? orderId, CancellationToken ct)
     {
-        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
-        return View(new PurchaseInvoiceFormViewModel());
+        var model = new PurchaseInvoiceFormViewModel { InvoiceDate = CairoTime.Today(DateTimeOffset.UtcNow) };
+        if (orderId is { } id)
+        {
+            var order = await getOrder.Handle(id, ct);
+            if (!order.IsSuccess)
+            {
+                return NotFound();
+            }
+
+            await FillFromOrderAsync(model, order.Value!, ct);
+        }
+
+        return await FormAsync(model, ct);
     }
 
     [HttpPost]
     [HasPermission(Permissions.PurchasingPost)]
     public async Task<IActionResult> Create(PurchaseInvoiceFormViewModel model, CancellationToken ct)
     {
-        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
         var req = ToRequest(model);
-        if (req.Lines.Count == 0)
+        foreach (var failure in new SavePurchaseInvoiceValidator().Validate(req).Errors.DistinctBy(e => e.ErrorMessage).Take(5))
         {
-            ModelState.AddModelError(string.Empty, "لازم تضيف صنف واحد على الأقل للفاتورة");
+            ModelState.AddModelError(string.Empty, failure.ErrorMessage);
         }
 
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return await FormAsync(model, ct);
         }
 
         var result = await createInvoice.Handle(req, ct);
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return await FormAsync(model, ct);
         }
 
         if (string.Equals(model.SubmitAction, "post", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +96,7 @@ public sealed class InvoicesController(
             }
 
             TempData["Success"] = $"تم حفظ وترحيل الفاتورة برقم {posted.Value!.Number}.";
+            WarnCashOutsideShift(posted.Value);
             return RedirectToAction(nameof(Details), new { id = posted.Value.Id });
         }
 
@@ -101,8 +121,7 @@ public sealed class InvoicesController(
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
-        return View(new PurchaseInvoiceFormViewModel
+        return await FormAsync(new PurchaseInvoiceFormViewModel
         {
             Id = inv.Id,
             Number = inv.Number,
@@ -114,13 +133,12 @@ public sealed class InvoicesController(
             InvoiceDiscount = inv.InvoiceDiscount,
             PaidAmount = inv.PaidAmount,
             Notes = inv.Notes,
+            PurchaseOrderId = inv.PurchaseOrderId,
             Lines = inv.Lines.Select(l => new PurchaseInvoiceLineVm
             {
                 ProductId = l.ProductId,
                 ProductName = $"{l.ProductNameAr} ({l.ProductCode})",
                 UnitId = l.UnitId,
-                UnitName = l.UnitName,
-                UnitFactor = l.UnitFactor,
                 Qty = l.Qty,
                 BonusQty = l.BonusQty,
                 UnitCost = l.UnitCost,
@@ -131,7 +149,7 @@ public sealed class InvoicesController(
                 ExpiryDate = l.ExpiryDate,
                 SellPrice = l.SellPrice,
             }).ToList(),
-        });
+        }, ct);
     }
 
     [HttpPost]
@@ -139,23 +157,22 @@ public sealed class InvoicesController(
     public async Task<IActionResult> Edit(Guid id, PurchaseInvoiceFormViewModel model, CancellationToken ct)
     {
         model.Id = id;
-        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
         var req = ToRequest(model);
-        if (req.Lines.Count == 0)
+        foreach (var failure in new SavePurchaseInvoiceValidator().Validate(req).Errors.DistinctBy(e => e.ErrorMessage).Take(5))
         {
-            ModelState.AddModelError(string.Empty, "لازم تضيف صنف واحد على الأقل للفاتورة");
+            ModelState.AddModelError(string.Empty, failure.ErrorMessage);
         }
 
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return await FormAsync(model, ct);
         }
 
         var result = await updateInvoice.Handle(id, req, ct);
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return await FormAsync(model, ct);
         }
 
         if (string.Equals(model.SubmitAction, "post", StringComparison.OrdinalIgnoreCase))
@@ -168,6 +185,7 @@ public sealed class InvoicesController(
             }
 
             TempData["Success"] = $"تم تحديث وترحيل الفاتورة برقم {posted.Value!.Number}.";
+            WarnCashOutsideShift(posted.Value);
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -182,6 +200,11 @@ public sealed class InvoicesController(
         var result = await postInvoice.Handle(id, ct);
         TempData[result.IsSuccess ? "Success" : "Error"] =
             result.IsSuccess ? $"تم ترحيل الفاتورة برقم {result.Value!.Number}." : result.Error!.Message;
+        if (result.IsSuccess)
+        {
+            WarnCashOutsideShift(result.Value!);
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -198,7 +221,88 @@ public sealed class InvoicesController(
     [HttpGet]
     [HasPermission(Permissions.PurchasingView)]
     public async Task<IActionResult> LookupProduct(string q, CancellationToken ct) =>
-        Json(await catalogLookup.QuickSearchAsync(q, 10, ct));
+        Json(string.IsNullOrWhiteSpace(q) ? [] : await catalogLookup.QuickSearchAsync(q, 10, ct));
+
+    /// <summary>Last sell price in stock and the last purchase from every supplier.</summary>
+    [HttpGet]
+    [HasPermission(Permissions.PurchasingView)]
+    public async Task<IActionResult> ProductPrices(Guid productId, CancellationToken ct) => Json(new
+    {
+        lastSellPrice = (await LastSellPricesAsync([productId], ct)).TryGetValue(productId, out decimal price) ? price : (decimal?)null,
+        suppliers = await supplierPrices.Handle([productId], ct),
+    });
+
+    private void WarnCashOutsideShift(PurchaseInvoiceDetailDto invoice)
+    {
+        if (invoice.CashOutsideShift)
+        {
+            TempData["Error"] = CashOutsideShiftWarning;
+        }
+    }
+
+    /// <summary>The form with what only the server knows: product names, units, and the linked order.</summary>
+    private async Task<IActionResult> FormAsync(PurchaseInvoiceFormViewModel model, CancellationToken ct)
+    {
+        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
+        model.Lines = (model.Lines ?? []).Where(l => l.ProductId != Guid.Empty).ToList();
+        var products = await catalogLookup.GetProductsByIdsAsync(model.Lines.Select(l => l.ProductId).Distinct().ToList(), ct);
+        foreach (var line in model.Lines)
+        {
+            if (products.TryGetValue(line.ProductId, out var p))
+            {
+                line.ProductName = $"{p.NameAr} ({p.Code})";
+                line.Units = p.Units;
+                line.PriceUnitFactor = p.PriceUnitFactor;
+                line.TrackExpiry = p.TrackExpiry;
+            }
+        }
+
+        if (model.PurchaseOrderId is { } orderId && model.PurchaseOrderNumber is null)
+        {
+            var order = await getOrder.Handle(orderId, ct);
+            model.PurchaseOrderNumber = order.Value?.Number;
+        }
+
+        return View("Form", model);
+    }
+
+    private async Task FillFromOrderAsync(PurchaseInvoiceFormViewModel model, PurchaseOrderDetailDto order, CancellationToken ct)
+    {
+        model.SupplierId = order.SupplierId;
+        model.PurchaseOrderId = order.Id;
+        model.PurchaseOrderNumber = order.Number;
+
+        var ids = order.Lines.Select(l => l.ProductId).Distinct().ToList();
+        var products = await catalogLookup.GetProductsByIdsAsync(ids, ct);
+        var sellPrices = await LastSellPricesAsync(ids, ct);
+        var last = (await supplierPrices.Handle(ids, ct)).Where(p => p.SupplierId == order.SupplierId).ToDictionary(p => p.ProductId);
+        foreach (var line in order.Lines.Where(l => l.RemainingQty > 0m && products.ContainsKey(l.ProductId)))
+        {
+            var p = products[line.ProductId];
+            decimal toLineUnit = (decimal)line.UnitFactor / Math.Max(1, p.PriceUnitFactor);
+            last.TryGetValue(p.Id, out var price);
+            model.Lines.Add(new PurchaseInvoiceLineVm
+            {
+                ProductId = p.Id,
+                UnitId = line.UnitId,
+                Qty = line.RemainingQty,
+                UnitCost = decimal.Round((price?.UnitCost ?? p.OfficialPrice) * toLineUnit ?? line.UnitCost, 4),
+                DiscountPct = price?.DiscountPct ?? 0m,
+                TaxRate = p.TaxRate,
+                BatchNo = "-",
+                SellPrice = p.OfficialPrice ?? sellPrices.GetValueOrDefault(p.Id),
+            });
+        }
+    }
+
+    private async Task<Dictionary<Guid, decimal>> LastSellPricesAsync(IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+    {
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        return branch is null
+            ? []
+            : (await inventory.ListRecentBatchesAsync(branch.Id, productIds, 1, ct))
+                .Where(b => b.Value.Count > 0).ToDictionary(b => b.Key, b => b.Value[0].SellPrice);
+    }
 
     private static SavePurchaseInvoiceRequest ToRequest(PurchaseInvoiceFormViewModel model) => new(
         null,
@@ -215,5 +319,6 @@ public sealed class InvoicesController(
             .Select(l => new PurchaseInvoiceLineInput(
                 l.ProductId, l.UnitId, l.Qty, l.BonusQty, l.UnitCost,
                 l.DiscountPct, l.DiscountAmount, l.TaxRate, l.BatchNo, l.ExpiryDate, l.SellPrice))
-            .ToList());
+            .ToList(),
+        model.PurchaseOrderId);
 }

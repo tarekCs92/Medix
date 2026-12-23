@@ -273,7 +273,41 @@ public sealed record PurchaseInvoicePayload(
     Guid? UpdatedBy,
     bool IsDeleted,
     Guid? OriginNodeId,
-    IReadOnlyList<PurchaseInvoiceLinePayload> Lines);
+    IReadOnlyList<PurchaseInvoiceLinePayload> Lines,
+    Guid? PurchaseOrderId = null);
+
+public sealed record PurchaseOrderLinePayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    int LineNo,
+    Guid PurchaseOrderId,
+    Guid ProductId,
+    Guid UnitId,
+    int UnitFactor,
+    decimal Qty,
+    int QtyBase,
+    int ReceivedQtyBase,
+    decimal UnitCost);
+
+public sealed record PurchaseOrderPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    string Number,
+    Guid SupplierId,
+    DateOnly OrderDate,
+    DateOnly? ExpectedDate,
+    string Status,
+    decimal EstimatedTotal,
+    string? Notes,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    DateTimeOffset UpdatedAt,
+    Guid? UpdatedBy,
+    bool IsDeleted,
+    Guid? OriginNodeId,
+    IReadOnlyList<PurchaseOrderLinePayload> Lines);
 
 public sealed record PurchaseReturnLinePayload(
     Guid Id,
@@ -398,7 +432,49 @@ public sealed record StockCountPayload(
     Guid? UpdatedBy,
     bool IsDeleted,
     Guid? OriginNodeId,
-    IReadOnlyList<StockCountLinePayload> Lines);
+    IReadOnlyList<StockCountLinePayload> Lines,
+    string? Shelf = null);
+
+public sealed record ProductLocationPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    Guid ProductId,
+    string Shelf,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    DateTimeOffset UpdatedAt,
+    Guid? UpdatedBy,
+    bool IsDeleted,
+    Guid? OriginNodeId);
+
+public sealed record PriceChangeLinePayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    int LineNo,
+    Guid PriceChangeId,
+    Guid ProductId,
+    Guid BatchId,
+    decimal OldPrice,
+    decimal NewPrice,
+    int PriceUnitFactor,
+    int QtyBase);
+
+public sealed record PriceChangePayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    string Number,
+    DateTimeOffset ChangedAt,
+    string? Reason,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    DateTimeOffset UpdatedAt,
+    Guid? UpdatedBy,
+    bool IsDeleted,
+    Guid? OriginNodeId,
+    IReadOnlyList<PriceChangeLinePayload> Lines);
 
 public sealed record StockAdjustmentLinePayload(
     Guid Id,

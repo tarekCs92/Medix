@@ -6,6 +6,7 @@
     var cfg = new
     {
         searchUrl = Url.Action("SearchBatches", "Returns", new { area = "Purchasing" }),
+        batchesUrl = Url.Action("FromBatches", "Returns", new { area = "Purchasing" }),
         createUrl = Url.Action("Create", "Returns", new { area = "Purchasing" }),
         isRtl = L.IsRtl,
     };
@@ -45,6 +46,7 @@
     <div class="card-body">
         <input type="text" id="pr-search" class="form-control mb-2" placeholder="@L.Pick("ابحث عن تشغيلة أو صنف لإضافته...", "Search batch or product...")" />
         <div id="pr-results" class="list-group mb-3 d-none"></div>
+        <div id="pr-suppliers" class="alert alert-info py-2 d-none"></div>
         <table class="table table-sm align-middle mb-0">
             <thead>
                 <tr>
@@ -71,7 +73,42 @@
     <script>
         $(function () {
             var cfg = @Html.Raw(JsonSerializer.Serialize(cfg));
-            var lines = [];
+            var lines = [], picked = [], t = function (ar, en) { return cfg.isRtl ? ar : en; };
+
+            function toLine(b, unit, qty, reason) {
+                return {
+                    productId: b.productId, batchId: b.batchId, batchNo: b.batchNo,
+                    productNameAr: b.productNameAr, productNameEn: b.productNameEn,
+                    units: b.units, unitId: unit.id, qty: qty,
+                    unitCostBase: b.unitCostBase, unitCost: Math.round(b.unitCostBase * unit.factor * 10000) / 10000, reason: reason
+                };
+            }
+
+            // Batches picked on the expiry screen. One return goes to one supplier, so they are grouped by who delivered them.
+            function useSupplier(key) {
+                if (key) $('#pr-supplier').val(key);
+                lines = picked.filter(function (b) { return (b.supplierId || '') === key && b.units.length; }).map(function (b) {
+                    var whole = b.units.slice().sort(function (x, y) { return y.factor - x.factor; }).find(function (u) { return b.qtyBase % u.factor === 0; }) || b.units[b.units.length - 1];
+                    return toLine(b, whole, b.qtyBase / whole.factor, t('قرب انتهاء الصلاحية', 'Near expiry'));
+                });
+                render();
+            }
+            if (new URLSearchParams(location.search).get('from') === 'expiry') {
+                var ids = [];
+                try { ids = JSON.parse(sessionStorage.getItem('medix.returnBatches')) || []; } catch (e) { }
+                if (ids.length) Medix.postJson(cfg.batchesUrl, ids).done(function (items) {
+                    picked = items;
+                    var groups = {};
+                    items.forEach(function (b) { var k = b.supplierId || ''; (groups[k] = groups[k] || { name: b.supplierName || t('موزع غير معروف', 'Unknown supplier'), n: 0 }).n++; });
+                    var keys = Object.keys(groups).sort(function (a, b) { return (a === '') - (b === '') || groups[b].n - groups[a].n; });
+                    if (!keys.length) return;
+                    if (keys.length > 1) {
+                        var $s = $('#pr-suppliers').removeClass('d-none').text(t('الأصناف دي من أكتر من موزع. اعمل مرتجع لكل واحد: ', 'These items came from several suppliers. Make one return for each: '));
+                        keys.forEach(function (k) { $('<button type="button" class="btn btn-sm btn-outline-primary mx-1">').text(groups[k].name + ' (' + groups[k].n + ')').on('click', function () { useSupplier(k); }).appendTo($s); });
+                    }
+                    useSupplier(keys[0]);
+                });
+            }
 
             function render() {
                 var $b = $('#pr-lines').empty();
@@ -104,13 +141,8 @@
                                 .text((cfg.isRtl ? b.productNameAr : b.productNameEn) + ' · ' + b.batchNo + ' (' + b.qtyBase + ')')
                                 .on('click', function () {
                                     if (!b.units.length) return;
-                                    var u = b.units[0];
-                                    lines.push({
-                                        productId: b.productId, batchId: b.batchId, batchNo: b.batchNo,
-                                        productNameAr: b.productNameAr, productNameEn: b.productNameEn,
-                                        units: b.units, unitId: u.id, qty: 1,
-                                        unitCostBase: b.unitCostBase, unitCost: Math.round(b.unitCostBase * u.factor * 10000) / 10000, reason: ''
-                                    });
+                                    lines.push(toLine(b, b.units[0], 1, ''));
+                                    if (!$('#pr-supplier').val() && b.supplierId) $('#pr-supplier').val(b.supplierId);
                                     render();
                                     $res.addClass('d-none').empty();
                                     $('#pr-search').val('');

@@ -49,6 +49,11 @@ public sealed class PaymentsController(
         }
 
         TempData["Success"] = $"تم تسجيل السداد برقم {result.Value!.Number}.";
+        if (result.Value.CashOutsideShift)
+        {
+            TempData["Error"] = InvoicesController.CashOutsideShiftWarning;
+        }
+
         return RedirectToAction(nameof(Index));
     }
 }

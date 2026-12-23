@@ -54,6 +54,18 @@ public sealed class PrintHubClient : IAsyncDisposable
             }
         });
 
+        _connection.On<PrintLabelsJob>("PrintLabels", job =>
+        {
+            try
+            {
+                LabelRenderer.Print(job, string.IsNullOrWhiteSpace(job.PrinterName) ? _config.DefaultPrinter : job.PrinterName);
+            }
+            catch (Exception ex)
+            {
+                ErrorOccurred?.Invoke($"Label print failed: {ex.Message}");
+            }
+        });
+
         _connection.On<OpenDrawerJob>("OpenDrawer", job =>
         {
             try

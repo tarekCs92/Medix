@@ -1,0 +1,35 @@
+@model PagedResult<PriceChangeListItemDto>
+@{
+    ViewData["Title"] = L.Pick("تعديلات الأسعار السابقة", "Price Change History");
+    var users = ViewBag.Users as IReadOnlyDictionary<Guid, string> ?? new Dictionary<Guid, string>();
+}
+<div class="mb-3"><a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع للأسعار", "Back to prices")</a></div>
+<div class="card card-outline card-primary">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>@L.Pick("الرقم", "Number")</th><th>@L.Pick("الوقت", "Time")</th><th>@L.Pick("مين", "By")</th><th>@L.Pick("السبب", "Reason")</th><th>@L.Pick("التشغيلات", "Batches")</th><th></th></tr></thead>
+            <tbody>
+                @if (Model.Items.Count == 0) { <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("مفيش تعديلات أسعار لحد دلوقتي.", "No price changes yet.")</td></tr> }
+                @foreach (var c in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@c.Number</bdi></td>
+                        <td>@CairoTime.ToCairo(c.ChangedAt).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@(c.ChangedBy is { } by ? users.GetValueOrDefault(by) : "")</td>
+                        <td>@c.Reason</td>
+                        <td>@c.LinesCount</td>
+                        <td class="text-end"><a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@L.Pick("فتح", "Open")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.TotalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between">
+            <a class="btn btn-sm btn-outline-secondary @(Model.Page <= 1 ? "disabled" : "")" asp-action="History" asp-route-page="@(Model.Page - 1)">@L.Pick("السابق", "Previous")</a>
+            <span class="small">@Model.Page / @Model.TotalPages</span>
+            <a class="btn btn-sm btn-outline-secondary @(Model.Page >= Model.TotalPages ? "disabled" : "")" asp-action="History" asp-route-page="@(Model.Page + 1)">@L.Pick("التالي", "Next")</a>
+        </div>
+    }
+</div>

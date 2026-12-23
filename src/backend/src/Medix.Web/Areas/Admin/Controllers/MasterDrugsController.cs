@@ -26,7 +26,7 @@ public sealed class MasterDrugsController(
     }
 
     [HttpGet]
-    public IActionResult Create() => View(new MasterDrugFormViewModel());
+    public IActionResult Create() => View("Form", new MasterDrugFormViewModel());
 
     [HttpPost]
     public async Task<IActionResult> Create(MasterDrugFormViewModel model, CancellationToken ct)
@@ -34,7 +34,7 @@ public sealed class MasterDrugsController(
         if (!ModelState.IsValid)
         {
             EnsureDefaultRow(model);
-            return View(model);
+            return View("Form", model);
         }
 
         var units = MapUnits(model.Units);
@@ -52,7 +52,7 @@ public sealed class MasterDrugsController(
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
             EnsureDefaultRow(model);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تمت إضافة الدواء للقاعدة المركزية.";
@@ -69,7 +69,7 @@ public sealed class MasterDrugsController(
         }
 
         var m = result.Value!;
-        return View(new MasterDrugFormViewModel
+        return View("Form", new MasterDrugFormViewModel
         {
             Id = m.Id,
             Code = m.Code,
@@ -97,7 +97,7 @@ public sealed class MasterDrugsController(
         if (!ModelState.IsValid)
         {
             EnsureDefaultRow(model);
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateDrug.Handle(
@@ -113,7 +113,7 @@ public sealed class MasterDrugsController(
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
             EnsureDefaultRow(model);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم تحديث الدواء بنجاح.";

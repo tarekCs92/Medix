@@ -1,0 +1,46 @@
+@using Medix.Web.Services
+@model IReadOnlyList<Medix.Web.Printing.ProductLabel>
+@{
+    Layout = null;
+    int w = (int)ViewBag.WidthMm;
+    int h = (int)ViewBag.HeightMm;
+}
+<!DOCTYPE html>
+<html lang="@L.Lang" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>@L.Pick("ملصقات", "Labels") · Medix</title>
+    <style>
+        @@page { size: @(w)mm @(h)mm; margin: 0; }
+        * { box-sizing: border-box; margin: 0; }
+        body { font-family: Tahoma, Arial, sans-serif; color: #000; }
+        .label { width: @(w)mm; height: @(h)mm; padding: 1mm; display: flex; flex-direction: column; align-items: center; text-align: center; overflow: hidden; break-after: page; }
+        .label:last-child { break-after: auto; }
+        .pharmacy, .code { font-size: 6pt; line-height: 1.15; }
+        .name { font-size: 7.5pt; font-weight: 700; line-height: 1.15; max-height: 2.3em; overflow: hidden; }
+        .bars { flex: 1; min-height: 0; width: 100%; direction: ltr; }
+        .bars svg { width: 100%; height: 100%; display: block; }
+        .price { font-size: 8.5pt; font-weight: 700; line-height: 1.15; }
+        @@media screen { body { background: #eee; padding: 4mm; } .label { background: #fff; margin-bottom: 3mm; } }
+    </style>
+</head>
+<body>
+    @foreach (var l in Model)
+    {
+        @for (int i = 0; i < l.Copies; i++)
+        {
+            <div class="label">
+                <div class="pharmacy">@l.PharmacyName</div>
+                <div class="name">@l.ProductName</div>
+                @if (l.Code is not null)
+                {
+                    <div class="bars">@Html.Raw(Code128SvgGenerator.ToSvg(l.Code))</div>
+                    <div class="code"><bdi>@l.Code</bdi></div>
+                }
+                @if (l.Price is { } price) { <div class="price">@price.ToString("0.00") ج.م</div> }
+            </div>
+        }
+    }
+    <script>window.addEventListener('load', function () { window.print(); });</script>
+</body>
+</html>

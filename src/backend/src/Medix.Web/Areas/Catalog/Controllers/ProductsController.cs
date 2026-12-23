@@ -39,7 +39,7 @@ public sealed class ProductsController(
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         ViewBag.Categories = await listCategories.Handle(ct);
-        return View(new ProductFormViewModel());
+        return View("Form", new ProductFormViewModel());
     }
 
     [HttpPost]
@@ -50,7 +50,7 @@ public sealed class ProductsController(
         if (!ModelState.IsValid)
         {
             EnsureDefaultUnit(model);
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await createProduct.Handle(
@@ -65,7 +65,7 @@ public sealed class ProductsController(
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
             EnsureDefaultUnit(model);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تمت إضافة الصنف بنجاح.";
@@ -87,7 +87,7 @@ public sealed class ProductsController(
         var priceUnit = p.Units.FirstOrDefault(u => u.Id == p.PriceUnitId);
         var saleUnit = p.Units.FirstOrDefault(u => u.Id == p.DefaultSaleUnitId);
 
-        return View(new ProductFormViewModel
+        return View("Form", new ProductFormViewModel
         {
             Id = p.Id,
             MasterDrugId = p.MasterDrugId,
@@ -129,7 +129,7 @@ public sealed class ProductsController(
         if (!ModelState.IsValid)
         {
             EnsureDefaultUnit(model);
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateProduct.Handle(
@@ -145,7 +145,7 @@ public sealed class ProductsController(
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
             EnsureDefaultUnit(model);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم حفظ تعديلات الصنف.";

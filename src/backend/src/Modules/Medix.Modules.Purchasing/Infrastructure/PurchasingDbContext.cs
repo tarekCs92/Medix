@@ -16,6 +16,10 @@ public sealed class PurchasingDbContext(DbContextOptions<PurchasingDbContext> op
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseInvoice> PurchaseInvoices => Set<PurchaseInvoice>();
     public DbSet<PurchaseInvoiceLine> PurchaseInvoiceLines => Set<PurchaseInvoiceLine>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<SupplierImportProfile> SupplierImportProfiles => Set<SupplierImportProfile>();
+    public DbSet<SupplierItemMatch> SupplierItemMatches => Set<SupplierItemMatch>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<SupplierLedgerEntry> SupplierLedger => Set<SupplierLedgerEntry>();
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
@@ -67,7 +71,8 @@ internal sealed class PurchaseInvoiceConfiguration : IEntityTypeConfiguration<Pu
             .IsUnique()
             .HasFilter("is_deleted = 0");
         builder.HasIndex(i => new { i.BranchId, i.InvoiceDate });
-        builder.HasIndex(i => i.SupplierId);
+        builder.HasIndex(i => new { i.SupplierId, i.SupplierInvoiceNo });
+        builder.HasIndex(i => i.PurchaseOrderId);
 
         builder.HasOne<Supplier>()
             .WithMany()
@@ -98,6 +103,61 @@ internal sealed class PurchaseInvoiceLineConfiguration : IEntityTypeConfiguratio
         builder.Property(l => l.SellPrice).HasPrecision(18, 2);
 
         builder.HasIndex(l => l.PurchaseInvoiceId);
+        builder.HasIndex(l => l.ProductId);
+        builder.HasIndex(l => l.BatchId);
+    }
+}
+
+internal sealed class PurchaseOrderConfiguration : IEntityTypeConfiguration<PurchaseOrder>
+{
+    public void Configure(EntityTypeBuilder<PurchaseOrder> builder)
+    {
+        builder.ToTable("purchase_orders", t => t.HasCheckConstraint(
+            "ck_purchase_orders_status",
+            $"status IN ({string.Join(", ", PurchaseOrderStatus.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(o => o.Number).HasMaxLength(64);
+        builder.Property(o => o.Status).HasMaxLength(16);
+        builder.Property(o => o.Notes).HasMaxLength(500);
+
+        builder.HasIndex(o => new { o.TenantId, o.Number }).IsUnique().HasFilter("is_deleted = 0");
+        builder.HasIndex(o => new { o.BranchId, o.Status });
+        builder.HasIndex(o => o.SupplierId);
+
+        builder.HasOne<Supplier>().WithMany().HasForeignKey(o => o.SupplierId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PurchaseOrderLineConfiguration : IEntityTypeConfiguration<PurchaseOrderLine>
+{
+    public void Configure(EntityTypeBuilder<PurchaseOrderLine> builder)
+    {
+        builder.ToTable("purchase_order_lines");
+        builder.Property(l => l.Qty).HasPrecision(18, 3);
+        builder.Property(l => l.UnitCost).HasPrecision(18, 4);
+        builder.HasIndex(l => l.PurchaseOrderId);
+        builder.HasIndex(l => l.ProductId);
+    }
+}
+
+internal sealed class SupplierImportProfileConfiguration : IEntityTypeConfiguration<SupplierImportProfile>
+{
+    public void Configure(EntityTypeBuilder<SupplierImportProfile> builder)
+    {
+        builder.ToTable("supplier_import_profiles");
+        builder.Property(p => p.Mapping).HasColumnType("nvarchar(max)");
+        builder.HasIndex(p => p.SupplierId).IsUnique().HasFilter("is_deleted = 0");
+    }
+}
+
+internal sealed class SupplierItemMatchConfiguration : IEntityTypeConfiguration<SupplierItemMatch>
+{
+    public void Configure(EntityTypeBuilder<SupplierItemMatch> builder)
+    {
+        builder.ToTable("supplier_item_matches");
+        builder.Property(m => m.ItemKey).HasMaxLength(SupplierItemMatch.MaxKeyLength);
+        builder.HasIndex(m => new { m.SupplierId, m.ItemKey }).IsUnique().HasFilter("is_deleted = 0");
     }
 }
 

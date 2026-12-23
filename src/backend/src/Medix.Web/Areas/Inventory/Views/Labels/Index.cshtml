@@ -1,0 +1,92 @@
+@{
+    ViewData["Title"] = L.Pick("ملصقات الباركود", "Barcode Labels");
+}
+<form asp-action="Print" method="post" target="_blank" id="labels-form">
+    <div class="card card-outline card-primary mb-3">
+        <div class="card-body position-relative">
+            <label class="form-label" for="lbl-search">@L.Pick("الأصناف اللي عايز تطبع لها", "Products to print")</label>
+            <input type="text" id="lbl-search" class="form-control" autocomplete="off" autofocus placeholder="@L.Pick("اكتب اسم الصنف أو الكود...", "Type a product name or code...")" />
+            <div id="lbl-results" class="list-group position-absolute shadow start-0 end-0 mx-3" style="z-index: 1050; display: none;"></div>
+            <table class="table table-sm align-middle mt-3 mb-0"><tbody id="lbl-lines"></tbody></table>
+            <p id="lbl-empty" class="text-secondary small mt-3 mb-0">@L.Pick("الملصق فيه اسم الصنف والسعر وباركود شاشة البيع بتقراه. مفيد للأصناف اللي ملهاش باركود.", "A label has the name, the price and a barcode the sell screen reads. Handy for items without one.")</p>
+        </div>
+        <div class="card-footer d-flex flex-wrap align-items-end gap-3">
+            <div>
+                <label class="form-label small mb-1" for="lbl-size">@L.Pick("مقاس الملصق (مم)", "Label size (mm)")</label>
+                <select id="lbl-size" class="form-select form-select-sm"><option>38x25</option><option>40x30</option><option>50x25</option><option>50x30</option></select>
+            </div>
+            <div>
+                <label class="form-label small mb-1" for="lbl-terminal">@L.Pick("جهاز الطباعة", "Print terminal")</label>
+                <select id="lbl-terminal" class="form-select form-select-sm"><option value="">@L.Pick("من المتصفح", "This browser")</option></select>
+            </div>
+            <div id="lbl-printer-group" class="d-none">
+                <label class="form-label small mb-1" for="lbl-printer">@L.Pick("الطابعة", "Printer")</label>
+                <select id="lbl-printer" class="form-select form-select-sm"></select>
+            </div>
+            <input type="hidden" name="WidthMm" /><input type="hidden" name="HeightMm" />
+            <button type="submit" class="btn btn-primary btn-sm" id="lbl-print" disabled><i class="bi bi-printer me-1"></i>@L.Pick("اطبع", "Print")</button>
+            <span id="lbl-status" class="small" role="status"></span>
+        </div>
+    </div>
+</form>
+@section Scripts {
+    <script src="~/js/purchasing.js" asp-append-version="true"></script>
+    <script>
+        $(function () {
+            var P = window.MedixPurchasing, M = window.Medix, KEY = 'medix.labels', terminals = [];
+            var saved = {};
+            try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { }
+            if (saved.size) $('#lbl-size').val(saved.size);
+
+            function reindex() {
+                $('#lbl-lines tr').each(function (i) {
+                    $(this).find('.lbl-id').attr('name', 'Items[' + i + '].ProductId');
+                    $(this).find('.lbl-copies').attr('name', 'Items[' + i + '].Copies');
+                });
+                var any = $('#lbl-lines tr').length > 0;
+                $('#lbl-print').prop('disabled', !any);
+                $('#lbl-empty').toggleClass('d-none', any);
+            }
+            P.productSearch($('#lbl-search'), $('#lbl-results'), '@Url.Action("LookupProduct")', function (p) {
+                var $r = $('<tr>').append(
+                    $('<td>').append($('<input type="hidden" class="lbl-id">').val(p.id), $('<span class="fw-semibold">').text(P.nameOf(p) + ' '), $('<small class="text-secondary">').text(p.code)),
+                    $('<td style="width: 130px;">').append($('<input type="number" min="1" max="500" step="1" value="1" class="form-control form-control-sm lbl-copies">').attr('aria-label', P.t('عدد الملصقات', 'Copies'))),
+                    $('<td style="width: 45px;">').append(P.removeButton(function () { $r.remove(); reindex(); })));
+                $('#lbl-lines').append($r);
+                reindex();
+                $r.find('.lbl-copies').trigger('focus').trigger('select');
+            });
+            $('#lbl-lines').on('keydown', '.lbl-copies', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#lbl-search').trigger('focus'); } });
+
+            function showPrinters() {
+                var terminal = terminals.find(function (x) { return x.terminalName === $('#lbl-terminal').val(); });
+                $('#lbl-printer-group').toggleClass('d-none', !terminal);
+                var $p = $('#lbl-printer').empty();
+                ((terminal && terminal.printers) || []).forEach(function (n) { $p.append($('<option>').val(n).text(n)); });
+                if (saved.printer && terminal && terminal.printers.indexOf(saved.printer) >= 0) $p.val(saved.printer);
+            }
+            $.getJSON('@Url.Action("Terminals")').done(function (list) {
+                terminals = list || [];
+                terminals.forEach(function (x) { $('#lbl-terminal').append($('<option>').val(x.terminalName).text(x.terminalName)); });
+                if (terminals.some(function (x) { return x.terminalName === saved.terminal; })) $('#lbl-terminal').val(saved.terminal);
+                showPrinters();
+            });
+            $('#lbl-terminal').on('change', showPrinters);
+
+            $('#labels-form').on('submit', function (e) {
+                var size = $('#lbl-size').val().split('x'), terminal = $('#lbl-terminal').val();
+                $('[name=WidthMm]').val(size[0]); $('[name=HeightMm]').val(size[1]);
+                saved = { size: $('#lbl-size').val(), terminal: terminal, printer: $('#lbl-printer').val() };
+                localStorage.setItem(KEY, JSON.stringify(saved));
+                if (!terminal) return;
+                e.preventDefault();
+                $('#lbl-status').removeClass('text-danger text-success').text('');
+                M.postJson('@Url.Action("PrintToAgent")', {
+                    items: $('#lbl-lines tr').map(function () { return { productId: $(this).find('.lbl-id').val(), copies: parseInt($(this).find('.lbl-copies').val(), 10) || 1 }; }).get(),
+                    widthMm: +size[0], heightMm: +size[1], terminalName: terminal, printerName: saved.printer || null
+                }).done(function () { $('#lbl-status').addClass('text-success').text(P.t('اتبعت للطابعة', 'Sent to the printer')); })
+                    .fail(function (xhr) { $('#lbl-status').addClass('text-danger').text(M.errorOf(xhr, P.t('الطباعة فشلت', 'Printing failed'))); });
+            });
+        });
+    </script>
+}

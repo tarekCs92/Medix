@@ -8,6 +8,7 @@ using Medix.Modules.Customers.Features;
 using Medix.Modules.Customers.Infrastructure;
 using Medix.Modules.Identity.Features;
 using Medix.Modules.Identity.Infrastructure;
+using Medix.Modules.Inventory.Features;
 using Medix.Modules.Inventory.Infrastructure;
 using Medix.Modules.Purchasing.Domain;
 using Medix.Modules.Purchasing.Features;
@@ -173,11 +174,17 @@ public sealed class SyncEndToEndTests
         var shift = (await shiftRes.Content.ReadFromJsonAsync<ShiftSummaryDto>(ct))!;
 
         var expiry = DateOnly.FromDateTime(baseTime.UtcDateTime.AddMonths(12));
+        var order = await (await edgeClient.SendAsync(
+            Authed(HttpMethod.Post, "/api/purchasing/orders", edgeToken, new SavePurchaseOrderRequest(
+                null, supplier.Id, null, null, [new PurchaseOrderLineInput(product.Id, packUnit.Id, 25, 100m)])), ct))
+            .Content.ReadFromJsonAsync<PurchaseOrderDetailDto>(ct);
+        Assert.Equal(HttpStatusCode.OK, (await edgeClient.SendAsync(
+            Authed(HttpMethod.Post, "/api/inventory/shelves", edgeToken, new SetShelfRequest([product.Id], "S8")), ct)).StatusCode);
         var draft = await (await edgeClient.SendAsync(
             Authed(HttpMethod.Post, "/api/purchasing/invoices", edgeToken, new SavePurchaseInvoiceRequest(
                 null, supplier.Id, "EDGE-PINV-1", DateOnly.FromDateTime(baseTime.UtcDateTime), null,
                 PurchasePaymentType.Credit, 0m, 200m, "Offline purchase",
-                [new PurchaseInvoiceLineInput(product.Id, packUnit.Id, 20, 0, 100m, 0m, 0m, 0m, "LOT-S8", expiry, 150m)])), ct))
+                [new PurchaseInvoiceLineInput(product.Id, packUnit.Id, 20, 0, 100m, 0m, 0m, 0m, "LOT-S8", expiry, 150m)], order!.Id)), ct))
             .Content.ReadFromJsonAsync<PurchaseInvoiceDetailDto>(ct);
         Assert.Equal(HttpStatusCode.OK, (await edgeClient.SendAsync(
             Authed(HttpMethod.Post, $"/api/purchasing/invoices/{draft!.Id}/post", edgeToken), ct)).StatusCode);
@@ -219,6 +226,13 @@ public sealed class SyncEndToEndTests
         var closeRes = await edgeClient.SendAsync(
             Authed(HttpMethod.Post, $"/api/treasury/shifts/{shift.Id}/close", edgeToken, new CloseShiftRequest(2390m, "Offline close")), ct);
         Assert.Equal(HttpStatusCode.OK, closeRes.StatusCode);
+
+        // Price change after the sales, so the totals above keep their price.
+        var priced = await (await edgeClient.SendAsync(Authed(HttpMethod.Get, "/api/inventory/prices", edgeToken), ct))
+            .Content.ReadFromJsonAsync<PagedResult<PriceReviewItemDto>>(ct);
+        Assert.Equal(HttpStatusCode.OK, (await edgeClient.SendAsync(
+            Authed(HttpMethod.Post, "/api/inventory/price-changes", edgeToken, new ChangePricesRequest(
+                "S8", [new PriceChangeLineInput(priced!.Items.Single().BatchId, 150m, 160m)])), ct)).StatusCode);
 
         // Verify outbox has pending messages BEFORE reconnect.
         int pendingBefore;
@@ -282,6 +296,20 @@ public sealed class SyncEndToEndTests
         // Assert zero pending outbox rows and full parity between Edge and Cloud!
         await AssertParityAsync(edge, cloud, tenantId, shift.Id, supplier.Id, customer.Id, ct);
 
+        await using (var scope = cloud.Services.CreateAsyncScope())
+        {
+            var purchasing = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>();
+            var cloudOrder = await purchasing.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).SingleAsync(o => o.Id == order.Id, ct);
+            Assert.Equal((PurchaseOrderStatus.Partial, 200), (cloudOrder.Status, Assert.Single(cloudOrder.Lines).ReceivedQtyBase));
+            Assert.Equal(order.Id, (await purchasing.PurchaseInvoices.IgnoreQueryFilters().SingleAsync(i => i.Id == draft.Id, ct)).PurchaseOrderId);
+
+            var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+            Assert.Equal("S8", (await inventory.ProductLocations.IgnoreQueryFilters().SingleAsync(l => l.ProductId == product.Id, ct)).Shelf);
+            var change = await inventory.PriceChanges.IgnoreQueryFilters().Include(c => c.Lines).SingleAsync(ct);
+            Assert.Equal((150m, 160m), (change.Lines.Single().OldPrice, change.Lines.Single().NewPrice));
+            Assert.Equal(160m, (await inventory.Batches.IgnoreQueryFilters().SingleAsync(b => b.ProductId == product.Id, ct)).SellPrice);
+        }
+
         // Single writer: the cloud refuses to post for a branch that runs on its own Edge node.
         cloudToken = (await LoginAsync(cloudClient, MedixApiFactory.SeedTenant, MedixApiFactory.SeedUser, MedixApiFactory.SeedPassword, ct)).AccessToken;
         var cloudShift = await cloudClient.SendAsync(
@@ -344,7 +372,7 @@ public sealed class SyncEndToEndTests
             Authed(HttpMethod.Post, "/api/sales/invoices", edgeToken, new CreateSaleRequest(
                 null, null, 0m, 0m, "Day 11 sale", null,
                 [new CreateSaleLineRequest(product.Id, packUnit.Id, 1)],
-                [new CreateSalePaymentRequest(PaymentMethods.Cash, 150m)])), ct);
+                [new CreateSalePaymentRequest(PaymentMethods.Cash, 160m)])), ct);
         Assert.Equal(HttpStatusCode.OK, day11Sale.StatusCode);
 
         // Advance past day 14 -> Expired!
@@ -398,7 +426,7 @@ public sealed class SyncEndToEndTests
             Authed(HttpMethod.Post, "/api/sales/invoices", edgeToken, new CreateSaleRequest(
                 null, null, 0m, 0m, "Renewed sale", null,
                 [new CreateSaleLineRequest(product.Id, packUnit.Id, 1)],
-                [new CreateSalePaymentRequest(PaymentMethods.Cash, 150m)])), ct)).StatusCode);
+                [new CreateSalePaymentRequest(PaymentMethods.Cash, 160m)])), ct)).StatusCode);
 
         // 8. Disaster Recovery bootstrap on a BRAND NEW Edge DB for the same branch (revokes old node + preserves document sequences!).
         cloudToken = (await LoginAsync(cloudClient, MedixApiFactory.SeedTenant, MedixApiFactory.SeedUser, MedixApiFactory.SeedPassword, ct)).AccessToken;
@@ -426,7 +454,7 @@ public sealed class SyncEndToEndTests
             Authed(HttpMethod.Post, "/api/sales/invoices", recOwner.AccessToken, new CreateSaleRequest(
                 null, null, 0m, 0m, "After DR", null,
                 [new CreateSaleLineRequest(product.Id, packUnit.Id, 1)],
-                [new CreateSalePaymentRequest(PaymentMethods.Cash, 150m)])), ct);
+                [new CreateSalePaymentRequest(PaymentMethods.Cash, 160m)])), ct);
         Assert.Equal(HttpStatusCode.OK, recSale.StatusCode);
 
         // Old Edge node is now revoked by single-active-node-per-branch rule.

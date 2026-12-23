@@ -14,7 +14,8 @@ public sealed record StartStockCountRequest(
     string Scope,
     Guid? CategoryId,
     IReadOnlyList<Guid>? BatchIds,
-    string? Notes);
+    string? Notes,
+    string? Shelf = null);
 
 public sealed record CountLineUpdateInput(Guid LineId, int CountedQtyBase);
 
@@ -40,7 +41,8 @@ public sealed record StockCountLineDto(
     DateOnly? ExpiryDate,
     int SystemQtyBase,
     int CountedQtyBase,
-    int DiffQtyBase);
+    int DiffQtyBase,
+    string? Shelf = null);
 
 public sealed record StockCountDetailDto(
     Guid Id,
@@ -52,7 +54,8 @@ public sealed record StockCountDetailDto(
     DateTimeOffset StartedAt,
     DateTimeOffset? PostedAt,
     string? Notes,
-    IReadOnlyList<StockCountLineDto> Lines);
+    IReadOnlyList<StockCountLineDto> Lines,
+    string? Shelf = null);
 
 public sealed class StartStockCountValidator : AbstractValidator<StartStockCountRequest>
 {
@@ -62,6 +65,8 @@ public sealed class StartStockCountValidator : AbstractValidator<StartStockCount
             .WithMessage("نطاق الجرد غير صحيح");
         RuleFor(x => x.CategoryId).NotEmpty().When(x => x.Scope == StockCountScope.Category)
             .WithMessage("اختار التصنيف للجرد بالتصنيف");
+        RuleFor(x => x.Shelf).NotEmpty().When(x => x.Scope == StockCountScope.Shelf)
+            .WithMessage("اختار الرف");
         RuleFor(x => x.BatchIds).NotEmpty().When(x => x.Scope == StockCountScope.Partial)
             .WithMessage("اختار تشغيلة واحدة على الأقل للجرد الجزئي");
         RuleFor(x => x.Notes).MaximumLength(500);
@@ -137,6 +142,10 @@ internal static class StockCountMapper
         var productIds = count.Lines.Select(l => l.ProductId).Distinct().ToList();
         var products = await catalog.GetProductsByIdsAsync(productIds, ct);
 
+        var shelves = await db.ProductLocations.AsNoTracking()
+            .Where(l => l.BranchId == count.BranchId && productIds.Contains(l.ProductId))
+            .ToDictionaryAsync(l => l.ProductId, l => l.Shelf, ct);
+
         var lines = count.Lines.OrderBy(l => l.LineNo).Select(l =>
         {
             products.TryGetValue(l.ProductId, out var p);
@@ -144,12 +153,12 @@ internal static class StockCountMapper
             return new StockCountLineDto(
                 l.Id, l.LineNo, l.ProductId, p?.Code ?? "", p?.NameAr ?? p?.NameEn ?? "",
                 l.BatchId, b?.BatchNo ?? "-", b?.ExpiryDate,
-                l.SystemQtyBase, l.CountedQtyBase, l.DiffQtyBase);
+                l.SystemQtyBase, l.CountedQtyBase, l.DiffQtyBase, shelves.GetValueOrDefault(l.ProductId));
         }).ToList();
 
         return new StockCountDetailDto(
             count.Id, count.Number, count.BranchId, count.Scope, count.CategoryId,
-            count.Status, count.StartedAt, count.PostedAt, count.Notes, lines);
+            count.Status, count.StartedAt, count.PostedAt, count.Notes, lines, count.Shelf);
     }
 }
 
@@ -186,12 +195,24 @@ public sealed class StartStockCountHandler(
             var prodIds = catProducts.Select(p => p.Id).ToList();
             query = query.Where(x => prodIds.Contains(x.b.ProductId) && x.Qty > 0);
         }
+        else if (request.Scope == StockCountScope.Shelf)
+        {
+            string shelf = ProductLocation.NormalizeShelf(request.Shelf);
+            query = query.Where(x => x.Qty > 0
+                && db.ProductLocations.Any(l => l.BranchId == branch.Id && l.ProductId == x.b.ProductId && l.Shelf == shelf));
+        }
         else
         {
             query = query.Where(x => x.Qty > 0);
         }
 
-        var rows = await query.OrderBy(x => x.b.ExpiryDate).ThenBy(x => x.b.BatchNo).ToListAsync(ct);
+        // Shelf by shelf, the lots of one product together: the order a person walks and counts in.
+        var rows = await (
+            from x in query
+            join l in db.ProductLocations.AsNoTracking().Where(l => l.BranchId == branch.Id) on x.b.ProductId equals l.ProductId into shelfGroup
+            from l in shelfGroup.DefaultIfEmpty()
+            orderby l == null ? 1 : 0, l.Shelf, x.b.ProductId, x.b.ExpiryDate, x.b.BatchNo
+            select x).ToListAsync(ct);
         if (rows.Count == 0)
         {
             return Error.Validation("inventory.no_batches_to_count", "مفيش تشغيلات مطابقة لنطاق الجرد");
@@ -203,6 +224,7 @@ public sealed class StartStockCountHandler(
             Number = $"CNT-DRAFT-{NewId.Next().ToString("N")[..8].ToUpperInvariant()}",
             Scope = request.Scope,
             CategoryId = request.Scope == StockCountScope.Category ? request.CategoryId : null,
+            Shelf = request.Scope == StockCountScope.Shelf ? ProductLocation.NormalizeShelf(request.Shelf) : null,
             Status = StockDocumentStatus.Draft,
             StartedAt = clock.GetUtcNow(),
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),

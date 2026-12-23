@@ -16,7 +16,11 @@
         <span class="badge @(Model.Status == PurchaseInvoiceStatus.Posted ? "text-bg-success" : Model.Status == PurchaseInvoiceStatus.Draft ? "text-bg-warning" : "text-bg-secondary") fs-6">
             @StatusLabel(Model.Status)
         </span>
-        <span class="ms-2 text-secondary">@Model.SupplierName · @Model.InvoiceDate.ToString("yyyy-MM-dd")</span>
+        <span class="ms-2 text-secondary">@Model.SupplierName · @Model.InvoiceDate.ToString("yyyy-MM-dd")@(string.IsNullOrWhiteSpace(Model.SupplierInvoiceNo) ? "" : $" · فاتورة الموزع {Model.SupplierInvoiceNo}")</span>
+        @if (Model.PurchaseOrderId is { } orderId)
+        {
+            <a class="ms-2" asp-controller="Orders" asp-action="Details" asp-route-id="@orderId">أمر الشراء <bdi>@Model.PurchaseOrderNumber</bdi></a>
+        }
     </div>
     <div class="d-flex gap-2">
         @if (canPost && isDraft)

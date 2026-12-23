@@ -1,0 +1,27 @@
+@model PriceChangeDetailDto
+@{
+    ViewData["Title"] = L.Pick($"تعديل أسعار: {Model.Number}", $"Price Change: {Model.Number}");
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="text-secondary">@CairoTime.ToCairo(Model.ChangedAt).ToString("yyyy-MM-dd HH:mm")@(Model.Reason is null ? "" : $" · {Model.Reason}")</span>
+    <a asp-action="History" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("الرصيد وقتها", "Stock then")</th><th>@L.Pick("قبل", "Before")</th><th>@L.Pick("بعد", "After")</th></tr></thead>
+            <tbody>
+                @foreach (var l in Model.Lines)
+                {
+                    <tr>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn) <small class="text-secondary"><bdi>@l.ProductCode</bdi></small></td>
+                        <td><bdi>@l.BatchNo</bdi></td>
+                        <td>@l.QtyText</td>
+                        <td>@l.OldPrice.ToString("N2")</td>
+                        <td class="fw-semibold @(l.NewPrice > l.OldPrice ? "text-success" : "text-danger")">@l.NewPrice.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

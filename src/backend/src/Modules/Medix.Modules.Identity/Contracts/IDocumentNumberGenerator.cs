@@ -11,6 +11,8 @@ public static class DocumentTypes
     public const string Shift = "shift";
     public const string SupplierPayment = "supplier_payment";
     public const string CustomerPayment = "customer_payment";
+    public const string PurchaseOrder = "purchase_order";
+    public const string PriceChange = "price_change";
 
     public static string PrefixFor(string docType) => docType switch
     {
@@ -23,6 +25,8 @@ public static class DocumentTypes
         Shift => "SH",
         SupplierPayment => "SP",
         CustomerPayment => "CP",
+        PurchaseOrder => "PO",
+        PriceChange => "PC",
         _ => throw new ArgumentException($"Unknown document type '{docType}'.", nameof(docType)),
     };
 }

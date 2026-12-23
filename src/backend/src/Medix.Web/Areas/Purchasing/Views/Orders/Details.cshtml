@@ -1,0 +1,95 @@
+@using System.Text.Json
+@model PurchaseOrderDetailDto
+@{
+    ViewData["Title"] = L.Pick($"أمر شراء: {Model.Number}", $"Purchase Order: {Model.Number}");
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+    bool open = PurchaseOrderStatus.Open.Contains(Model.Status);
+    string message = $"طلبية {Model.Number}\n" + string.Join("\n", Model.Lines.Select(l => $"{l.ProductNameAr} - {l.Qty:0.###} {l.UnitName}"));
+    string digits = new((Model.SupplierPhone ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    // Egyptian mobiles only: 010..., 011..., 012..., 015... or the same with the country code.
+    string? whatsApp = digits.Length == 11 && digits.StartsWith("01", StringComparison.Ordinal) ? "2" + digits
+        : digits.Length == 12 && digits.StartsWith("201", StringComparison.Ordinal) ? digits : null;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <partial name="_Status" model="Model.Status" />
+        <span class="text-secondary">@Model.SupplierName · @Model.OrderDate.ToString("yyyy-MM-dd")@(Model.ExpectedDate is { } ex ? L.Pick($" · متوقع {ex:yyyy-MM-dd}", $" · expected {ex:yyyy-MM-dd}") : "")</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @if (canPost && open)
+        {
+            <a asp-controller="Invoices" asp-action="Create" asp-route-orderId="@Model.Id" class="btn btn-sm btn-success"><i class="bi bi-box-arrow-in-down me-1"></i>@L.Pick("استلام: اعمل فاتورة شرا", "Receive: create invoice")</a>
+        }
+        <button type="button" class="btn btn-sm btn-outline-success" id="copy-order"><i class="bi bi-clipboard me-1"></i>@L.Pick("نسخ للواتساب", "Copy for WhatsApp")</button>
+        @if (whatsApp is not null)
+        {
+            <a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener noreferrer" href="https://wa.me/@whatsApp?text=@Uri.EscapeDataString(message)"><i class="bi bi-whatsapp me-1"></i>@L.Pick("افتح واتساب الموزع", "Open supplier WhatsApp")</a>
+        }
+        <a asp-action="Excel" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+        @if (canPost && Model.IsEditable)
+        {
+            <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary">@L.Pick("تعديل", "Edit")</a>
+        }
+        @if (canPost && Model.Status == PurchaseOrderStatus.Draft)
+        {
+            <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post"><button name="status" value="@PurchaseOrderStatus.Sent" class="btn btn-sm btn-primary">@L.Pick("اتبعت للموزع", "Mark as sent")</button></form>
+        }
+        @if (canPost && Model.IsEditable)
+        {
+            <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('@L.Pick("إلغاء أمر الشراء؟", "Cancel this order?")');"><button name="status" value="@PurchaseOrderStatus.Cancelled" class="btn btn-sm btn-outline-danger">@L.Pick("إلغاء", "Cancel")</button></form>
+        }
+        @if (canPost && Model.Status == PurchaseOrderStatus.Partial)
+        {
+            <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('@L.Pick("الباقي مش هيوصل؟ الأمر هيتقفل.", "The rest will not arrive? The order will be closed.")');"><button name="status" value="@PurchaseOrderStatus.Closed" class="btn btn-sm btn-outline-secondary">@L.Pick("اقفل، الباقي مش جاي", "Close, rest not coming")</button></form>
+        }
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+    </div>
+</div>
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>#</th><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("المطلوب", "Ordered")</th><th>@L.Pick("وصل", "Received")</th><th>@L.Pick("الباقي", "Remaining")</th><th>@L.Pick("التكلفة المتوقعة", "Expected cost")</th></tr></thead>
+            <tbody>
+                @foreach (var l in Model.Lines)
+                {
+                    <tr>
+                        <td>@l.LineNo</td>
+                        <td>@L.Pick(l.ProductNameAr, l.ProductNameEn) <small class="text-secondary"><bdi>@l.ProductCode</bdi></small></td>
+                        <td>@l.Qty.ToString("0.###") @l.UnitName</td>
+                        <td>@l.ReceivedQty.ToString("0.###")</td>
+                        <td class="@(open && l.RemainingQty > 0 ? "fw-semibold" : "text-secondary")">@l.RemainingQty.ToString("0.###")</td>
+                        <td>@l.UnitCost.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between">
+        <span>@Model.Notes</span>
+        <strong>@L.Pick("القيمة المتوقعة", "Estimated total"): @Model.EstimatedTotal.ToString("N2")</strong>
+    </div>
+</div>
+@if (Model.Invoices.Count > 0)
+{
+    <div class="card">
+        <div class="card-header py-2"><h5 class="card-title mb-0">@L.Pick("فواتير الأمر ده", "Invoices of this order")</h5></div>
+        <ul class="list-group list-group-flush">
+            @foreach (var i in Model.Invoices)
+            {
+                <li class="list-group-item d-flex justify-content-between">
+                    <a asp-controller="Invoices" asp-action="Details" asp-route-id="@i.Id"><bdi>@i.Number</bdi></a>
+                    <span>@i.InvoiceDate.ToString("yyyy-MM-dd") · @i.Total.ToString("N2") · @(i.Status == PurchaseInvoiceStatus.Posted ? L.Pick("مرحّلة", "Posted") : L.Pick("مسودة", "Draft"))</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+@section Scripts {
+    <script>
+        $(function () {
+            var text = @Html.Raw(JsonSerializer.Serialize(message));
+            $('#copy-order').on('click', function () { Medix.copyFrom($(this), text); });
+        });
+    </script>
+}

@@ -515,6 +515,8 @@ public sealed class EdgeSyncCoordinator(
             ("[inventory].[stock_counts]", DocumentTypes.Count),
             ("[inventory].[adjustments]", DocumentTypes.Adjustment),
             ("[treasury].[shifts]", DocumentTypes.Shift),
+            ("[purchasing].[purchase_orders]", DocumentTypes.PurchaseOrder),
+            ("[inventory].[price_changes]", DocumentTypes.PriceChange),
         ];
 
         var maxByKey = new Dictionary<(string DocType, int Year), int>();

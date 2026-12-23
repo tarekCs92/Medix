@@ -8,6 +8,7 @@ public sealed class StockCount : BranchEntity
     public required string Number { get; set; }
     public string Scope { get; set; } = StockCountScope.Full;
     public Guid? CategoryId { get; set; }
+    public string? Shelf { get; set; }
     public string Status { get; set; } = StockDocumentStatus.Draft;
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? PostedAt { get; set; }
@@ -33,7 +34,9 @@ public static class StockCountScope
     public const string Partial = "partial";
     public const string Category = "category";
 
-    public static readonly string[] All = [Full, Partial, Category];
+    public const string Shelf = "shelf";
+
+    public static readonly string[] All = [Full, Partial, Category, Shelf];
 }
 
 public static class StockDocumentStatus

@@ -43,3 +43,6 @@ public sealed record ReceiptPayload(
 
 public sealed record PrintReceiptJob(string? PrinterName, ReceiptPayload Receipt);
 public sealed record OpenDrawerJob(string? PrinterName);
+
+public sealed record LabelPayload(string PharmacyName, string ProductName, decimal? Price, string? Code, int Copies);
+public sealed record PrintLabelsJob(string? PrinterName, int WidthMm, int HeightMm, IReadOnlyList<LabelPayload> Labels);

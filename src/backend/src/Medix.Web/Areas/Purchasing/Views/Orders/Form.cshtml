@@ -1,0 +1,120 @@
+@using System.Text.Json
+@model PurchaseOrderDetailDto?
+@{
+    ViewData["Title"] = Model is null ? L.Pick("أمر شراء جديد", "New Purchase Order") : L.Pick($"تعديل أمر شراء: {Model.Number}", $"Edit Order: {Model.Number}");
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    var config = new
+    {
+        lookupUrl = Url.Action("LookupProduct", "Invoices", new { area = "Purchasing" }),
+        pricesUrl = Url.Action("ProductPrices", "Invoices", new { area = "Purchasing" }),
+        saveUrl = Url.Action("Save", "Orders", new { area = "Purchasing", id = Model?.Id }),
+        lines = Model?.Lines ?? [],
+    };
+}
+@Html.AntiForgeryToken()
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-4">
+            <label class="form-label" for="po-supplier">@L.Pick("الموزع", "Supplier")</label>
+            <select id="po-supplier" class="form-select">
+                <option value="">@L.Pick("اختار الموزع", "Select supplier")</option>
+                @foreach (var s in suppliers) { <option value="@s.Id" selected="@(Model?.SupplierId == s.Id)">@s.Name</option> }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label" for="po-expected">@L.Pick("متوقع يوصل يوم", "Expected on")</label>
+            <input type="date" id="po-expected" class="form-control" value="@(Model?.ExpectedDate?.ToString("yyyy-MM-dd"))" />
+        </div>
+        <div class="col-md-5">
+            <label class="form-label" for="po-notes">@L.Pick("ملاحظات", "Notes")</label>
+            <input type="text" id="po-notes" class="form-control" maxlength="500" value="@Model?.Notes" />
+        </div>
+    </div>
+</div>
+<div class="card card-outline card-success mb-3">
+    <div class="card-body py-2 position-relative">
+        <input type="text" id="po-search" class="form-control" autocomplete="off" autofocus placeholder="@L.Pick("امسح الباركود أو اكتب اسم الصنف...", "Scan a barcode or type a product...")" />
+        <div id="po-results" class="list-group position-absolute shadow start-0 end-0 mx-3" style="z-index: 1050; display: none;"></div>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>@L.Pick("الصنف", "Product")</th><th style="width: 140px;">@L.Pick("الوحدة", "Unit")</th><th style="width: 110px;">@L.Pick("الكمية", "Qty")</th><th style="width: 130px;">@L.Pick("التكلفة المتوقعة", "Expected cost")</th><th style="width: 110px;">@L.Pick("الإجمالي", "Total")</th><th style="width: 45px;"></th></tr></thead>
+            <tbody id="po-lines"></tbody>
+        </table>
+    </div>
+    <div class="card-footer text-end fw-bold">@L.Pick("القيمة المتوقعة", "Estimated total"): <span id="po-total">0.00</span></div>
+</div>
+<div id="po-error" class="alert alert-danger py-2 d-none" role="alert"></div>
+<div class="d-flex gap-2">
+    <button type="button" class="btn btn-primary" id="po-save">@L.Pick("حفظ", "Save")</button>
+    <a asp-action="Index" class="btn btn-outline-secondary">@L.Pick("رجوع", "Back")</a>
+</div>
+@section Scripts {
+    <script type="application/json" id="order-config">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/purchasing.js" asp-append-version="true"></script>
+    <script>
+        $(function () {
+            var P = window.MedixPurchasing, M = window.Medix, t = P.t;
+            var cfg = JSON.parse(document.getElementById('order-config').textContent);
+
+            function addRow(l) {
+                var factor = P.factorOf(l.units, l.unitId);
+                var $unit = P.unitSelect(l.units, l.unitId).addClass('po-unit');
+                var $qty = $('<input type="number" min="0" step="any" class="form-control form-control-sm po-qty">').val(l.qty).attr('aria-label', t('الكمية', 'Qty'));
+                var $cost = $('<input type="number" min="0" step="any" class="form-control form-control-sm po-cost">').val(l.unitCost).attr('aria-label', t('التكلفة', 'Cost'));
+                $unit.on('change', function () {
+                    var next = P.factorOf(l.units, $unit.val());
+                    $cost.val(P.round4(P.num($cost.val()) * next / factor));
+                    factor = next; total();
+                });
+                var $r = $('<tr>').data('product', l.productId).append(
+                    $('<td>').append($('<div class="fw-semibold">').text(l.name), P.compareButton(cfg.pricesUrl, l.productId, l.name)),
+                    $('<td>').append($unit), $('<td>').append($qty), $('<td>').append($cost), $('<td class="po-line-total">'),
+                    $('<td>').append(P.removeButton(function () { $r.remove(); total(); })));
+                $('#po-lines').append($r);
+                return $r;
+            }
+            function total() {
+                var sum = 0;
+                $('#po-lines tr').each(function () {
+                    var v = M.round2(P.num($(this).find('.po-qty').val()) * P.num($(this).find('.po-cost').val()));
+                    $(this).find('.po-line-total').text(M.money(v)); sum += v;
+                });
+                $('#po-total').text(M.money(sum));
+            }
+            function fail(text) { $('#po-error').removeClass('d-none').text(text); }
+
+            cfg.lines.forEach(function (l) {
+                addRow({ productId: l.productId, name: P.nameOf({ nameAr: l.productNameAr, nameEn: l.productNameEn }), units: l.units, unitId: l.unitId, qty: l.qty, unitCost: l.unitCost });
+            });
+            total();
+
+            P.productSearch($('#po-search'), $('#po-results'), cfg.lookupUrl, function (p) {
+                P.prices(cfg.pricesUrl, p.id).always(function (data) {
+                    var last = (data && data.suppliers || []).find(function (s) { return s.supplierId === $('#po-supplier').val(); });
+                    var unitId = p.matchedUnitId || p.priceUnitId;
+                    var perUnit = last ? last.netCost : p.officialPrice || 0;
+                    var $r = addRow({ productId: p.id, name: P.nameOf(p), units: p.units, unitId: unitId, qty: 1, unitCost: P.round4(perUnit * P.factorOf(p.units, unitId) / p.priceUnitFactor) });
+                    total();
+                    $r.find('.po-qty').trigger('focus').trigger('select');
+                });
+            });
+            $('#po-lines').on('input', 'input', total).on('keydown', '.po-qty', function (e) { if (e.key === 'Enter') $('#po-search').trigger('focus'); });
+
+            $('#po-save').on('click', function () {
+                var lines = $('#po-lines tr').map(function () {
+                    var $r = $(this);
+                    return { productId: $r.data('product'), unitId: $r.find('.po-unit').val(), qty: P.num($r.find('.po-qty').val()), unitCost: P.num($r.find('.po-cost').val()) };
+                }).get();
+                if (!$('#po-supplier').val()) { fail(t('اختار الموزع', 'Select the supplier')); return; }
+                if (!lines.length) { fail(t('ضيف صنف واحد على الأقل', 'Add at least one item')); return; }
+                var $btn = $(this).prop('disabled', true);
+                M.postJson(cfg.saveUrl, { supplierId: $('#po-supplier').val(), expectedDate: $('#po-expected').val() || null, notes: $('#po-notes').val() || null, lines: lines })
+                    .done(function (r) { window.location.href = r.redirectUrl; })
+                    .fail(function (xhr) { fail(M.errorOf(xhr, t('الحفظ فشل', 'Could not save'))); $btn.prop('disabled', false); });
+            });
+        });
+    </script>
+}

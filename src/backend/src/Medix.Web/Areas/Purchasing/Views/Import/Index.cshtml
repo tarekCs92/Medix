@@ -1,0 +1,89 @@
+@using System.Text.Json
+@{
+    ViewData["Title"] = L.Pick("استيراد فاتورة من ملف الموزع", "Import Supplier Invoice");
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    var config = new
+    {
+        readUrl = Url.Action("Read"),
+        matchUrl = Url.Action("Match"),
+        createUrl = Url.Action("Create"),
+        ordersUrl = Url.Action("OpenOrders"),
+        lookupUrl = Url.Action("LookupProduct", "Invoices"),
+        fields = new[]
+        {
+            new { key = ImportFields.Name, label = L.Pick("اسم الصنف", "Item name") },
+            new { key = ImportFields.Code, label = L.Pick("كود الصنف عند الموزع", "Supplier's item code") },
+            new { key = ImportFields.Barcode, label = L.Pick("الباركود", "Barcode") },
+            new { key = ImportFields.Qty, label = L.Pick("الكمية", "Quantity") },
+            new { key = ImportFields.Bonus, label = L.Pick("البونص", "Bonus") },
+            new { key = ImportFields.SellPrice, label = L.Pick("سعر الجمهور", "Public price") },
+            new { key = ImportFields.UnitCost, label = L.Pick("سعر الشرا قبل الخصم", "Cost before discount") },
+            new { key = ImportFields.NetCost, label = L.Pick("سعر الشرا بعد الخصم", "Cost after discount") },
+            new { key = ImportFields.DiscountPct, label = L.Pick("الخصم %", "Discount %") },
+            new { key = ImportFields.TaxRate, label = L.Pick("الضريبة %", "Tax %") },
+            new { key = ImportFields.LineTotal, label = L.Pick("إجمالي السطر", "Line total") },
+            new { key = ImportFields.BatchNo, label = L.Pick("التشغيلة", "Batch") },
+            new { key = ImportFields.Expiry, label = L.Pick("الصلاحية", "Expiry") },
+        },
+    };
+}
+@Html.AntiForgeryToken()
+<div id="imp-error" class="alert alert-danger py-2 d-none" role="alert"></div>
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body row g-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label" for="imp-supplier">@L.Pick("الموزع", "Supplier")</label>
+            <select id="imp-supplier" class="form-select">
+                <option value="">@L.Pick("اختار الموزع", "Select supplier")</option>
+                @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
+            </select>
+        </div>
+        <div class="col-md-5">
+            <label class="form-label" for="imp-file">@L.Pick("ملف الفاتورة (‎.xlsx أو ‎.csv)", "Invoice file (.xlsx or .csv)")</label>
+            <input type="file" id="imp-file" class="form-control" accept=".xlsx,.csv" />
+        </div>
+        <div class="col-md-3"><button type="button" class="btn btn-primary w-100" id="imp-read">@L.Pick("اقرا الملف", "Read file")</button></div>
+    </div>
+</div>
+
+<div class="card mb-3 d-none" id="imp-columns">
+    <div class="card-header py-2 d-flex flex-wrap align-items-center gap-3">
+        <h5 class="card-title mb-0 me-auto">@L.Pick("كل عمود فيه إيه؟", "What is in each column?")</h5>
+        <span id="imp-saved" class="badge text-bg-success d-none">@L.Pick("محفوظ من آخر ملف للموزع ده", "Remembered from this supplier's last file")</span>
+        <label class="small d-flex align-items-center gap-2">@L.Pick("سطر العناوين", "Header row")
+            <input type="number" min="1" id="imp-header" class="form-control form-control-sm" style="width: 75px;" /></label>
+    </div>
+    <div class="card-body p-0 table-responsive"><table class="table table-sm table-bordered mb-0 small text-nowrap" id="imp-grid"></table></div>
+    <div class="card-footer"><button type="button" class="btn btn-primary" id="imp-match">@L.Pick("طابق الأصناف", "Match items")</button></div>
+</div>
+
+<div class="card mb-3 d-none" id="imp-review">
+    <div class="card-header py-2 d-flex flex-wrap align-items-center gap-3">
+        <h5 class="card-title mb-0 me-auto">@L.Pick("راجع الأصناف", "Review the items")</h5>
+        <span id="imp-summary" class="small"></span>
+        <div class="form-check mb-0"><input type="checkbox" class="form-check-input" id="imp-only-open" /><label class="form-check-label small" for="imp-only-open">@L.Pick("اللي محتاج مراجعة بس", "Only what needs attention")</label></div>
+    </div>
+    @* Room for the product list of the last row, which this scrolling box would cut off. *@
+    <div class="card-body p-0 table-responsive" style="min-height: 360px;">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr>
+                <th>@L.Pick("في الملف", "In the file")</th><th style="min-width: 230px;">@L.Pick("الصنف عندنا", "Our product")</th><th style="min-width: 100px;">@L.Pick("الوحدة", "Unit")</th>
+                <th>@L.Pick("الكمية", "Qty")</th><th>@L.Pick("بونص", "Bonus")</th><th>@L.Pick("التكلفة", "Cost")</th><th>@L.Pick("خصم %", "Disc %")</th><th>@L.Pick("ضريبة %", "Tax %")</th>
+                <th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("الصلاحية", "Expiry")</th><th>@L.Pick("سعر البيع", "Sell price")</th><th>@L.Pick("الصافي", "Net")</th><th></th>
+            </tr></thead>
+            <tbody id="imp-lines"></tbody>
+        </table>
+    </div>
+    <div class="card-footer row g-3 align-items-end mx-0">
+        <div class="col-md-3"><label class="form-label small" for="imp-number">@L.Pick("رقم فاتورة الموزع", "Supplier invoice no.")</label><input type="text" id="imp-number" class="form-control form-control-sm" maxlength="64" dir="ltr" /></div>
+        <div class="col-md-2"><label class="form-label small" for="imp-date">@L.Pick("تاريخ الفاتورة", "Invoice date")</label><input type="date" id="imp-date" class="form-control form-control-sm" value="@CairoTime.Today(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd")" /></div>
+        <div class="col-md-3"><label class="form-label small" for="imp-order">@L.Pick("بتستلم أمر شراء؟", "Receives an order?")</label><select id="imp-order" class="form-select form-select-sm"><option value="">@L.Pick("لا", "No")</option></select></div>
+        <div class="col-md-2 fw-bold">@L.Pick("الصافي", "Total"): <span id="imp-total">0.00</span></div>
+        <div class="col-md-2"><button type="button" class="btn btn-success w-100" id="imp-create">@L.Pick("احفظ كمسودة", "Save as draft")</button></div>
+    </div>
+</div>
+@section Scripts {
+    <script type="application/json" id="import-config">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/purchasing.js" asp-append-version="true"></script>
+    <script src="~/js/supplier-import.js" asp-append-version="true"></script>
+}

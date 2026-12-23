@@ -33,6 +33,17 @@ public static class PurchasingModule
         services.AddScoped<CancelPurchaseInvoiceHandler>();
         services.AddScoped<PostPurchaseInvoiceHandler>();
 
+        services.AddScoped<ListPurchaseOrdersHandler>();
+        services.AddScoped<GetPurchaseOrderHandler>();
+        services.AddScoped<SavePurchaseOrderHandler>();
+        services.AddScoped<SetPurchaseOrderStatusHandler>();
+        services.AddScoped<GetOnOrderHandler>();
+        services.AddScoped<GetSupplierPricesHandler>();
+        services.AddScoped<GetBatchSuppliersHandler>();
+        services.AddScoped<ReadSupplierFileHandler>();
+        services.AddScoped<MatchSupplierFileHandler>();
+        services.AddScoped<CreateImportedInvoiceHandler>();
+
         services.AddScoped<ListSupplierPaymentsHandler>();
         services.AddScoped<CreateSupplierPaymentHandler>();
 
@@ -67,6 +78,16 @@ public static class PurchasingModule
         view.MapGet("/invoices/{id:guid}", async (Guid id, GetPurchaseInvoiceHandler handler, CancellationToken ct) =>
                 (await handler.Handle(id, ct)).ToHttpResult())
             .WithName("GetPurchaseInvoice");
+
+        view.MapGet("/orders", async (Guid? supplierId, string? status, string? search, int? page, int? pageSize, ListPurchaseOrdersHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(supplierId, status, search, page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListPurchaseOrders");
+        view.MapGet("/orders/{id:guid}", async (Guid id, GetPurchaseOrderHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetPurchaseOrder");
+        view.MapGet("/products/{productId:guid}/supplier-prices", async (Guid productId, GetSupplierPricesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle([productId], ct)))
+            .WithName("GetSupplierPrices");
 
         view.MapGet("/payments", async (Guid? supplierId, int? page, int? pageSize, ListSupplierPaymentsHandler handler, CancellationToken ct) =>
                 TypedResults.Ok(await handler.Handle(supplierId, page ?? 1, pageSize ?? 50, ct)))
@@ -121,6 +142,18 @@ public static class PurchasingModule
         post.MapPost("/invoices/{id:guid}/cancel", async (Guid id, CancelPurchaseInvoiceHandler handler, CancellationToken ct) =>
                 (await handler.Handle(id, ct)).ToNoContentResult())
             .WithName("CancelPurchaseInvoice");
+
+        post.MapPost("/orders", async (SavePurchaseOrderRequest request, SavePurchaseOrderHandler handler, CancellationToken ct) =>
+                (await handler.Handle(null, request, ct)).ToHttpResult())
+            .WithValidation<SavePurchaseOrderRequest>()
+            .WithName("CreatePurchaseOrder");
+        post.MapPut("/orders/{id:guid}", async (Guid id, SavePurchaseOrderRequest request, SavePurchaseOrderHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithValidation<SavePurchaseOrderRequest>()
+            .WithName("UpdatePurchaseOrder");
+        post.MapPost("/orders/{id:guid}/status/{status}", async (Guid id, string status, SetPurchaseOrderStatusHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, status, ct)).ToNoContentResult())
+            .WithName("SetPurchaseOrderStatus");
 
         post.MapPost("/payments", async (CreateSupplierPaymentRequest request, CreateSupplierPaymentHandler handler, CancellationToken ct) =>
                 (await handler.Handle(request, ct)).ToHttpResult())

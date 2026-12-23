@@ -8,6 +8,9 @@ public sealed class PurchaseInvoice : BranchEntity
     public required string Number { get; set; }
     public Guid SupplierId { get; set; }
     public string? SupplierInvoiceNo { get; set; }
+
+    /// <summary>The order this invoice delivers; posting updates what the order still expects.</summary>
+    public Guid? PurchaseOrderId { get; set; }
     public DateOnly InvoiceDate { get; set; }
     public DateOnly? DueDate { get; set; }
     public string Status { get; set; } = PurchaseInvoiceStatus.Draft;

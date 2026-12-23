@@ -23,7 +23,7 @@ public sealed class SuppliersController(
 
     [HttpGet]
     [HasPermission(Permissions.PurchasingPost)]
-    public IActionResult Create() => View(new SupplierFormViewModel());
+    public IActionResult Create() => View("Form", new SupplierFormViewModel());
 
     [HttpPost]
     [HasPermission(Permissions.PurchasingPost)]
@@ -31,7 +31,7 @@ public sealed class SuppliersController(
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await createSupplier.Handle(
@@ -43,7 +43,7 @@ public sealed class SuppliersController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تمت إضافة الموزع بنجاح.";
@@ -61,7 +61,7 @@ public sealed class SuppliersController(
         }
 
         var s = result.Value!;
-        return View(new SupplierFormViewModel
+        return View("Form", new SupplierFormViewModel
         {
             Id = s.Id,
             Name = s.Name,
@@ -82,7 +82,7 @@ public sealed class SuppliersController(
         model.Id = id;
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateSupplier.Handle(
@@ -95,7 +95,7 @@ public sealed class SuppliersController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم تحديث بيانات الموزع.";

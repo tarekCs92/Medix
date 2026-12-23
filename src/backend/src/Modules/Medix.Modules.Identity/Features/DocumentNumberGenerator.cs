@@ -111,39 +111,13 @@ internal sealed class BranchDirectory(
     }
 }
 
-internal sealed class DocumentNumberGenerator(
+internal sealed class BranchWriterGuard(
     IdentityDbContext db,
     ISharedSqlSession sqlSession,
     IOptions<MedixOptions> options,
-    IEdgeRuntimeState edgeState)
-    : IDocumentNumberGenerator
+    IEdgeRuntimeState edgeState) : IBranchWriterGuard
 {
-    public async Task<string> NextNumberAsync(
-        Guid branchId,
-        string docType,
-        DateTimeOffset occurredAt,
-        CancellationToken cancellationToken)
-    {
-        string prefix = DocumentTypes.PrefixFor(docType);
-        await sqlSession.EnlistAsync(db, cancellationToken);
-        await EnsureBranchWriterAsync(branchId, cancellationToken);
-
-        string branchCode = await db.Branches.AsNoTracking()
-            .Where(b => b.Id == branchId)
-            .Select(b => b.Code)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException($"Branch '{branchId}' was not found for document numbering.");
-
-        int year = CairoTime.ToCairo(occurredAt).Year;
-        int seq = await NextSequenceValueAsync(branchId, docType, year, cancellationToken);
-        return $"{branchCode}-{prefix}{year % 100:00}-{seq:000000}";
-    }
-
-    /// <summary>
-    /// Single writer per branch: a branch with an active Edge node is written only on that node,
-    /// and an Edge node writes only its own branch. Every posted document passes through here.
-    /// </summary>
-    private async Task EnsureBranchWriterAsync(Guid branchId, CancellationToken cancellationToken)
+    public async Task EnsureWriterAsync(Guid branchId, CancellationToken cancellationToken)
     {
         if (options.Value.Mode == AppMode.Edge)
         {
@@ -158,6 +132,7 @@ internal sealed class DocumentNumberGenerator(
             return;
         }
 
+        await sqlSession.EnlistAsync(db, cancellationToken);
         bool hasActiveNode = await db.Nodes.AsNoTracking()
             .AnyAsync(n => n.BranchId == branchId && n.Status == EdgeNodeStatus.Active, cancellationToken);
         if (hasActiveNode)
@@ -166,6 +141,34 @@ internal sealed class DocumentNumberGenerator(
                 "sync.branch_on_edge",
                 "الفرع ده شغال على جهاز محلي، سجّل العملية من جهاز الفرع وهتظهر هنا بعد المزامنة"));
         }
+    }
+}
+
+internal sealed class DocumentNumberGenerator(
+    IdentityDbContext db,
+    ISharedSqlSession sqlSession,
+    IBranchWriterGuard writerGuard)
+    : IDocumentNumberGenerator
+{
+    public async Task<string> NextNumberAsync(
+        Guid branchId,
+        string docType,
+        DateTimeOffset occurredAt,
+        CancellationToken cancellationToken)
+    {
+        string prefix = DocumentTypes.PrefixFor(docType);
+        await sqlSession.EnlistAsync(db, cancellationToken);
+        await writerGuard.EnsureWriterAsync(branchId, cancellationToken);
+
+        string branchCode = await db.Branches.AsNoTracking()
+            .Where(b => b.Id == branchId)
+            .Select(b => b.Code)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Branch '{branchId}' was not found for document numbering.");
+
+        int year = CairoTime.ToCairo(occurredAt).Year;
+        int seq = await NextSequenceValueAsync(branchId, docType, year, cancellationToken);
+        return $"{branchCode}-{prefix}{year % 100:00}-{seq:000000}";
     }
 
     private async Task<int> NextSequenceValueAsync(Guid branchId, string docType, int year, CancellationToken ct)

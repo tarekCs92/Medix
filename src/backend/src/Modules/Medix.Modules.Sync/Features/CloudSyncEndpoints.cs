@@ -618,6 +618,21 @@ internal sealed class CloudSyncService(
                 items.Add(new(SyncMessageTypes.TreasuryShiftUpserted, sh.Id, RowVersionHelper.ToInt64(sh.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(sh))));
             }
 
+            foreach (var pl in await inventoryDb.ProductLocations.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.InventoryProductLocationUpserted, pl.Id, RowVersionHelper.ToInt64(pl.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(pl))));
+            }
+
+            foreach (var pc in await inventoryDb.PriceChanges.IgnoreQueryFilters().AsNoTracking().Include(x => x.Lines).Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.InventoryPriceChangeUpserted, pc.Id, RowVersionHelper.ToInt64(pc.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(pc, pc.Lines))));
+            }
+
+            foreach (var po in await purchasingDb.PurchaseOrders.IgnoreQueryFilters().AsNoTracking().Include(x => x.Lines).Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.PurchasingOrderUpserted, po.Id, RowVersionHelper.ToInt64(po.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(po, po.Lines))));
+            }
+
             foreach (var pi in await purchasingDb.PurchaseInvoices.IgnoreQueryFilters().AsNoTracking().Include(x => x.Lines).Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
             {
                 items.Add(new(SyncMessageTypes.PurchasingInvoiceUpserted, pi.Id, RowVersionHelper.ToInt64(pi.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(pi, pi.Lines))));

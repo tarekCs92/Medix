@@ -18,14 +18,14 @@ public sealed class BranchesController(
         View(await listBranches.Handle(ct));
 
     [HttpGet]
-    public IActionResult Create() => View(new BranchFormViewModel());
+    public IActionResult Create() => View("Form", new BranchFormViewModel());
 
     [HttpPost]
     public async Task<IActionResult> Create(BranchFormViewModel model, CancellationToken ct)
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await createBranch.Handle(
@@ -37,7 +37,7 @@ public sealed class BranchesController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تمت إضافة الفرع بنجاح.";
@@ -54,7 +54,7 @@ public sealed class BranchesController(
         }
 
         var b = result.Value!;
-        return View(new BranchFormViewModel
+        return View("Form", new BranchFormViewModel
         {
             Id = b.Id,
             Code = b.Code,
@@ -76,7 +76,7 @@ public sealed class BranchesController(
         model.Id = id;
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateBranch.Handle(
@@ -89,7 +89,7 @@ public sealed class BranchesController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم حفظ بيانات الفرع.";

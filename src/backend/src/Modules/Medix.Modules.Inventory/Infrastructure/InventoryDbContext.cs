@@ -20,12 +20,50 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
     public DbSet<StockAdjustment> Adjustments => Set<StockAdjustment>();
     public DbSet<StockAdjustmentLine> AdjustmentLines => Set<StockAdjustmentLine>();
+    public DbSet<ProductLocation> ProductLocations => Set<ProductLocation>();
+    public DbSet<PriceChange> PriceChanges => Set<PriceChange>();
+    public DbSet<PriceChangeLine> PriceChangeLines => Set<PriceChangeLine>();
     public DbSet<ShortageNote> ShortageNotes => Set<ShortageNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.Entity<StockBalance>().HasQueryFilter(b => b.TenantId == CurrentTenantId);
+    }
+}
+
+internal sealed class ProductLocationConfiguration : IEntityTypeConfiguration<ProductLocation>
+{
+    public void Configure(EntityTypeBuilder<ProductLocation> builder)
+    {
+        builder.ToTable("product_locations");
+        builder.Property(l => l.Shelf).HasMaxLength(ProductLocation.MaxShelfLength);
+        builder.HasIndex(l => new { l.BranchId, l.ProductId }).IsUnique().HasFilter("is_deleted = 0");
+        builder.HasIndex(l => new { l.BranchId, l.Shelf });
+    }
+}
+
+internal sealed class PriceChangeConfiguration : IEntityTypeConfiguration<PriceChange>
+{
+    public void Configure(EntityTypeBuilder<PriceChange> builder)
+    {
+        builder.ToTable("price_changes");
+        builder.Property(c => c.Number).HasMaxLength(64);
+        builder.Property(c => c.Reason).HasMaxLength(300);
+        builder.HasIndex(c => new { c.TenantId, c.Number }).IsUnique().HasFilter("is_deleted = 0");
+        builder.HasIndex(c => new { c.BranchId, c.ChangedAt });
+        builder.HasMany(c => c.Lines).WithOne().HasForeignKey(l => l.PriceChangeId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class PriceChangeLineConfiguration : IEntityTypeConfiguration<PriceChangeLine>
+{
+    public void Configure(EntityTypeBuilder<PriceChangeLine> builder)
+    {
+        builder.ToTable("price_change_lines");
+        builder.HasIndex(l => l.PriceChangeId);
+        builder.HasIndex(l => l.BatchId);
+        builder.HasOne<Batch>().WithMany().HasForeignKey(l => l.BatchId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -61,9 +99,8 @@ internal sealed class BatchConfiguration : IEntityTypeConfiguration<Batch>
         builder.Property(b => b.UnitCostBase).HasPrecision(18, 4);
         builder.Property(b => b.Source).HasMaxLength(16);
 
-        builder.HasIndex(b => new { b.BranchId, b.ProductId, b.BatchNo, b.ExpiryDate, b.SellPrice })
-            .IsUnique()
-            .HasFilter("is_deleted = 0");
+        // Not unique: a price change can give two lots of one delivery the same price. Receiving merges under the stock lock.
+        builder.HasIndex(b => new { b.BranchId, b.ProductId, b.BatchNo, b.ExpiryDate, b.SellPrice });
     }
 }
 
@@ -123,6 +160,7 @@ internal sealed class StockCountConfiguration : IEntityTypeConfiguration<StockCo
 
         builder.Property(c => c.Number).HasMaxLength(64);
         builder.Property(c => c.Scope).HasMaxLength(16);
+        builder.Property(c => c.Shelf).HasMaxLength(ProductLocation.MaxShelfLength);
         builder.Property(c => c.Status).HasMaxLength(16);
         builder.Property(c => c.Notes).HasMaxLength(500);
 

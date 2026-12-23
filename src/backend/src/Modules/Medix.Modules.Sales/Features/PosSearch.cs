@@ -36,11 +36,13 @@ public sealed record PosProductItemDto(
     IReadOnlyList<PosStockUnitDto> StockUnits,
     decimal RefPrice,
     int RefPriceFactor,
-    bool IsExactMatch);
+    bool IsExactMatch,
+    string? Shelf = null);
 
 public sealed class PosProductSearchHandler(
     ICatalogLookup catalog,
     IInventoryPoster inventory,
+    IProductLocations locations,
     IBranchDirectory branches)
 {
     private const int MaxRefreshProducts = 200;
@@ -105,6 +107,8 @@ public sealed class PosProductSearchHandler(
             branch.Settings.NearExpiryDays,
             ct);
 
+        var shelves = await locations.GetShelvesAsync(branch.Id, products.Select(p => p.Id).ToList(), ct);
+
         var items = new List<PosProductItemDto>(products.Count);
         foreach (var p in products)
         {
@@ -144,7 +148,8 @@ public sealed class PosProductSearchHandler(
                 ordered.Select(u => new PosStockUnitDto(u.Name, u.Factor)).ToList(),
                 refPrice,
                 refFactor,
-                p.IsExactMatch));
+                p.IsExactMatch,
+                shelves.GetValueOrDefault(p.Id)));
         }
 
         return items;

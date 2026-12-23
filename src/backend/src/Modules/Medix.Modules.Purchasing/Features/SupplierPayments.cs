@@ -20,7 +20,11 @@ public sealed record SupplierPaymentDto(
     string Method,
     string? Reference,
     DateTimeOffset PaidAt,
-    string? Notes);
+    string? Notes)
+{
+    /// <summary>Paid in cash with no shift open, so no drawer shows it.</summary>
+    public bool CashOutsideShift { get; init; }
+}
 
 public sealed record CreateSupplierPaymentRequest(
     Guid? BranchId,
@@ -168,6 +172,9 @@ public sealed class CreateSupplierPaymentHandler(
 
         return new SupplierPaymentDto(
             payment.Id, payment.Number, payment.BranchId, payment.SupplierId,
-            supplier.Name, payment.Amount, payment.Method, payment.Reference, payment.PaidAt, payment.Notes);
+            supplier.Name, payment.Amount, payment.Method, payment.Reference, payment.PaidAt, payment.Notes)
+        {
+            CashOutsideShift = payment.Method == SupplierPaymentMethod.Cash && openShift is null,
+        };
     }
 }

@@ -1,0 +1,69 @@
+@model PagedResult<PurchaseOrderListItemDto>
+@{
+    ViewData["Title"] = L.Pick("أوامر الشراء", "Purchase Orders");
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    Guid? supplierId = ViewBag.SupplierId as Guid?;
+    string? status = ViewBag.Status as string;
+    string? search = ViewBag.Search as string;
+    bool canPost = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+    int pages = (int)Math.Ceiling(Model.TotalCount / (double)Model.PageSize);
+}
+@if (canPost)
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>@L.Pick("أمر شراء جديد", "New Order")</a>
+        <a asp-area="Inventory" asp-controller="Stock" asp-action="Shortages" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-down-circle me-1"></i>@L.Pick("ابدأ من النواقص", "Start from shortages")</a>
+    </div>
+}
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-3"><input type="text" name="search" value="@search" class="form-control form-control-sm" placeholder="@L.Pick("رقم الأمر...", "Order number...")" /></div>
+            <div class="col-md-3">
+                <select name="supplierId" class="form-select form-select-sm" aria-label="@L.Pick("الموزع", "Supplier")">
+                    <option value="">@L.Pick("كل الموزعين", "All suppliers")</option>
+                    @foreach (var s in suppliers) { <option value="@s.Id" selected="@(supplierId == s.Id)">@s.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm" aria-label="@L.Pick("الحالة", "Status")">
+                    <option value="open" selected="@(status == "open")">@L.Pick("لسه موصلش", "Still expected")</option>
+                    <option value="all" selected="@(status != "open")">@L.Pick("الكل", "All")</option>
+                </select>
+            </div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">@L.Pick("بحث", "Search")</button></div>
+            <div class="col-auto ms-auto small text-secondary">@L.Pick("الإجمالي", "Total"): @Model.TotalCount</div>
+        </form>
+    </div>
+</div>
+<div class="card card-outline card-primary">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>@L.Pick("الرقم", "Number")</th><th>@L.Pick("الموزع", "Supplier")</th><th>@L.Pick("التاريخ", "Date")</th><th>@L.Pick("متوقع يوم", "Expected")</th><th>@L.Pick("الأصناف", "Items")</th><th>@L.Pick("القيمة المتوقعة", "Estimated")</th><th>@L.Pick("الحالة", "Status")</th><th></th></tr></thead>
+            <tbody>
+                @if (Model.Items.Count == 0) { <tr><td colspan="8" class="text-center text-secondary py-4">@L.Pick("مفيش أوامر شراء هنا.", "No purchase orders here.")</td></tr> }
+                @foreach (var o in Model.Items)
+                {
+                    <tr>
+                        <td><bdi>@o.Number</bdi></td>
+                        <td>@o.SupplierName</td>
+                        <td>@o.OrderDate.ToString("yyyy-MM-dd")</td>
+                        <td>@(o.ExpectedDate?.ToString("yyyy-MM-dd") ?? "-")</td>
+                        <td>@o.LinesCount</td>
+                        <td>@o.EstimatedTotal.ToString("N2")</td>
+                        <td><partial name="_Status" model="o.Status" /></td>
+                        <td class="text-end"><a asp-action="Details" asp-route-id="@o.Id" class="btn btn-sm btn-outline-primary">@L.Pick("فتح", "Open")</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (pages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <a class="btn btn-sm btn-outline-secondary @(Model.Page <= 1 ? "disabled" : "")" asp-action="Index" asp-route-page="@(Model.Page - 1)" asp-route-supplierId="@supplierId" asp-route-status="@status" asp-route-search="@search">@L.Pick("السابق", "Previous")</a>
+            <span class="small">@Model.Page / @pages</span>
+            <a class="btn btn-sm btn-outline-secondary @(Model.Page >= pages ? "disabled" : "")" asp-action="Index" asp-route-page="@(Model.Page + 1)" asp-route-supplierId="@supplierId" asp-route-status="@status" asp-route-search="@search">@L.Pick("التالي", "Next")</a>
+        </div>
+    }
+</div>

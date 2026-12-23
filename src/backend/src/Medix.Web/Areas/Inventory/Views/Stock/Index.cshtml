@@ -4,6 +4,8 @@
     string? search = ViewBag.Search as string;
     string? expiryStatus = ViewBag.ExpiryStatus as string;
     bool onlyInStock = ViewBag.OnlyInStock is bool flag && flag;
+    string? shelf = ViewBag.Shelf as string;
+    var shelves = ViewBag.Shelves as IReadOnlyList<ShelfDto> ?? [];
     bool canAdjust = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.InventoryAdjust);
     string ExpiryBadge(string s) => s switch
     {
@@ -35,11 +37,17 @@
 <div class="card card-outline card-primary mb-3">
     <div class="card-body py-2">
         <form method="get" class="row g-2 align-items-center">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <input type="text" name="search" value="@search" class="form-control form-control-sm"
                        placeholder="@L.Pick("ابحث بالصنف أو الكود أو التشغيلة...", "Search product, code, or batch...")" />
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
+                <select name="shelf" class="form-select form-select-sm" aria-label="@L.Pick("الرف", "Shelf")">
+                    <option value="">@L.Pick("كل الأرفف", "All shelves")</option>
+                    @foreach (var s in shelves) { <option value="@s.Shelf" selected="@(string.Equals(s.Shelf, shelf, StringComparison.OrdinalIgnoreCase))">@s.Shelf (@s.Products)</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
                 <select name="expiryStatus" class="form-select form-select-sm">
                     <option value="">@L.Pick("كل حالات الصلاحية", "All Expiry States")</option>
                     <option value="@ExpiryStatus.Expired" selected="@(expiryStatus == ExpiryStatus.Expired)">@L.Pick("منتهي", "Expired")</option>
@@ -67,7 +75,8 @@
                     <th>@L.Pick("الصنف", "Product")</th>
                     <th>@L.Pick("التشغيلة", "Batch")</th>
                     <th>@L.Pick("الصلاحية", "Expiry")</th>
-                    <th>@L.Pick("الرصيد (وحدة أساسية)", "Qty (Base)")</th>
+                    <th>@L.Pick("الرف", "Shelf")</th>
+                    <th>@L.Pick("الرصيد", "Stock")</th>
                     <th>@L.Pick("التكلفة", "Cost")</th>
                     <th>@L.Pick("سعر البيع", "Sell Price")</th>
                     <th>@L.Pick("الحالة", "Status")</th>
@@ -90,7 +99,14 @@
                             }
                             <span class="badge @ExpiryBadge(b.ExpiryStatus)">@ExpiryLabel(b.ExpiryStatus)</span>
                         </td>
-                        <td class="fw-semibold">@b.QtyBase</td>
+                        <td>
+                            @if (canAdjust)
+                            {
+                                <input type="text" class="form-control form-control-sm shelf-input" style="width: 100px;" list="shelf-list" maxlength="40" value="@b.Shelf" data-product="@b.ProductId" data-saved="@b.Shelf" aria-label="@L.Pick($"رف {b.ProductNameAr}", $"Shelf of {b.ProductNameEn}")" />
+                            }
+                            else { <span>@b.Shelf</span> }
+                        </td>
+                        <td class="fw-semibold">@b.QtyText</td>
                         <td>@b.UnitCostBase.ToString("0.0000")</td>
                         <td>@b.SellPrice.ToString("N2")</td>
                         <td>
@@ -120,3 +136,21 @@
         </table>
     </div>
 </div>
+@if (canAdjust)
+{
+    @Html.AntiForgeryToken()
+    <datalist id="shelf-list">@foreach (var s in shelves) { <option value="@s.Shelf"></option> }</datalist>
+}
+@section Scripts {
+    <script>
+        // The shelf belongs to the product, so its other batches on the page follow.
+        $('.shelf-input').on('change', function () {
+            var $in = $(this), $all = $('.shelf-input[data-product="' + $in.data('product') + '"]');
+            Medix.postJson('@Url.Action("SetShelf")', { productIds: [$in.data('product')], shelf: $in.val() })
+                .done(function (r) { $all.val(r.shelf).attr('data-saved', r.shelf).removeClass('is-invalid').addClass('is-valid'); setTimeout(function () { $all.removeClass('is-valid'); }, 1500); })
+                .fail(function (xhr) { $in.val($in.attr('data-saved')).addClass('is-invalid').attr('title', Medix.errorOf(xhr, '')); });
+        }).on('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); var $i = $('.shelf-input'); $i.eq($i.index(this) + 1).trigger('focus').trigger('select'); }
+        });
+    </script>
+}

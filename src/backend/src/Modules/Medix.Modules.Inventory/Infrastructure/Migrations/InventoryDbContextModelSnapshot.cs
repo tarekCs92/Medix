@@ -122,14 +122,232 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .HasDatabaseName("ix_batches_tenant_id");
 
                     b.HasIndex("BranchId", "ProductId", "BatchNo", "ExpiryDate", "SellPrice")
-                        .IsUnique()
-                        .HasDatabaseName("ix_batches_branch_id_product_id_batch_no_expiry_date_sell_price")
-                        .HasFilter("is_deleted = 0");
+                        .HasDatabaseName("ix_batches_branch_id_product_id_batch_no_expiry_date_sell_price");
 
                     b.ToTable("batches", "inventory", t =>
                         {
                             t.HasCheckConstraint("ck_batches_source", "source IN ('purchase', 'opening', 'adjustment', 'transfer')");
                         });
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.PriceChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("changed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("number")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("reason")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_changes");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_price_changes_tenant_id");
+
+                    b.HasIndex("BranchId", "ChangedAt")
+                        .HasDatabaseName("ix_price_changes_branch_id_changed_at");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_changes_tenant_id_number")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("price_changes", "inventory");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.PriceChangeLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasColumnName("line_no");
+
+                    b.Property<decimal>("NewPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("new_price");
+
+                    b.Property<decimal>("OldPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("old_price");
+
+                    b.Property<Guid>("PriceChangeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("price_change_id");
+
+                    b.Property<int>("PriceUnitFactor")
+                        .HasColumnType("int")
+                        .HasColumnName("price_unit_factor");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("QtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("qty_base");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_change_lines");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_price_change_lines_batch_id");
+
+                    b.HasIndex("PriceChangeId")
+                        .HasDatabaseName("ix_price_change_lines_price_change_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_price_change_lines_tenant_id");
+
+                    b.ToTable("price_change_lines", "inventory");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.ProductLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Shelf")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("shelf")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_locations");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_product_locations_tenant_id");
+
+                    b.HasIndex("BranchId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_locations_branch_id_product_id")
+                        .HasFilter("is_deleted = 0");
+
+                    b.HasIndex("BranchId", "Shelf")
+                        .HasDatabaseName("ix_product_locations_branch_id_shelf");
+
+                    b.ToTable("product_locations", "inventory");
                 });
 
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.ShortageNote", b =>
@@ -510,6 +728,12 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .HasColumnName("scope")
                         .UseCollation("Arabic_100_CI_AI");
 
+                    b.Property<string>("Shelf")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("shelf")
+                        .UseCollation("Arabic_100_CI_AI");
+
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)")
@@ -551,7 +775,7 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
 
                     b.ToTable("stock_counts", "inventory", t =>
                         {
-                            t.HasCheckConstraint("ck_stock_counts_scope", "scope IN ('full', 'partial', 'category')");
+                            t.HasCheckConstraint("ck_stock_counts_scope", "scope IN ('full', 'partial', 'category', 'shelf')");
 
                             t.HasCheckConstraint("ck_stock_counts_status", "status IN ('draft', 'posted', 'cancelled')");
                         });
@@ -722,6 +946,23 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.PriceChangeLine", b =>
+                {
+                    b.HasOne("Medix.Modules.Inventory.Domain.Batch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_change_lines_batches_batch_id");
+
+                    b.HasOne("Medix.Modules.Inventory.Domain.PriceChange", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PriceChangeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_change_lines_price_changes_price_change_id");
+                });
+
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustmentLine", b =>
                 {
                     b.HasOne("Medix.Modules.Inventory.Domain.StockAdjustment", null)
@@ -774,6 +1015,11 @@ namespace Medix.Modules.Inventory.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_stock_movements_batches_batch_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Inventory.Domain.PriceChange", b =>
+                {
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("Medix.Modules.Inventory.Domain.StockAdjustment", b =>

@@ -28,6 +28,9 @@ public static class SyncMessageTypes
     public const string InventoryBatchUpserted = "inventory.batch.upserted";
     public const string InventoryStockCountUpserted = "inventory.stock_count.upserted";
     public const string InventoryStockAdjustmentUpserted = "inventory.stock_adjustment.upserted";
+    public const string InventoryProductLocationUpserted = "inventory.product_location.upserted";
+    public const string InventoryPriceChangeUpserted = "inventory.price_change.upserted";
+    public const string PurchasingOrderUpserted = "purchasing.purchase_order.upserted";
     public const string PurchasingInvoiceUpserted = "purchasing.purchase_invoice.upserted";
     public const string PurchasingReturnUpserted = "purchasing.purchase_return.upserted";
     public const string PurchasingSupplierPaymentUpserted = "purchasing.supplier_payment.upserted";
@@ -71,6 +74,9 @@ public static class SyncMessageTypes
         InventoryBatchUpserted => "inventory.batches",
         InventoryStockCountUpserted => "inventory.stock_counts",
         InventoryStockAdjustmentUpserted => "inventory.adjustments",
+        InventoryProductLocationUpserted => "inventory.product_locations",
+        InventoryPriceChangeUpserted => "inventory.price_changes",
+        PurchasingOrderUpserted => "purchasing.purchase_orders",
         PurchasingInvoiceUpserted => "purchasing.purchase_invoices",
         PurchasingReturnUpserted => "purchasing.purchase_returns",
         PurchasingSupplierPaymentUpserted => "purchasing.supplier_payments",

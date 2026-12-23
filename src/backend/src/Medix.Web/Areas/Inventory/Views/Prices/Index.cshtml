@@ -1,0 +1,126 @@
+@using Medix.Modules.Catalog.Features
+@model PagedResult<PriceReviewItemDto>
+@{
+    ViewData["Title"] = L.Pick("تعديل الأسعار", "Price Changes");
+    string? search = ViewBag.Search as string;
+    Guid? categoryId = ViewBag.CategoryId as Guid?;
+    bool onlyDifferent = ViewBag.OnlyDifferent is true;
+    var categories = ViewBag.Categories as IReadOnlyList<CategoryDto> ?? [];
+}
+@Html.AntiForgeryToken()
+<div class="card card-outline card-primary mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="text" name="search" value="@search" class="form-control form-control-sm" placeholder="@L.Pick("الصنف أو الكود أو التشغيلة...", "Product, code or batch...")" /></div>
+            <div class="col-md-3">
+                <select name="categoryId" class="form-select form-select-sm" aria-label="@L.Pick("التصنيف", "Category")">
+                    <option value="">@L.Pick("كل التصنيفات", "All categories")</option>
+                    @foreach (var c in categories) { <option value="@c.Id" selected="@(categoryId == c.Id)">@c.NameAr</option> }
+                </select>
+            </div>
+            <div class="col-auto"><div class="form-check mb-0"><input type="checkbox" name="onlyDifferent" value="true" id="only-diff" class="form-check-input" checked="@onlyDifferent" /><label class="form-check-label small" for="only-diff">@L.Pick("المختلف عن السعر الرسمي بس", "Only different from official")</label></div></div>
+            <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">@L.Pick("بحث", "Search")</button></div>
+            <div class="col-auto ms-auto"><a asp-action="History" class="btn btn-sm btn-outline-secondary"><i class="bi bi-clock-history me-1"></i>@L.Pick("التعديلات السابقة", "History")</a></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-header py-2 d-flex flex-wrap align-items-center gap-2">
+        <span class="small text-secondary me-auto">@L.Pick("الأسعار دي للتشغيلات الموجودة في الفرع", "Prices of the batches in stock in this branch") (@Model.TotalCount)</span>
+        <label class="small" for="pct">@L.Pick("على المحدد:", "On selected:")</label>
+        <div class="input-group input-group-sm" style="width: 110px;"><input type="number" step="any" id="pct" class="form-control" aria-label="@L.Pick("نسبة الزيادة أو النقص", "Percentage")" title="@L.Pick("اكتب 10 للزيادة أو -10 للنقص", "10 to raise, -10 to lower")" /><span class="input-group-text">%</span></div>
+        <select id="rounding" class="form-select form-select-sm w-auto" aria-label="@L.Pick("التقريب", "Rounding")">
+            <option value="0.01">@L.Pick("من غير تقريب", "No rounding")</option><option value="0.25">@L.Pick("لأقرب ربع", "To 0.25")</option><option value="0.5">@L.Pick("لأقرب نص", "To 0.50")</option><option value="1">@L.Pick("لأقرب جنيه", "To 1.00")</option>
+        </select>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="apply-pct">@L.Pick("طبّق النسبة", "Apply percentage")</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="apply-official">@L.Pick("خليها السعر الرسمي", "Use official price")</button>
+    </div>
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead><tr>
+                <th style="width: 36px;"><input type="checkbox" class="form-check-input" id="pick-all" aria-label="@L.Pick("تحديد الكل", "Select all")" /></th>
+                <th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("الصلاحية", "Expiry")</th><th>@L.Pick("الرصيد", "Stock")</th>
+                <th>@L.Pick("التكلفة", "Cost")</th><th>@L.Pick("السعر الرسمي", "Official")</th><th>@L.Pick("السعر الحالي", "Current")</th><th style="width: 170px;">@L.Pick("السعر الجديد", "New price")</th>
+            </tr></thead>
+            <tbody>
+                @if (Model.Items.Count == 0) { <tr><td colspan="9" class="text-center text-secondary py-4">@L.Pick("مفيش تشغيلات بالشكل ده.", "No batches match.")</td></tr> }
+                @foreach (var i in Model.Items)
+                {
+                    <tr data-batch="@i.BatchId" data-price="@i.SellPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" data-cost="@i.UnitCost.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" data-official="@(i.OfficialPrice?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))">
+                        <td><input type="checkbox" class="form-check-input pick" aria-label="@i.ProductNameAr" /></td>
+                        <td><span class="fw-semibold">@L.Pick(i.ProductNameAr, i.ProductNameEn)</span> <small class="text-secondary"><bdi>@i.ProductCode</bdi></small></td>
+                        <td><bdi>@i.BatchNo</bdi></td>
+                        <td>@(i.ExpiryDate?.ToString("yyyy-MM") ?? "-")</td>
+                        <td>@i.QtyText</td>
+                        <td>@i.UnitCost.ToString("N2")</td>
+                        <td class="@(i.OfficialPrice is { } o && o != i.SellPrice ? "text-danger fw-semibold" : "")">@(i.OfficialPrice?.ToString("N2") ?? "-")</td>
+                        <td>@i.SellPrice.ToString("N2") <small class="text-secondary">@i.PriceUnitName</small></td>
+                        <td><input type="number" step="any" min="0" class="form-control form-control-sm new-price" aria-label="@L.Pick("السعر الجديد", "New price")" /><div class="small text-danger price-note"></div></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+        <input type="text" id="reason" class="form-control form-control-sm" style="max-width: 320px;" maxlength="300" placeholder="@L.Pick("السبب (اختياري)، مثلًا: قرار تسعير", "Reason (optional)")" />
+        <button type="button" class="btn btn-sm btn-success" id="save-prices" disabled>@L.Pick("احفظ الأسعار", "Save prices") (<span id="changed">0</span>)</button>
+        <span id="price-error" class="small text-danger" role="alert"></span>
+        @if (Model.TotalPages > 1)
+        {
+            <span class="ms-auto d-flex align-items-center gap-2">
+                <a class="btn btn-sm btn-outline-secondary page-link-guard @(Model.Page <= 1 ? "disabled" : "")" asp-action="Index" asp-route-page="@(Model.Page - 1)" asp-route-search="@search" asp-route-categoryId="@categoryId" asp-route-onlyDifferent="@onlyDifferent">@L.Pick("السابق", "Previous")</a>
+                <span class="small">@Model.Page / @Model.TotalPages</span>
+                <a class="btn btn-sm btn-outline-secondary page-link-guard @(Model.Page >= Model.TotalPages ? "disabled" : "")" asp-action="Index" asp-route-page="@(Model.Page + 1)" asp-route-search="@search" asp-route-categoryId="@categoryId" asp-route-onlyDifferent="@onlyDifferent">@L.Pick("التالي", "Next")</a>
+            </span>
+        }
+    </div>
+</div>
+@section Scripts {
+    <script>
+        $(function () {
+            var M = window.Medix, saving = false;
+            function changes() {
+                return $('tr[data-batch]').map(function () {
+                    var old = parseFloat($(this).attr('data-price')), v = $(this).find('.new-price').val(), next = M.round2(parseFloat(v));
+                    return v !== '' && next > 0 && next !== old ? { batchId: $(this).data('batch'), oldPrice: old, newPrice: next } : null;
+                }).get();
+            }
+            function refresh() {
+                $('tr[data-batch]').each(function () {
+                    var v = $(this).find('.new-price').val(), cost = parseFloat($(this).attr('data-cost'));
+                    $(this).find('.price-note').text(v === '' ? '' : !(parseFloat(v) > 0) ? '@L.Pick("السعر مش مظبوط", "Not a valid price")' : parseFloat(v) < cost ? '@L.Pick("أقل من التكلفة", "Below cost")' : '');
+                });
+                var n = changes().length;
+                $('#changed').text(n);
+                $('#save-prices').prop('disabled', n === 0);
+            }
+            function each(run) {
+                var $rows = $('.pick:checked').closest('tr');
+                $('#price-error').text($rows.length ? '' : '@L.Pick("حدّد الأصناف الأول", "Select the products first")');
+                $rows.each(function () { run($(this)); });
+                refresh();
+            }
+            $('#pick-all').on('change', function () { $('.pick').prop('checked', this.checked); });
+            $('.new-price').on('input', refresh);
+            $('#apply-pct').on('click', function () {
+                var pct = parseFloat($('#pct').val()), step = parseFloat($('#rounding').val());
+                if (isNaN(pct) || pct <= -100) { $('#price-error').text('@L.Pick("اكتب النسبة الأول", "Type the percentage first")'); $('#pct').trigger('focus'); return; }
+                each(function ($r) {
+                    var raw = parseFloat($r.attr('data-price')) * (1 + pct / 100);
+                    $r.find('.new-price').val(M.money(Math.round(M.clean(raw / step)) * step));
+                });
+            });
+            $('#apply-official').on('click', function () { each(function ($r) { if ($r.attr('data-official')) $r.find('.new-price').val($r.attr('data-official')); }); });
+            $('#save-prices').on('click', function () {
+                var lines = changes();
+                if (!confirm('@L.Pick("هتغيّر أسعار البيع لعدد", "Change the sell price of")' + ' ' + lines.length + ' @L.Pick("تشغيلة. تمام؟", "batches?")')) return;
+                var $btn = $(this).prop('disabled', true);
+                M.postJson('@Url.Action("Change")', { reason: $('#reason').val() || null, lines: lines })
+                    .done(function () { saving = true; window.location.reload(); })
+                    .fail(function (xhr) { $('#price-error').text(M.errorOf(xhr, '@L.Pick("الحفظ فشل", "Could not save")')); $btn.prop('disabled', false); });
+            });
+            window.addEventListener('beforeunload', function (e) { if (!saving && changes().length) e.preventDefault(); });
+            refresh();
+        });
+    </script>
+}

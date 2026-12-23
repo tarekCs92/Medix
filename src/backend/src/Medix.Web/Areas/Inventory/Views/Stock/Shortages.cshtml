@@ -1,10 +1,14 @@
 @model IReadOnlyList<ReorderItemDto>
 @using Medix.Modules.Inventory.Domain
+@using Medix.Modules.Purchasing.Features
 @{
     ViewData["Title"] = L.Pick("النواقص والطلبيات", "Shortages & Reorder");
     bool includeZero = ViewBag.IncludeAllZeroStock is true;
     bool showDone = ViewBag.ShowDone is true;
     int coverDays = ViewBag.CoverDays is int d ? d : GetReorderReportHandler.DefaultCoverDays;
+    var suppliers = ViewBag.Suppliers as IReadOnlyList<SupplierDto> ?? [];
+    var onOrder = ViewBag.OnOrder as IReadOnlyDictionary<Guid, int> ?? new Dictionary<Guid, int>();
+    bool canOrder = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
     var notes = ViewBag.Notes as IReadOnlyList<ShortageNoteDto> ?? [];
 }
 <div class="card mb-3">
@@ -47,8 +51,8 @@
                 @if (Model.Count == 0) { <tr><td colspan="7" class="text-center text-secondary py-4">@L.Pick("مفيش حاجة محتاجة طلب دلوقتي.", "Nothing to order right now.")</td></tr> }
                 @foreach (var item in Model)
                 {
-                    <tr data-order-name="@item.ProductNameAr" data-order-unit="@item.SuggestedUnitName">
-                        <td><input type="checkbox" class="form-check-input pick" checked="@(item.SuggestedPacks > 0)" aria-label="@item.ProductNameAr" /></td>
+                    <tr data-order-name="@item.ProductNameAr" data-order-unit="@item.SuggestedUnitName" data-product="@item.ProductId" data-unit="@item.PurchaseUnitId">
+                        <td><input type="checkbox" class="form-check-input pick" checked="@(item.SuggestedPacks > 0 && !onOrder.ContainsKey(item.ProductId))" aria-label="@item.ProductNameAr" /></td>
                         <td>
                             <div class="fw-semibold">@L.Pick(item.ProductNameAr, item.ProductNameEn)</div>
                             <small class="text-secondary"><bdi>@item.ProductCode</bdi>@(item.CategoryNameAr is null ? "" : $" · {item.CategoryNameAr}")</small>
@@ -63,6 +67,7 @@
                                 case ReorderReasons.BelowLevel: <span class="pos-stock is-near">@L.Pick($"تحت حد الطلب ({item.ReorderLevelText})", $"Below level ({item.ReorderLevelText})")</span> break;
                                 default: <span class="pos-stock is-near">@L.Pick("هيخلص قريب", "Runs out soon")</span> break;
                             }
+                            @if (onOrder.TryGetValue(item.ProductId, out int expected)) { <span class="pos-stock is-ok">@L.Pick($"في الطريق: {(decimal)expected / item.PackFactor:0.##} {item.SuggestedUnitName}", $"On order: {(decimal)expected / item.PackFactor:0.##} {item.SuggestedUnitName}")</span> }
                             @if (item.RequestedCount > 0) { <span class="pos-stock">@L.Pick($"اتطلب {item.RequestedCount} مرة", $"Asked {item.RequestedCount}x")</span> }
                         </td>
                         <td>
@@ -76,6 +81,18 @@
             </tbody>
         </table>
     </div>
+    @if (canOrder && Model.Count > 0)
+    {
+        <div class="card-footer d-flex flex-wrap align-items-center gap-2">
+            <label class="small" for="order-supplier">@L.Pick("اعمل أمر شراء بالمحدد من", "Order the selected items from")</label>
+            <select id="order-supplier" class="form-select form-select-sm w-auto">
+                <option value="">@L.Pick("اختار الموزع", "Select supplier")</option>
+                @foreach (var s in suppliers) { <option value="@s.Id">@s.Name</option> }
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="create-order"><i class="bi bi-send me-1"></i>@L.Pick("أمر شراء", "Create order")</button>
+            <span id="order-error" class="small text-danger" role="alert"></span>
+        </div>
+    }
 </div>
 
 <div class="card" id="notebook">
@@ -127,20 +144,30 @@
     <script>
         $(function () {
             $('#pick-all').on('change', function () { $('.pick').prop('checked', this.checked); });
-            $('#copy-order').on('click', function () {
-                var $btn = $(this), old = $btn.html();
-                var text = $('[data-order-name]').filter(function () {
+            function picked() {
+                return $('[data-order-name]').filter(function () {
                     return $(this).find('.pick').is(':checked') && parseFloat($(this).find('.order-qty').val()) > 0;
-                }).map(function () {
+                });
+            }
+            $('#copy-order').on('click', function () {
+                var text = picked().map(function () {
                     return $(this).data('order-name') + ' - ' + parseFloat($(this).find('.order-qty').val()) + ' ' + $(this).data('order-unit');
                 }).get().join('\n');
-                if (!text) return;
-                // navigator.clipboard is missing on plain-HTTP LAN addresses, so copy through a text area.
-                var area = $('<textarea class="position-fixed opacity-0">').val(text).appendTo('body').trigger('select');
-                var ok = document.execCommand('copy');
-                area.remove();
-                $btn.text(ok ? '@L.Pick("اتنسخ", "Copied")' : '@L.Pick("تعذر النسخ", "Copy failed")');
-                setTimeout(function () { $btn.html(old); }, 1800);
+                if (text) Medix.copyFrom($(this), text);
+            });
+            $('#create-order').on('click', function () {
+                var supplierId = $('#order-supplier').val();
+                var lines = picked().filter('[data-unit]').map(function () {
+                    return { productId: $(this).data('product'), unitId: $(this).data('unit'), qty: parseFloat($(this).find('.order-qty').val()) };
+                }).get();
+                if (!supplierId || !lines.length) {
+                    $('#order-error').text(supplierId ? '@L.Pick("حدد صنف واحد على الأقل", "Select at least one item")' : '@L.Pick("اختار الموزع الأول", "Select the supplier first")');
+                    return;
+                }
+                var $btn = $(this).prop('disabled', true);
+                Medix.postJson('@Url.Action("FromShortages", "Orders", new { area = "Purchasing" })', { supplierId: supplierId, lines: lines })
+                    .done(function (r) { window.location.href = r.redirectUrl; })
+                    .fail(function (xhr) { $('#order-error').text(Medix.errorOf(xhr, '@L.Pick("الحفظ فشل", "Could not save")')); $btn.prop('disabled', false); });
             });
         });
     </script>

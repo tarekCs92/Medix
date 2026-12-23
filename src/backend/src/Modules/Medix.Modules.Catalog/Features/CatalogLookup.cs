@@ -60,6 +60,44 @@ internal sealed class CatalogLookup(
         return dict;
     }
 
+    public async Task<IReadOnlyDictionary<string, BarcodeMatch>> FindByBarcodesAsync(
+        IReadOnlyCollection<string> barcodes,
+        CancellationToken cancellationToken)
+    {
+        if (barcodes.Count == 0)
+        {
+            return new Dictionary<string, BarcodeMatch>();
+        }
+
+        var rows = await (
+            from b in db.ProductBarcodes.AsNoTracking()
+            join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
+            where p.IsActive && barcodes.Contains(b.Barcode)
+            select new { b.Barcode, b.ProductId, b.UnitId })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(r => r.Barcode, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => new BarcodeMatch(g.First().ProductId, g.First().UnitId), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetPrimaryBarcodesAsync(
+        IReadOnlyCollection<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        if (productIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        var rows = await (
+            from b in db.ProductBarcodes.AsNoTracking()
+            join p in db.Products.AsNoTracking() on b.ProductId equals p.Id
+            where productIds.Contains(b.ProductId)
+            select new { b.ProductId, b.Barcode, IsPriceUnit = b.UnitId == p.PriceUnitId })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(r => r.ProductId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.IsPriceUnit).ThenBy(x => x.Barcode).First().Barcode);
+    }
+
     public async Task<IReadOnlyList<ProductCatalogInfo>> ListActiveProductsAsync(
         Guid? categoryId,
         CancellationToken cancellationToken)

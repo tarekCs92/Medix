@@ -39,6 +39,7 @@ public static class IdentityModule
         services.AddScoped<IBranchDirectory, BranchDirectory>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IDocumentNumberGenerator, DocumentNumberGenerator>();
+        services.AddScoped<IBranchWriterGuard, BranchWriterGuard>();
 
         services.AddScoped<SignInHandler>();
         services.AddScoped<LoginHandler>();

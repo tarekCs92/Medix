@@ -35,6 +35,15 @@ window.Medix = (function () {
         postJson: function (url, data) {
             return $.ajax({ url: url, method: 'POST', contentType: 'application/json', data: JSON.stringify(data) });
         },
+        // navigator.clipboard is missing on plain-HTTP LAN addresses, so copy through a text area.
+        copyFrom: function ($btn, text) {
+            var rtl = document.documentElement.dir === 'rtl', old = $btn.html();
+            var $area = $('<textarea class="position-fixed opacity-0">').val(text).appendTo('body').trigger('select');
+            var ok = document.execCommand('copy');
+            $area.remove();
+            $btn.text(ok ? (rtl ? 'اتنسخ' : 'Copied') : (rtl ? 'تعذر النسخ' : 'Copy failed'));
+            setTimeout(function () { $btn.html(old); }, 1800);
+        },
         errorOf: function (xhr, fallback) {
             return (xhr.responseJSON && xhr.responseJSON.error) || fallback;
         },

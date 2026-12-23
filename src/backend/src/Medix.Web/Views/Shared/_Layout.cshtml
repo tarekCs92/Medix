@@ -34,7 +34,7 @@
     bool treasuryOpen = current is "Shifts";
     bool catalogOpen = current is "Products" or "Categories" or "Alternatives";
     bool purchasingOpen = currentArea.Equals("Purchasing", StringComparison.OrdinalIgnoreCase);
-    bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
+    bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments" or "Prices" or "Labels";
     bool reportsOpen = currentArea.Equals("Reports", StringComparison.OrdinalIgnoreCase);
     bool settingsOpen = current is "Branches" or "Users" or "Roles" or "Sync" or "Migration";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
@@ -223,6 +223,19 @@
                                     </li>
                                 }
                                 <li class="nav-item">
+                                    <a asp-area="Purchasing" asp-controller="Orders" asp-action="Index" class="nav-link @(current == "Orders" ? "active" : "")">
+                                        <i class="nav-icon bi bi-send"></i><p>@L.Pick("أوامر الشراء", "Purchase Orders")</p>
+                                    </a>
+                                </li>
+                                @if (canPurchasingPost)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Purchasing" asp-controller="Import" asp-action="Index" class="nav-link @(current == "Import" ? "active" : "")">
+                                            <i class="nav-icon bi bi-file-earmark-excel"></i><p>@L.Pick("استيراد فاتورة موزع", "Import Supplier Invoice")</p>
+                                        </a>
+                                    </li>
+                                }
+                                <li class="nav-item">
                                     <a asp-area="Purchasing" asp-controller="Suppliers" asp-action="Index" class="nav-link @(current == "Suppliers" ? "active" : "")">
                                         <i class="nav-icon bi bi-buildings"></i><p>@L.Pick("الموزعين", "Suppliers")</p>
                                     </a>
@@ -276,8 +289,18 @@
                                         <i class="nav-icon bi bi-sliders"></i><p>@L.Pick("التسويات", "Adjustments")</p>
                                     </a>
                                 </li>
+                                <li class="nav-item">
+                                    <a asp-area="Inventory" asp-controller="Labels" asp-action="Index" class="nav-link @(current == "Labels" ? "active" : "")">
+                                        <i class="nav-icon bi bi-upc"></i><p>@L.Pick("ملصقات الباركود", "Barcode Labels")</p>
+                                    </a>
+                                </li>
                                 @if (canInventoryAdjust)
                                 {
+                                    <li class="nav-item">
+                                        <a asp-area="Inventory" asp-controller="Prices" asp-action="Index" class="nav-link @(current == "Prices" ? "active" : "")">
+                                            <i class="nav-icon bi bi-tags"></i><p>@L.Pick("تعديل الأسعار", "Price Changes")</p>
+                                        </a>
+                                    </li>
                                     <li class="nav-item">
                                         <a asp-area="Inventory" asp-controller="Stock" asp-action="OpeningImport" class="nav-link @(current == "Stock" && currentAction == "OpeningImport" ? "active" : "")">
                                             <i class="nav-icon bi bi-file-earmark-excel"></i><p>@L.Pick("رصيد أول المدة", "Opening Stock")</p>

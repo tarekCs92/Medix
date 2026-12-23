@@ -1,6 +1,7 @@
 using Medix.Infrastructure.Auth;
 using Medix.Infrastructure.Excel;
 using Medix.Modules.Inventory.Features;
+using Medix.Modules.Purchasing.Features;
 using Medix.SharedKernel;
 using Medix.Web.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,10 @@ public sealed class StockController(
     AddShortageNoteHandler addNote,
     SetShortageNoteStatusHandler setNoteStatus,
     ImportOpeningStockHandler importOpening,
+    ListShelvesHandler listShelves,
+    SetShelfHandler setShelf,
+    ListSuppliersHandler listSuppliers,
+    GetOnOrderHandler onOrder,
     IUiLocalizer localizer) : Controller
 {
     [HasPermission(Permissions.InventoryView)]
@@ -25,13 +30,29 @@ public sealed class StockController(
         string? search,
         string? expiryStatus,
         bool onlyInStock = true,
+        string? shelf = null,
         int page = 1,
         CancellationToken ct = default)
     {
         ViewBag.Search = search;
         ViewBag.ExpiryStatus = expiryStatus;
         ViewBag.OnlyInStock = onlyInStock;
-        return View(await listStock.Handle(null, search, onlyInStock, expiryStatus, true, page, 50, ct));
+        ViewBag.Shelf = shelf;
+        ViewBag.Shelves = await listShelves.Handle(null, ct);
+        return View(await listStock.Handle(null, search, onlyInStock, expiryStatus, true, page, 50, ct, shelf));
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.InventoryAdjust)]
+    public async Task<IActionResult> SetShelf([FromBody] SetShelfRequest? request, CancellationToken ct)
+    {
+        if (request?.ProductIds is null || request.ProductIds.Count is 0 or > 1000 || request.Shelf?.Length > 40)
+        {
+            return BadRequest(new { error = localizer.Pick("اسم الرف لحد 40 حرف.", "A shelf name has up to 40 characters.") });
+        }
+
+        var result = await setShelf.Handle(request, ct);
+        return result.IsSuccess ? Json(new { shelf = result.Value }) : BadRequest(new { error = result.Error!.Message });
     }
 
     [HttpPost]
@@ -76,6 +97,8 @@ public sealed class StockController(
         ViewBag.CoverDays = Math.Clamp(coverDays, 1, 90);
         ViewBag.ShowDone = showDone;
         ViewBag.Notes = await listNotes.Handle(null, showDone, ct);
+        ViewBag.Suppliers = await listSuppliers.Handle(null, true, ct);
+        ViewBag.OnOrder = await onOrder.Handle(null, ct);
         return View(await reorderReport.Handle(null, includeAllZeroStock, ct, coverDays));
     }
 

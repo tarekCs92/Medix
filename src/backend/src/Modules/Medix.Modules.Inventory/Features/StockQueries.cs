@@ -25,7 +25,9 @@ public sealed record StockBatchItemDto(
     int PriceUnitFactor,
     decimal UnitCostBase,
     int QtyBase,
-    bool IsBlocked);
+    bool IsBlocked,
+    string? Shelf = null,
+    string QtyText = "");
 
 public sealed record RebuildBalancesResultDto(
     int CheckedBatches,
@@ -56,7 +58,9 @@ public sealed record ReorderItemDto(
     decimal SuggestedPacks = 0m,
     string SuggestedUnitName = "",
     string Reason = "",
-    int RequestedCount = 0);
+    int RequestedCount = 0,
+    Guid? PurchaseUnitId = null,
+    int PackFactor = 1);
 
 public sealed class ListStockByBatchHandler(
     InventoryDbContext db,
@@ -72,7 +76,9 @@ public sealed class ListStockByBatchHandler(
         bool includeBlocked,
         int page,
         int pageSize,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? shelf = null,
+        IReadOnlyCollection<Guid>? batchIds = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 200);
@@ -102,6 +108,18 @@ public sealed class ListStockByBatchHandler(
         if (!includeBlocked)
         {
             query = query.Where(x => !x.b.IsBlocked);
+        }
+
+        if (batchIds is not null)
+        {
+            query = query.Where(x => batchIds.Contains(x.b.Id));
+        }
+
+        if (!string.IsNullOrWhiteSpace(shelf))
+        {
+            string wantedShelf = ProductLocation.NormalizeShelf(shelf);
+            query = query.Where(x => db.ProductLocations.Any(l =>
+                l.BranchId == branch.Id && l.ProductId == x.b.ProductId && l.Shelf == wantedShelf));
         }
 
         var rows = await query
@@ -148,6 +166,15 @@ public sealed class ListStockByBatchHandler(
 
         int total = items.Count;
         var pageItems = items.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var pageProducts = pageItems.Select(i => i.ProductId).Distinct().ToList();
+        var shelves = await db.ProductLocations.AsNoTracking()
+            .Where(l => l.BranchId == branch.Id && pageProducts.Contains(l.ProductId))
+            .ToDictionaryAsync(l => l.ProductId, l => l.Shelf, ct);
+        pageItems = pageItems.Select(i => i with
+        {
+            Shelf = shelves.GetValueOrDefault(i.ProductId),
+            QtyText = PackQuantity.Format(i.QtyBase, (products.GetValueOrDefault(i.ProductId)?.Units ?? []).Select(u => (u.Name, u.Factor))),
+        }).ToList();
         return new PagedResult<StockBatchItemDto>(pageItems, total, page, pageSize);
     }
 }
@@ -364,7 +391,9 @@ public sealed class GetReorderReportHandler(
                 (decimal)plan.SuggestedQtyBase / packFactor,
                 purchaseUnit?.Name ?? "-",
                 plan.Reason ?? ReorderReasons.OutOfStock,
-                requested.GetValueOrDefault(p.Id)));
+                requested.GetValueOrDefault(p.Id),
+                purchaseUnit?.Id,
+                packFactor));
         }
 
         return items

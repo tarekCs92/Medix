@@ -35,7 +35,8 @@ public sealed record SavePurchaseInvoiceRequest(
     decimal InvoiceDiscount,
     decimal PaidAmount,
     string? Notes,
-    IReadOnlyList<PurchaseInvoiceLineInput> Lines);
+    IReadOnlyList<PurchaseInvoiceLineInput> Lines,
+    Guid? PurchaseOrderId = null);
 
 public sealed record PurchaseInvoiceListItemDto(
     Guid Id,
@@ -91,7 +92,13 @@ public sealed record PurchaseInvoiceDetailDto(
     decimal PaidAmount,
     DateTimeOffset? PostedAt,
     string? Notes,
-    IReadOnlyList<PurchaseInvoiceLineDto> Lines);
+    IReadOnlyList<PurchaseInvoiceLineDto> Lines,
+    Guid? PurchaseOrderId = null,
+    string? PurchaseOrderNumber = null)
+{
+    /// <summary>Set by posting: cash was paid but no shift was open, so no drawer shows it.</summary>
+    public bool CashOutsideShift { get; init; }
+}
 
 public sealed class SavePurchaseInvoiceValidator : AbstractValidator<SavePurchaseInvoiceRequest>
 {
@@ -210,6 +217,10 @@ internal static class PurchaseInvoiceBuilder
             .Select(s => s.Name)
             .FirstOrDefaultAsync(ct) ?? "";
 
+        string? orderNumber = invoice.PurchaseOrderId is { } orderId
+            ? await db.PurchaseOrders.AsNoTracking().Where(o => o.Id == orderId).Select(o => o.Number).FirstOrDefaultAsync(ct)
+            : null;
+
         var productIds = invoice.Lines.Select(l => l.ProductId).Distinct().ToList();
         var products = await catalog.GetProductsByIdsAsync(productIds, ct);
 
@@ -228,7 +239,59 @@ internal static class PurchaseInvoiceBuilder
             invoice.Id, invoice.Number, invoice.BranchId, invoice.SupplierId, supplierName,
             invoice.SupplierInvoiceNo, invoice.InvoiceDate, invoice.DueDate, invoice.Status,
             invoice.PaymentType, invoice.Subtotal, invoice.LinesDiscount, invoice.InvoiceDiscount,
-            invoice.TaxTotal, invoice.Total, invoice.PaidAmount, invoice.PostedAt, invoice.Notes, lines);
+            invoice.TaxTotal, invoice.Total, invoice.PaidAmount, invoice.PostedAt, invoice.Notes, lines,
+            invoice.PurchaseOrderId, orderNumber);
+    }
+
+    /// <summary>Checks that need the database: supplier, repeated supplier invoice number, linked order.</summary>
+    public static async Task<Error?> CheckHeaderAsync(
+        PurchasingDbContext db, Guid branchId, Guid? invoiceId, SavePurchaseInvoiceRequest request, CancellationToken ct)
+    {
+        if (!await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId, ct))
+        {
+            return Error.Validation("purchasing.supplier_not_found", "الموزع غير موجود");
+        }
+
+        if (await FindDuplicateAsync(db, invoiceId, request.SupplierId, request.SupplierInvoiceNo, ct) is { } duplicate)
+        {
+            return duplicate;
+        }
+
+        if (request.PurchaseOrderId is { } orderId)
+        {
+            var order = await db.PurchaseOrders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == orderId, ct);
+            if (order is null || order.BranchId != branchId || order.SupplierId != request.SupplierId)
+            {
+                return Error.Validation("purchasing.order_mismatch", "أمر الشراء مش تبع الموزع أو الفرع ده");
+            }
+
+            if (!order.IsOpen)
+            {
+                return Error.Conflict("purchasing.order_not_open", $"أمر الشراء {order.Number} اتقفل أو اتستلم بالكامل");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The same supplier invoice entered twice doubles both the stock and the debt.</summary>
+    public static async Task<Error?> FindDuplicateAsync(
+        PurchasingDbContext db, Guid? invoiceId, Guid supplierId, string? supplierInvoiceNo, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(supplierInvoiceNo))
+        {
+            return null;
+        }
+
+        string number = supplierInvoiceNo.Trim();
+        string? existing = await db.PurchaseInvoices.AsNoTracking()
+            .Where(i => i.SupplierId == supplierId && i.SupplierInvoiceNo == number
+                && i.Status != PurchaseInvoiceStatus.Cancelled && i.Id != invoiceId)
+            .Select(i => i.Number)
+            .FirstOrDefaultAsync(ct);
+        return existing is null
+            ? null
+            : Error.Conflict("purchasing.duplicate_supplier_invoice", $"فاتورة الموزع رقم {number} متسجلة قبل كده برقم {existing}");
     }
 
     public static async Task<Result<(PurchaseInvoice Invoice, IReadOnlyDictionary<Guid, ProductCatalogInfo> Products)>>
@@ -261,6 +324,13 @@ internal static class PurchaseInvoiceBuilder
             if (prod.TrackExpiry && input.ExpiryDate is null)
             {
                 return Error.Validation("purchasing.expiry_required", $"تاريخ الصلاحية مطلوب للصنف ({prod.NameAr}) في السطر {i + 1}");
+            }
+
+            if (input.ExpiryDate is { } expiry && expiry < request.InvoiceDate)
+            {
+                return Error.Validation(
+                    "purchasing.expired_on_receipt",
+                    $"صلاحية الصنف ({prod.NameAr}) في السطر {i + 1} منتهية قبل تاريخ الفاتورة");
             }
 
             decimal totalBaseDecimal = (input.Qty + input.BonusQty) * unit.Factor;
@@ -306,6 +376,7 @@ internal static class PurchaseInvoiceBuilder
             : Math.Clamp(PurchaseCalculator.RoundMoney(request.PaidAmount), 0m, calc.Total);
 
         invoice.SupplierId = request.SupplierId;
+        invoice.PurchaseOrderId = request.PurchaseOrderId;
         invoice.SupplierInvoiceNo = string.IsNullOrWhiteSpace(request.SupplierInvoiceNo) ? null : request.SupplierInvoiceNo.Trim();
         invoice.InvoiceDate = request.InvoiceDate;
         invoice.DueDate = request.DueDate;
@@ -343,9 +414,9 @@ public sealed class CreatePurchaseInvoiceHandler(
             return Error.Validation("purchasing.no_branch", "الفرع غير موجود");
         }
 
-        if (!await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId, ct))
+        if (await PurchaseInvoiceBuilder.CheckHeaderAsync(db, branch.Id, null, request, ct) is { } headerError)
         {
-            return Error.Validation("purchasing.supplier_not_found", "الموزع غير موجود");
+            return headerError;
         }
 
         var invoice = new PurchaseInvoice
@@ -398,9 +469,9 @@ public sealed class UpdatePurchaseInvoiceHandler(
             return Error.Conflict("purchasing.invoice_immutable", "الفاتورة المرحّلة أو الملغاة غير قابلة للتعديل");
         }
 
-        if (!await db.Suppliers.AnyAsync(s => s.Id == request.SupplierId, ct))
+        if (await PurchaseInvoiceBuilder.CheckHeaderAsync(db, invoice.BranchId, invoice.Id, request, ct) is { } headerError)
         {
-            return Error.Validation("purchasing.supplier_not_found", "الموزع غير موجود");
+            return headerError;
         }
 
         foreach (var oldLine in invoice.Lines.ToList())
@@ -483,6 +554,12 @@ public sealed class PostPurchaseInvoiceHandler(
             return Error.Validation("purchasing.empty_invoice", "مينفعش ترحّل فاتورة فاضية");
         }
 
+        // Two drafts can hold the same number, so it is checked again here.
+        if (await PurchaseInvoiceBuilder.FindDuplicateAsync(db, invoice.Id, invoice.SupplierId, invoice.SupplierInvoiceNo, ct) is { } duplicate)
+        {
+            return duplicate;
+        }
+
         var orderedLines = invoice.Lines.OrderBy(l => l.LineNo).ToList();
         var productIds = orderedLines.Select(l => l.ProductId).Distinct().ToList();
         var products = await catalog.GetProductsByIdsAsync(productIds, ct);
@@ -498,6 +575,11 @@ public sealed class PostPurchaseInvoiceHandler(
             if (prod.TrackExpiry && line.ExpiryDate is null)
             {
                 return Error.Validation("purchasing.expiry_required", $"تاريخ الصلاحية مطلوب للصنف ({prod.NameAr})");
+            }
+
+            if (line.SellPrice <= 0m)
+            {
+                return Error.Validation("purchasing.sell_price_required", $"اكتب سعر البيع للصنف ({prod.NameAr}) في السطر {line.LineNo}");
             }
 
             decimal exactBase = (line.Qty + line.BonusQty) * line.UnitFactor;
@@ -558,13 +640,21 @@ public sealed class PostPurchaseInvoiceHandler(
             });
         }
 
+        if (invoice.PurchaseOrderId is { } orderId)
+        {
+            var order = await db.PurchaseOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == orderId, ct);
+            order?.ApplyReceipt(orderedLines.Select(l => (l.ProductId, (int)(l.Qty * l.UnitFactor))));
+        }
+
         await db.SaveChangesAsync(ct);
 
+        bool cashOutsideShift = invoice.PaidAmount > 0m;
         if (invoice.PaidAmount > 0m && context.UserId is { } userId)
         {
             var openShift = await treasury.GetOpenShiftAsync(invoice.BranchId, userId, ct);
             if (openShift is not null)
             {
+                cashOutsideShift = false;
                 await treasury.RecordCashMovementsAsync(
                     [
                         new RecordCashMovementInput(
@@ -584,6 +674,6 @@ public sealed class PostPurchaseInvoiceHandler(
 
         await tx.CommitAsync(ct);
 
-        return await PurchaseInvoiceBuilder.ToDetailAsync(db, catalog, invoice, ct);
+        return (await PurchaseInvoiceBuilder.ToDetailAsync(db, catalog, invoice, ct)) with { CashOutsideShift = cashOutsideShift };
     }
 }

@@ -87,7 +87,15 @@ internal static class SyncPayloadMapper
         lines.OrderBy(l => l.LineNo).Select(l => new PurchaseInvoiceLinePayload(
             l.Id, l.TenantId, l.BranchId, l.LineNo, l.PurchaseInvoiceId, l.ProductId, l.UnitId, l.UnitFactor,
             l.Qty, l.BonusQty, l.UnitCost, l.DiscountPct, l.DiscountAmount, l.TaxRate, l.LineTotal,
-            l.BatchNo, l.ExpiryDate, l.SellPrice, l.BatchId)).ToList());
+            l.BatchNo, l.ExpiryDate, l.SellPrice, l.BatchId)).ToList(),
+        i.PurchaseOrderId);
+
+    public static PurchaseOrderPayload ToPayload(PurchaseOrder o, IEnumerable<PurchaseOrderLine> lines) => new(
+        o.Id, o.TenantId, o.BranchId, o.Number, o.SupplierId, o.OrderDate, o.ExpectedDate, o.Status, o.EstimatedTotal, o.Notes,
+        o.CreatedAt, o.CreatedBy, o.UpdatedAt, o.UpdatedBy, o.IsDeleted, o.OriginNodeId,
+        lines.OrderBy(l => l.LineNo).Select(l => new PurchaseOrderLinePayload(
+            l.Id, l.TenantId, l.BranchId, l.LineNo, l.PurchaseOrderId, l.ProductId, l.UnitId, l.UnitFactor,
+            l.Qty, l.QtyBase, l.ReceivedQtyBase, l.UnitCost)).ToList());
 
     public static PurchaseReturnPayload ToPayload(PurchaseReturn r, IEnumerable<PurchaseReturnLine> lines) => new(
         r.Id, r.TenantId, r.BranchId, r.Number, r.SupplierId, r.OriginalInvoiceId, r.ReturnDate,
@@ -117,7 +125,19 @@ internal static class SyncPayloadMapper
         c.PostedAt, c.PostedBy, c.Notes, c.CreatedAt, c.CreatedBy, c.UpdatedAt, c.UpdatedBy, c.IsDeleted, c.OriginNodeId,
         lines.OrderBy(l => l.LineNo).Select(l => new StockCountLinePayload(
             l.Id, l.TenantId, l.BranchId, l.LineNo, l.CountId, l.ProductId, l.BatchId,
-            l.SystemQtyBase, l.CountedQtyBase, l.DiffQtyBase)).ToList());
+            l.SystemQtyBase, l.CountedQtyBase, l.DiffQtyBase)).ToList(),
+        c.Shelf);
+
+    public static ProductLocationPayload ToPayload(ProductLocation l) => new(
+        l.Id, l.TenantId, l.BranchId, l.ProductId, l.Shelf,
+        l.CreatedAt, l.CreatedBy, l.UpdatedAt, l.UpdatedBy, l.IsDeleted, l.OriginNodeId);
+
+    public static PriceChangePayload ToPayload(PriceChange c, IEnumerable<PriceChangeLine> lines) => new(
+        c.Id, c.TenantId, c.BranchId, c.Number, c.ChangedAt, c.Reason,
+        c.CreatedAt, c.CreatedBy, c.UpdatedAt, c.UpdatedBy, c.IsDeleted, c.OriginNodeId,
+        lines.OrderBy(l => l.LineNo).Select(l => new PriceChangeLinePayload(
+            l.Id, l.TenantId, l.BranchId, l.LineNo, l.PriceChangeId, l.ProductId, l.BatchId,
+            l.OldPrice, l.NewPrice, l.PriceUnitFactor, l.QtyBase)).ToList());
 
     public static StockAdjustmentPayload ToPayload(StockAdjustment a, IEnumerable<StockAdjustmentLine> lines) => new(
         a.Id, a.TenantId, a.BranchId, a.Number, a.Reason, a.Status, a.PostedAt, a.PostedBy, a.Notes,

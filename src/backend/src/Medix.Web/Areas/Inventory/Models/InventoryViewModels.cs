@@ -30,6 +30,9 @@ public sealed class StartStockCountViewModel
     [Display(Name = "التصنيف")]
     public Guid? CategoryId { get; set; }
 
+    [Display(Name = "الرف")]
+    public string? Shelf { get; set; }
+
     [Display(Name = "ملاحظات")]
     public string? Notes { get; set; }
 }

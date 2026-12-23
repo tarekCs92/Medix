@@ -1,0 +1,13 @@
+@model string
+@{
+    var (css, text) = Model switch
+    {
+        PurchaseOrderStatus.Draft => ("text-bg-warning", L.Pick("مسودة", "Draft")),
+        PurchaseOrderStatus.Sent => ("text-bg-primary", L.Pick("اتبعت للموزع", "Sent")),
+        PurchaseOrderStatus.Partial => ("text-bg-info", L.Pick("وصل جزء", "Partly received")),
+        PurchaseOrderStatus.Received => ("text-bg-success", L.Pick("وصل كله", "Received")),
+        PurchaseOrderStatus.Closed => ("text-bg-secondary", L.Pick("اتقفل ناقص", "Closed short")),
+        _ => ("text-bg-secondary", L.Pick("ملغي", "Cancelled")),
+    };
+}
+<span class="badge @css">@text</span>

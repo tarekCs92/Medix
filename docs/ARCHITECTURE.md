@@ -31,6 +31,7 @@ flowchart LR
 src/agent/Medix.PrintAgent/   .NET 10 WinForms tray app (Windows only)
   - SignalR client → Edge /hubs/print (register terminal + printers, receive jobs)
   - Receipt renderer: PrintDocument/GDI+ from receipt JSON (80mm, RTL, pharmacy logo)
+  - Label renderer: product name, price, Code 128 (hub message `PrintLabels`)
   - Cash drawer: raw ESC/POS via winspool
   - Settings form: Edge URL, terminal name, printer, test print; auto-start with Windows
 ```
@@ -48,8 +49,8 @@ src/backend/
       Medix.Modules.Platform/   tenants, plans, subscriptions, master drugs
       Medix.Modules.Identity/   branches, nodes, users, roles, permissions, auth, document sequences
       Medix.Modules.Catalog/    categories, products, units, barcodes
-      Medix.Modules.Inventory/  batches, stock movements/balances, counts, adjustments
-      Medix.Modules.Purchasing/ suppliers, purchase invoices/returns, supplier payments/ledger
+      Medix.Modules.Inventory/  batches, stock movements/balances, counts, adjustments, shelves, price changes
+      Medix.Modules.Purchasing/ suppliers, purchase orders/invoices/returns, supplier file import, supplier payments/ledger
       Medix.Modules.Sales/      sales invoices/returns, payments, POS queries
       Medix.Modules.Customers/  customers, customer ledger/payments
       Medix.Modules.Treasury/   shifts, cash movements

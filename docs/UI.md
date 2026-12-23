@@ -35,6 +35,9 @@ Readex Pro (Google Fonts), Arabic + Latin. Titles 600–700; body 400 / 16px; ta
 - Core shell: navy sidebar with "Medix CORE" logo, white content on page-bg.
 - Logos: `Medix-Logo-Pack/03-Medix-Core/SVG` (app), `05-App-Icon-and-Favicon` (favicon). Logo QR squares are decorative; a pharmacy's real QR is printed next to the logo.
 
+## Forms shared by create and edit
+Return `View("Form", model)` from both actions. Never wrap the form in `<partial>`: MVC drops `@section Scripts` inside a partial, so the buttons and validation silently stop working.
+
 ## POS UX rules
 - Keyboard first; barcode input always focused after each action.
 - Shortcuts: F2 search, ↑↓ pick line, +/- qty, Del remove, F3 qty, F4 unit, F6 discount, F7 customer, F8 hold, F9 return, F10 checkout, Esc close. `3*` before a name or barcode = quantity 3.

@@ -43,6 +43,8 @@ public sealed record ProductQuickPickDto(
     IReadOnlyList<ProductUnitInfo> Units,
     bool IsExactMatch = false);
 
+public sealed record BarcodeMatch(Guid ProductId, Guid? UnitId);
+
 /// <summary>Public read contract of Catalog for Purchasing, Inventory, and Sales.</summary>
 public interface ICatalogLookup
 {
@@ -52,6 +54,16 @@ public interface ICatalogLookup
 
     Task<IReadOnlyDictionary<string, ProductCatalogInfo>> GetProductsByCodesAsync(
         IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken);
+
+    /// <summary>Barcode → product and the unit it is printed on, for active products only.</summary>
+    Task<IReadOnlyDictionary<string, BarcodeMatch>> FindByBarcodesAsync(
+        IReadOnlyCollection<string> barcodes,
+        CancellationToken cancellationToken);
+
+    /// <summary>First barcode of each product (its price unit when it has one there).</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetPrimaryBarcodesAsync(
+        IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ProductCatalogInfo>> ListActiveProductsAsync(

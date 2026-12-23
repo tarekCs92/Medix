@@ -20,6 +20,7 @@ public static class InventoryModule
     {
         services.AddModuleDbContext<InventoryDbContext>(configuration, InventoryDbContext.SchemaName, order: 40);
         services.AddScoped<IInventoryPoster, InventoryPoster>();
+        services.AddScoped<IProductLocations, ProductLocations>();
 
         services.AddScoped<ListBatchesHandler>();
         services.AddScoped<ListStockByBatchHandler>();
@@ -30,6 +31,12 @@ public static class InventoryModule
         services.AddScoped<ListShortageNotesHandler>();
         services.AddScoped<AddShortageNoteHandler>();
         services.AddScoped<SetShortageNoteStatusHandler>();
+        services.AddScoped<MarkShortagesOrderedHandler>();
+        services.AddScoped<ListShelvesHandler>();
+        services.AddScoped<SetShelfHandler>();
+        services.AddScoped<ListPriceReviewHandler>();
+        services.AddScoped<ChangePricesHandler>();
+        services.AddScoped<ListPriceChangesHandler>();
 
         services.AddScoped<ListAdjustmentsHandler>();
         services.AddScoped<GetAdjustmentHandler>();
@@ -89,6 +96,19 @@ public static class InventoryModule
                 (await handler.Handle(id, ct)).ToHttpResult())
             .WithName("GetStockCount");
 
+        view.MapGet("/shelves", async (Guid? branchId, ListShelvesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(branchId, ct)))
+            .WithName("ListShelves");
+        view.MapGet("/prices", async (string? search, Guid? categoryId, bool? onlyDifferent, int? page, int? pageSize, ListPriceReviewHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(search, categoryId, onlyDifferent ?? false, page ?? 1, pageSize ?? 100, ct)))
+            .WithName("ListBatchPrices");
+        view.MapGet("/price-changes/{id:guid}", async (Guid id, ListPriceChangesHandler handler, CancellationToken ct) =>
+                (await handler.GetAsync(id, ct)).ToHttpResult())
+            .WithName("GetPriceChange");
+        view.MapGet("/price-changes", async (int? page, int? pageSize, ListPriceChangesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(page ?? 1, pageSize ?? 50, ct)))
+            .WithName("ListPriceChanges");
+
         var adjust = group.MapGroup("").RequirePermission(Permissions.InventoryAdjust);
         adjust.MapPost("/batches/{id:guid}/toggle-block", async (Guid id, ToggleBatchBlockHandler handler, CancellationToken ct) =>
                 (await handler.Handle(id, ct)).ToHttpResult())
@@ -128,6 +148,15 @@ public static class InventoryModule
         adjust.MapPost("/adjustments/{id:guid}/cancel", async (Guid id, CancelAdjustmentHandler handler, CancellationToken ct) =>
                 (await handler.Handle(id, ct)).ToNoContentResult())
             .WithName("CancelAdjustment");
+
+        adjust.MapPost("/shelves", async (SetShelfRequest request, SetShelfHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<SetShelfRequest>()
+            .WithName("SetProductShelf");
+        adjust.MapPost("/price-changes", async (ChangePricesRequest request, ChangePricesHandler handler, CancellationToken ct) =>
+                (await handler.Handle(request, ct)).ToHttpResult())
+            .WithValidation<ChangePricesRequest>()
+            .WithName("ChangeBatchPrices");
 
         var count = group.MapGroup("").RequirePermission(Permissions.InventoryCount);
         count.MapPost("/counts", async (StartStockCountRequest request, StartStockCountHandler handler, CancellationToken ct) =>

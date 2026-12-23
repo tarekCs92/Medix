@@ -264,7 +264,7 @@ $(function () {
             var inStock = p.totalSellableBase > 0;
             var $info = $('<div class="flex-grow-1 min-w-0">')
                 .append($('<div class="fw-semibold text-truncate">').text(nameOf(p)))
-                .append($('<div class="small text-secondary">').text(p.code + (p.nearestExpiry ? ' · ' + t('أقرب صلاحية ', 'exp ') + p.nearestExpiry.slice(0, 7) : '')));
+                .append($('<div class="small text-secondary">').text(p.code + (p.nearestExpiry ? ' · ' + t('أقرب صلاحية ', 'exp ') + p.nearestExpiry.slice(0, 7) : '') + (p.shelf ? ' · ' + t('رف ', 'Shelf ') + p.shelf : '')));
             var $stock = $('<span class="pos-stock">').addClass(inStock ? (p.hasNearExpiry ? 'is-near' : 'is-ok') : 'is-out')
                 .text(inStock ? M.packs(p.totalSellableBase, p.stockUnits) : t('نفد', 'Out'));
             var $price = $('<span class="pos-result-price">').text(unit ? M.money(unit.sellPrice) : '')

@@ -9,13 +9,13 @@ BRANCH +
 | product_id | uuid | FK catalog.products |
 | batch_no | text | `-` when unknown |
 | expiry_date | date null | null only if product.track_expiry = false |
-| sell_price | numeric(18,2) | per product.price_unit |
+| sell_price | numeric(18,2) | per product.price_unit; edited only through `price_changes` |
 | price_unit_factor | int | snapshot of price unit factor |
 | unit_cost_base | numeric(18,4) | weighted average cost per base unit inside this lot |
 | source | text | `purchase` `opening` `adjustment` `transfer` |
 | first_received_at | datetimeoffset | |
 | is_blocked | bool | recalled/damaged: excluded from FEFO |
-Unique (branch_id, product_id, batch_no, expiry_date, sell_price). Receiving the same key again adds to the lot and re-averages cost; a different price = new lot (old stock keeps its old price).
+Index (branch_id, product_id, batch_no, expiry_date, sell_price), **not unique** since `ShelvesAndPriceChanges`: a price change can bring two lots to the same key (ADR-020). Receiving the same key again adds to the lot and re-averages cost; a different price = new lot (old stock keeps its old price).
 
 ## inventory.stock_movements · implemented: InitialInventory · sync `ledger`
 LEDGER +
@@ -43,7 +43,7 @@ Indexes: (branch_id, batch_id), (branch_id, product_id, occurred_at), (doc_type,
 Updated in the same transaction as each movement. Cloud computes its own from pushed movements. Rebuild command available.
 
 ## inventory.stock_counts · implemented: AddCountsAndAdjustments · sync `branch`
-BRANCH + `number`, `scope text` (`full` `partial` `category`), `category_id null`, `status` (`draft` `posted` `cancelled`), `started_at`, `posted_at null`, `posted_by null`, `notes`.
+BRANCH + `number`, `scope text` (`full` `partial` `category` `shelf`), `category_id null`, `shelf null` (`ShelvesAndPriceChanges`), `status` (`draft` `posted` `cancelled`), `started_at`, `posted_at null`, `posted_by null`, `notes`.
 
 ## inventory.stock_count_lines · implemented: AddCountsAndAdjustments · LINE (in count message)
 `count_id`, `product_id`, `batch_id`, `system_qty_base int` (snapshot at post), `counted_qty_base int`, `diff_qty_base int`.
@@ -54,6 +54,15 @@ BRANCH + `number`, `reason` (`damaged` `expired` `lost` `correction` `opening`),
 
 ## inventory.adjustment_lines · implemented: AddCountsAndAdjustments · LINE
 `adjustment_id`, `product_id`, `batch_id`, `qty_base int` (signed), `unit_cost_base`.
+
+## inventory.product_locations · implemented: ShelvesAndPriceChanges · sync `branch`
+BRANCH + `product_id`, `shelf nvarchar(40)` (upper case, single spaces). One per product per branch; clearing it soft-deletes the row.
+
+## inventory.price_changes · implemented: ShelvesAndPriceChanges · sync `branch`
+BRANCH + `number` (`B01-PC26-000001`), `changed_at`, `reason null`. Immutable.
+
+## inventory.price_change_lines · implemented: ShelvesAndPriceChanges · LINE
+`product_id`, `batch_id`, `old_price`, `new_price`, `price_unit_factor`, `qty_base` (stock at that moment).
 
 ## inventory.shortage_notes · implemented: InventoryShortageNotes · `local`
 Items customers asked for and did not find; a working list, not a stock document.

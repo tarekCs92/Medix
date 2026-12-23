@@ -23,7 +23,7 @@ public sealed class CategoriesController(
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         ViewBag.Categories = await listCategories.Handle(ct);
-        return View(new CategoryFormViewModel());
+        return View("Form", new CategoryFormViewModel());
     }
 
     [HttpPost]
@@ -33,7 +33,7 @@ public sealed class CategoriesController(
         ViewBag.Categories = await listCategories.Handle(ct);
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await createCategory.Handle(
@@ -41,7 +41,7 @@ public sealed class CategoriesController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تمت إضافة التصنيف بنجاح.";
@@ -60,7 +60,7 @@ public sealed class CategoriesController(
 
         ViewBag.Categories = (await listCategories.Handle(ct)).Where(c => c.Id != id).ToList();
         var c = result.Value!;
-        return View(new CategoryFormViewModel
+        return View("Form", new CategoryFormViewModel
         {
             Id = c.Id,
             NameAr = c.NameAr,
@@ -78,7 +78,7 @@ public sealed class CategoriesController(
         ViewBag.Categories = (await listCategories.Handle(ct)).Where(c => c.Id != id).ToList();
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateCategory.Handle(
@@ -86,7 +86,7 @@ public sealed class CategoriesController(
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم تحديث التصنيف بنجاح.";

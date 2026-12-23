@@ -1,6 +1,7 @@
 @model Medix.Web.Areas.Inventory.Models.StartStockCountViewModel
 @{
     ViewData["Title"] = L.Pick("بدء جلسة جرد", "Start Stock Count");
+    var shelves = ViewBag.Shelves as IReadOnlyList<ShelfDto> ?? [];
     var categories = ViewBag.Categories as IReadOnlyList<Medix.Modules.Catalog.Features.CategoryDto> ?? [];
 }
 <div class="card card-outline card-primary col-lg-6 p-0">
@@ -12,6 +13,7 @@
                 <select asp-for="Scope" class="form-select" id="count-scope">
                     <option value="full">@L.Pick("جرد كامل للفرع", "Full Branch Count")</option>
                     <option value="category">@L.Pick("جرد بتصنيف معين", "By Category")</option>
+                    <option value="shelf">@L.Pick("جرد رف معين", "By Shelf")</option>
                 </select>
             </div>
             <div class="mb-3" id="category-group" style="display:none;">
@@ -22,6 +24,13 @@
                     {
                         <option value="@c.Id">@c.NameAr</option>
                     }
+                </select>
+            </div>
+            <div class="mb-3" id="shelf-group" style="display:none;">
+                <label asp-for="Shelf" class="form-label">@L.Pick("الرف", "Shelf")</label>
+                <select asp-for="Shelf" class="form-select">
+                    <option value="">@(shelves.Count == 0 ? L.Pick("مفيش أرفف متسجلة. سجّلها من شاشة رصيد التشغيلات", "No shelves yet. Set them on the stock screen") : L.Pick("اختار الرف", "Select shelf"))</option>
+                    @foreach (var s in shelves) { <option value="@s.Shelf">@s.Shelf (@s.Products)</option> }
                 </select>
             </div>
             <div>
@@ -38,7 +47,10 @@
 @section Scripts {
     <script>
         $(function () {
-            function toggle() { $('#category-group').toggle($('#count-scope').val() === 'category'); }
+            function toggle() {
+                $('#category-group').toggle($('#count-scope').val() === 'category');
+                $('#shelf-group').toggle($('#count-scope').val() === 'shelf');
+            }
             $('#count-scope').on('change', toggle);
             toggle();
         });

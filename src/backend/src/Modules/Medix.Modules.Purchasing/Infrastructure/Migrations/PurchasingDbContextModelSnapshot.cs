@@ -102,6 +102,10 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("posted_by");
 
+                    b.Property<Guid?>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("purchase_order_id");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -157,14 +161,17 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_purchase_invoices");
 
-                    b.HasIndex("SupplierId")
-                        .HasDatabaseName("ix_purchase_invoices_supplier_id");
+                    b.HasIndex("PurchaseOrderId")
+                        .HasDatabaseName("ix_purchase_invoices_purchase_order_id");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_purchase_invoices_tenant_id");
 
                     b.HasIndex("BranchId", "InvoiceDate")
                         .HasDatabaseName("ix_purchase_invoices_branch_id_invoice_date");
+
+                    b.HasIndex("SupplierId", "SupplierInvoiceNo")
+                        .HasDatabaseName("ix_purchase_invoices_supplier_id_supplier_invoice_no");
 
                     b.HasIndex("TenantId", "Number")
                         .IsUnique()
@@ -271,6 +278,12 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_purchase_invoice_lines");
 
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_purchase_invoice_lines_batch_id");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_purchase_invoice_lines_product_id");
+
                     b.HasIndex("PurchaseInvoiceId")
                         .HasDatabaseName("ix_purchase_invoice_lines_purchase_invoice_id");
 
@@ -278,6 +291,180 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                         .HasDatabaseName("ix_purchase_invoice_lines_tenant_id");
 
                     b.ToTable("purchase_invoice_lines", "purchasing");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<decimal>("EstimatedTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("estimated_total");
+
+                    b.Property<DateOnly?>("ExpectedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("notes")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("number")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateOnly>("OrderDate")
+                        .HasColumnType("date")
+                        .HasColumnName("order_date");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_orders");
+
+                    b.HasIndex("SupplierId")
+                        .HasDatabaseName("ix_purchase_orders_supplier_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_purchase_orders_tenant_id");
+
+                    b.HasIndex("BranchId", "Status")
+                        .HasDatabaseName("ix_purchase_orders_branch_id_status");
+
+                    b.HasIndex("TenantId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_purchase_orders_tenant_id_number")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("purchase_orders", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("ck_purchase_orders_status", "status IN ('draft', 'sent', 'partial', 'received', 'closed', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseOrderLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("int")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<decimal>("Qty")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("qty");
+
+                    b.Property<int>("QtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("qty_base");
+
+                    b.Property<int>("ReceivedQtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("received_qty_base");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<int>("UnitFactor")
+                        .HasColumnType("int")
+                        .HasColumnName("unit_factor");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_order_lines");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_purchase_order_lines_product_id");
+
+                    b.HasIndex("PurchaseOrderId")
+                        .HasDatabaseName("ix_purchase_order_lines_purchase_order_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_purchase_order_lines_tenant_id");
+
+                    b.ToTable("purchase_order_lines", "purchasing");
                 });
 
             modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseReturn", b =>
@@ -579,6 +766,150 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                     b.ToTable("suppliers", "purchasing");
                 });
 
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.SupplierImportProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Mapping")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("mapping")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_import_profiles");
+
+                    b.HasIndex("SupplierId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supplier_import_profiles_supplier_id")
+                        .HasFilter("is_deleted = 0");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_supplier_import_profiles_tenant_id");
+
+                    b.ToTable("supplier_import_profiles", "purchasing");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.SupplierItemMatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("ItemKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("item_key")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_item_matches");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_supplier_item_matches_tenant_id");
+
+                    b.HasIndex("SupplierId", "ItemKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supplier_item_matches_supplier_id_item_key")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("supplier_item_matches", "purchasing");
+                });
+
             modelBuilder.Entity("Medix.Modules.Purchasing.Domain.SupplierLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -800,6 +1131,26 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                         .HasConstraintName("fk_purchase_invoice_lines_purchase_invoices_purchase_invoice_id");
                 });
 
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseOrder", b =>
+                {
+                    b.HasOne("Medix.Modules.Purchasing.Domain.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_suppliers_supplier_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseOrderLine", b =>
+                {
+                    b.HasOne("Medix.Modules.Purchasing.Domain.PurchaseOrder", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_order_lines_purchase_orders_purchase_order_id");
+                });
+
             modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseReturn", b =>
                 {
                     b.HasOne("Medix.Modules.Purchasing.Domain.Supplier", null)
@@ -841,6 +1192,11 @@ namespace Medix.Modules.Purchasing.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseInvoice", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Purchasing.Domain.PurchaseOrder", b =>
                 {
                     b.Navigation("Lines");
                 });

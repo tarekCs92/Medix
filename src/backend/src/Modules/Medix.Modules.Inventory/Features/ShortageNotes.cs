@@ -180,6 +180,25 @@ public sealed class SetShortageNoteStatusHandler(InventoryDbContext db, IBranchD
     }
 }
 
+public sealed class MarkShortagesOrderedHandler(InventoryDbContext db, IBranchDirectory branches)
+{
+    /// <summary>Open notebook lines of these products become "ordered" once they are on a purchase order.</summary>
+    public async Task Handle(IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+    {
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        if (branch is null || productIds.Count == 0)
+        {
+            return;
+        }
+
+        var notes = await db.ShortageNotes
+            .Where(n => n.BranchId == branch.Id && n.Status == ShortageNoteStatus.Open && n.ProductId != null && productIds.Contains(n.ProductId.Value))
+            .ToListAsync(ct);
+        notes.ForEach(n => n.Status = ShortageNoteStatus.Ordered);
+        await db.SaveChangesAsync(ct);
+    }
+}
+
 /// <summary>Sellable quantity per product in a branch: not blocked, not expired, above zero.</summary>
 internal static class StockAvailability
 {

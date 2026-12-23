@@ -19,21 +19,21 @@ public sealed class RolesController(
         View(await listRoles.Handle(ct));
 
     [HttpGet]
-    public IActionResult Create() => View(new RoleFormViewModel());
+    public IActionResult Create() => View("Form", new RoleFormViewModel());
 
     [HttpPost]
     public async Task<IActionResult> Create(RoleFormViewModel model, CancellationToken ct)
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await createRole.Handle(new CreateRoleRequest(model.Name, model.Description, model.Permissions), ct);
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم إنشاء الدور بنجاح.";
@@ -50,7 +50,7 @@ public sealed class RolesController(
         }
 
         var r = result.Value!;
-        return View(new RoleFormViewModel
+        return View("Form", new RoleFormViewModel
         {
             Id = r.Id,
             Name = r.Name,
@@ -66,14 +66,14 @@ public sealed class RolesController(
         model.Id = id;
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return View("Form", model);
         }
 
         var result = await updateRole.Handle(id, new UpdateRoleRequest(model.Name, model.Description, model.Permissions), ct);
         if (!result.IsSuccess)
         {
             ModelState.AddModelError(string.Empty, result.Error!.Message);
-            return View(model);
+            return View("Form", model);
         }
 
         TempData["Success"] = "تم تحديث الدور والصلاحيات.";

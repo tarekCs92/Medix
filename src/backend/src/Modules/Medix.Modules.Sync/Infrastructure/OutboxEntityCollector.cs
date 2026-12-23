@@ -54,6 +54,8 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
         var adjustmentIds = new HashSet<Guid>();
         var purchaseInvoiceIds = new HashSet<Guid>();
         var purchaseReturnIds = new HashSet<Guid>();
+        var purchaseOrderIds = new HashSet<Guid>();
+        var priceChangeIds = new HashSet<Guid>();
         var salesInvoiceIds = new HashSet<Guid>();
         var salesReturnIds = new HashSet<Guid>();
 
@@ -130,6 +132,18 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
                     break;
                 case PurchaseInvoiceLine pil:
                     purchaseInvoiceIds.Add(pil.PurchaseInvoiceId);
+                    break;
+                case PurchaseOrder po:
+                    purchaseOrderIds.Add(po.Id);
+                    break;
+                case PurchaseOrderLine pol:
+                    purchaseOrderIds.Add(pol.PurchaseOrderId);
+                    break;
+                case ProductLocation pl:
+                    records.Add((72, Create(SyncMessageTypes.InventoryProductLocationUpserted, pl.Id, SyncPayloadMapper.ToPayload(pl), now)));
+                    break;
+                case PriceChange pc:
+                    priceChangeIds.Add(pc.Id);
                     break;
                 case PurchaseReturn pr:
                     purchaseReturnIds.Add(pr.Id);
@@ -270,8 +284,31 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
             }
         }
 
+        if (context is InventoryDbContext priceDb)
+        {
+            foreach (Guid changeId in priceChangeIds)
+            {
+                // Posted once and never edited, so the whole document is tracked.
+                var pc = priceDb.PriceChanges.Local.First(c => c.Id == changeId);
+                records.Add((83, Create(SyncMessageTypes.InventoryPriceChangeUpserted, pc.Id, SyncPayloadMapper.ToPayload(pc, pc.Lines), now)));
+            }
+        }
+
         if (context is PurchasingDbContext purDb)
         {
+            foreach (Guid orderId in purchaseOrderIds)
+            {
+                var po = purDb.PurchaseOrders.Local.FirstOrDefault(o => o.Id == orderId)
+                         ?? purDb.PurchaseOrders.IgnoreQueryFilters().AsNoTracking().FirstOrDefault(o => o.Id == orderId);
+                if (po is null) continue;
+
+                var lines = MergeChildRows(
+                    purDb.ChangeTracker.Entries<PurchaseOrderLine>().Where(e => e.Entity.PurchaseOrderId == orderId),
+                    () => purDb.PurchaseOrderLines.IgnoreQueryFilters().AsNoTracking().Where(l => l.PurchaseOrderId == orderId).ToList(),
+                    l => l.Id);
+                records.Add((84, Create(SyncMessageTypes.PurchasingOrderUpserted, po.Id, SyncPayloadMapper.ToPayload(po, lines), now)));
+            }
+
             foreach (Guid invId in purchaseInvoiceIds)
             {
                 var pi = purDb.PurchaseInvoices.Local.FirstOrDefault(i => i.Id == invId)

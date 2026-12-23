@@ -17,6 +17,7 @@ public sealed class CountsController(
     PostStockCountHandler postCount,
     CancelStockCountHandler cancelCount,
     ListCategoriesHandler listCategories,
+    ListShelvesHandler listShelves,
     IUiLocalizer localizer) : Controller
 {
     [HasPermission(Permissions.InventoryView)]
@@ -39,6 +40,7 @@ public sealed class CountsController(
     public async Task<IActionResult> Create(CancellationToken ct)
     {
         ViewBag.Categories = await listCategories.Handle(ct);
+        ViewBag.Shelves = await listShelves.Handle(null, ct);
         return View(new StartStockCountViewModel());
     }
 
@@ -47,13 +49,14 @@ public sealed class CountsController(
     public async Task<IActionResult> Create(StartStockCountViewModel model, CancellationToken ct)
     {
         ViewBag.Categories = await listCategories.Handle(ct);
+        ViewBag.Shelves = await listShelves.Handle(null, ct);
         if (!ModelState.IsValid)
         {
             return View(model);
         }
 
         var result = await startCount.Handle(
-            new StartStockCountRequest(null, model.Scope, model.CategoryId, null, model.Notes),
+            new StartStockCountRequest(null, model.Scope, model.CategoryId, null, model.Notes, model.Shelf),
             ct);
 
         if (!result.IsSuccess)

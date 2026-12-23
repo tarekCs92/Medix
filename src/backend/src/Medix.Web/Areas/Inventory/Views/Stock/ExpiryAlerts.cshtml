@@ -1,25 +1,33 @@
 @model ExpiryAlertsDto
 @{
     ViewData["Title"] = L.Pick("تنبيهات الصلاحية", "Expiry Alerts");
+    bool canReturn = User.HasClaim(MedixClaims.IsOwner, "true") || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingReturn);
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
     <span class="text-secondary small">@L.Pick($"عتبة قرب الانتهاء للفرع: {Model.NearExpiryDays} يوم (اليوم: {Model.Today:yyyy-MM-dd})", $"Branch near-expiry threshold: {Model.NearExpiryDays} days (Today: {Model.Today:yyyy-MM-dd})")</span>
+    <div class="d-flex gap-2">
+    @if (canReturn)
+    {
+        <button type="button" class="btn btn-sm btn-primary" id="return-picked" disabled><i class="bi bi-arrow-return-right me-1"></i>@L.Pick("رجّع المحدد للموزع", "Return selected to supplier")</button>
+    }
     <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L.Pick("رجوع للمخزون", "Back to Stock")</a>
+    </div>
 </div>
 <div class="card card-outline card-danger mb-3">
     <div class="card-header"><h5 class="card-title mb-0 text-danger">@L.Pick("منتهي الصلاحية", "Expired") (@Model.Expired.Count)</h5></div>
     <div class="card-body table-responsive p-0">
         <table class="table table-sm table-hover mb-0">
-            <thead><tr><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("تاريخ الانتهاء", "Expiry")</th><th>@L.Pick("الرصيد", "Qty (Base)")</th></tr></thead>
+            <thead><tr><th style="width: 36px;"></th><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("تاريخ الانتهاء", "Expiry")</th><th>@L.Pick("الرصيد", "Stock")</th></tr></thead>
             <tbody>
-                @if (Model.Expired.Count == 0) { <tr><td colspan="4" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات منتهية.", "No expired batches.")</td></tr> }
+                @if (Model.Expired.Count == 0) { <tr><td colspan="5" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات منتهية.", "No expired batches.")</td></tr> }
                 @foreach (var b in Model.Expired)
                 {
                     <tr>
+                        <td><input type="checkbox" class="form-check-input pick" value="@b.BatchId" disabled="@(!canReturn)" aria-label="@b.ProductNameAr" /></td>
                         <td>@b.ProductNameAr <small class="text-secondary">(<bdi>@b.ProductCode</bdi>)</small></td>
                         <td><bdi>@b.BatchNo</bdi></td>
                         <td class="text-danger fw-semibold">@b.ExpiryDate?.ToString("yyyy-MM-dd") (@b.DaysToExpiry @L.Pick("يوم", "d"))</td>
-                        <td>@b.QtyBase</td>
+                        <td>@b.QtyText</td>
                     </tr>
                 }
             </tbody>
@@ -30,20 +38,32 @@
     <div class="card-header"><h5 class="card-title mb-0 text-warning">@L.Pick("قرب الانتهاء", "Near Expiry") (@Model.NearExpiry.Count)</h5></div>
     <div class="card-body table-responsive p-0">
         <table class="table table-sm table-hover mb-0">
-            <thead><tr><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("تاريخ الانتهاء", "Expiry")</th><th>@L.Pick("متبقي", "Days Left")</th><th>@L.Pick("الرصيد", "Qty (Base)")</th></tr></thead>
+            <thead><tr><th style="width: 36px;"></th><th>@L.Pick("الصنف", "Product")</th><th>@L.Pick("التشغيلة", "Batch")</th><th>@L.Pick("تاريخ الانتهاء", "Expiry")</th><th>@L.Pick("متبقي", "Days Left")</th><th>@L.Pick("الرصيد", "Stock")</th></tr></thead>
             <tbody>
-                @if (Model.NearExpiry.Count == 0) { <tr><td colspan="5" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات قريبة من الانتهاء.", "No near-expiry batches.")</td></tr> }
+                @if (Model.NearExpiry.Count == 0) { <tr><td colspan="6" class="text-center text-secondary py-3">@L.Pick("لا توجد تشغيلات قريبة من الانتهاء.", "No near-expiry batches.")</td></tr> }
                 @foreach (var b in Model.NearExpiry)
                 {
                     <tr>
+                        <td><input type="checkbox" class="form-check-input pick" value="@b.BatchId" disabled="@(!canReturn)" aria-label="@b.ProductNameAr" /></td>
                         <td>@b.ProductNameAr <small class="text-secondary">(<bdi>@b.ProductCode</bdi>)</small></td>
                         <td><bdi>@b.BatchNo</bdi></td>
                         <td>@b.ExpiryDate?.ToString("yyyy-MM-dd")</td>
                         <td class="text-warning fw-semibold">@b.DaysToExpiry @L.Pick("يوم", "d")</td>
-                        <td>@b.QtyBase</td>
+                        <td>@b.QtyText</td>
                     </tr>
                 }
             </tbody>
         </table>
     </div>
 </div>
+@section Scripts {
+    <script>
+        $(function () {
+            $('.pick').on('change', function () { $('#return-picked').prop('disabled', !$('.pick:checked').length); });
+            $('#return-picked').on('click', function () {
+                sessionStorage.setItem('medix.returnBatches', JSON.stringify($('.pick:checked').map(function () { return this.value; }).get()));
+                window.location.href = '@Url.Action("Create", "Returns", new { area = "Purchasing", from = "expiry" })';
+            });
+        });
+    </script>
+}

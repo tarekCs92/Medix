@@ -64,3 +64,9 @@ Invoice discount and rounding are spread over the lines without losing a piaster
 
 ## ADR-019 Single-writer guard in the numbering service · accepted · 2026-12-23
 ADR-006 was only a convention. Every posted document asks `IDocumentNumberGenerator` for a number, so the check lives there and new modules get it for free.
+
+## ADR-020 Prices change in place on the batch, with a record · accepted · 2026-12-23
+Official prices change often. Splitting lots or re-receiving stock would invent movements, so `ChangePricesHandler` edits `batches.sell_price` and writes an immutable `price_changes` document (old, new, stock). It runs under the exclusive stock lock, all or nothing, and refuses (409) a line whose old price is no longer the current one. Two lots may now share a key, so the batch index is no longer unique; receiving picks one of them. Posted sales keep their own price.
+
+## ADR-021 Supplier files become drafts, never posted documents · accepted · 2026-12-23
+Import reads xlsx/csv, guesses the columns, and matches items by barcode → learned match → exact name; a similar name is only a suggestion the user must confirm. The result is a normal draft invoice checked against the paper before posting. Mappings and matches are `local`: they are helpers, and re-learning after a reinstall is cheap.

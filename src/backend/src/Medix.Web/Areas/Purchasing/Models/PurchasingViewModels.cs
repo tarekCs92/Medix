@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using Medix.Modules.Catalog.Contracts;
 using Medix.Modules.Purchasing.Domain;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Medix.Web.Areas.Purchasing.Models;
 
@@ -62,8 +64,6 @@ public sealed class PurchaseInvoiceLineVm
     public Guid ProductId { get; set; }
     public string? ProductName { get; set; }
     public Guid UnitId { get; set; }
-    public string? UnitName { get; set; }
-    public int UnitFactor { get; set; } = 1;
     public decimal Qty { get; set; } = 1;
     public decimal BonusQty { get; set; }
     public decimal UnitCost { get; set; }
@@ -73,6 +73,16 @@ public sealed class PurchaseInvoiceLineVm
     public string? BatchNo { get; set; }
     public DateOnly? ExpiryDate { get; set; }
     public decimal SellPrice { get; set; }
+
+    // Filled by the server for display, never posted back.
+    [BindNever]
+    public IReadOnlyList<ProductUnitInfo> Units { get; set; } = [];
+
+    [BindNever]
+    public int PriceUnitFactor { get; set; } = 1;
+
+    [BindNever]
+    public bool TrackExpiry { get; set; }
 }
 
 public sealed class PurchaseInvoiceFormViewModel
@@ -104,6 +114,11 @@ public sealed class PurchaseInvoiceFormViewModel
 
     [Display(Name = "ملاحظات")]
     public string? Notes { get; set; }
+
+    public Guid? PurchaseOrderId { get; set; }
+
+    [BindNever]
+    public string? PurchaseOrderNumber { get; set; }
 
     public string SubmitAction { get; set; } = "draft";
 

@@ -65,6 +65,9 @@ public sealed class SyncApplier(
             SyncMessageTypes.CatalogProductUpserted => await ApplyProductAsync(SyncJson.Deserialize<ProductPayload>(payloadJson), isBootstrap, ct),
 
             SyncMessageTypes.PurchasingSupplierUpserted => await ApplySupplierAsync(SyncJson.Deserialize<SupplierPayload>(payloadJson), isBootstrap, ct),
+            SyncMessageTypes.PurchasingOrderUpserted => await ApplyPurchaseOrderAsync(SyncJson.Deserialize<PurchaseOrderPayload>(payloadJson), ct),
+            SyncMessageTypes.InventoryProductLocationUpserted => await ApplyProductLocationAsync(SyncJson.Deserialize<ProductLocationPayload>(payloadJson), ct),
+            SyncMessageTypes.InventoryPriceChangeUpserted => await ApplyPriceChangeAsync(SyncJson.Deserialize<PriceChangePayload>(payloadJson), ct),
             SyncMessageTypes.PurchasingInvoiceUpserted => await ApplyPurchaseInvoiceAsync(SyncJson.Deserialize<PurchaseInvoicePayload>(payloadJson), ct),
             SyncMessageTypes.PurchasingReturnUpserted => await ApplyPurchaseReturnAsync(SyncJson.Deserialize<PurchaseReturnPayload>(payloadJson), ct),
             SyncMessageTypes.PurchasingSupplierPaymentUpserted => await ApplySupplierPaymentAsync(SyncJson.Deserialize<SupplierPaymentPayload>(payloadJson), ct),
@@ -642,6 +645,56 @@ public sealed class SyncApplier(
         return new(true, false, conflict);
     }
 
+    private async Task<SyncApplyResult> ApplyPurchaseOrderAsync(PurchaseOrderPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(purchasingDb, ct);
+        var existing = await purchasingDb.PurchaseOrders.IgnoreQueryFilters()
+            .Include(o => o.Lines)
+            .FirstOrDefaultAsync(x => x.Id == p.Id, ct);
+        if (existing is null)
+        {
+            existing = new PurchaseOrder { Id = p.Id, TenantId = p.TenantId, BranchId = p.BranchId, Number = p.Number };
+            purchasingDb.PurchaseOrders.Add(existing);
+        }
+
+        existing.Number = p.Number;
+        existing.SupplierId = p.SupplierId;
+        existing.OrderDate = p.OrderDate;
+        existing.ExpectedDate = p.ExpectedDate;
+        existing.Status = p.Status;
+        existing.EstimatedTotal = p.EstimatedTotal;
+        existing.Notes = p.Notes;
+        existing.CreatedAt = p.CreatedAt;
+        existing.CreatedBy = p.CreatedBy;
+        existing.UpdatedAt = p.UpdatedAt;
+        existing.UpdatedBy = p.UpdatedBy;
+        existing.IsDeleted = p.IsDeleted;
+        existing.OriginNodeId = p.OriginNodeId;
+
+        if (existing.Lines.Count > 0) purchasingDb.PurchaseOrderLines.RemoveRange(existing.Lines);
+        foreach (var l in p.Lines)
+        {
+            purchasingDb.PurchaseOrderLines.Add(new PurchaseOrderLine
+            {
+                Id = l.Id,
+                TenantId = l.TenantId,
+                BranchId = l.BranchId,
+                LineNo = l.LineNo,
+                PurchaseOrderId = l.PurchaseOrderId,
+                ProductId = l.ProductId,
+                UnitId = l.UnitId,
+                UnitFactor = l.UnitFactor,
+                Qty = l.Qty,
+                QtyBase = l.QtyBase,
+                ReceivedQtyBase = l.ReceivedQtyBase,
+                UnitCost = l.UnitCost,
+            });
+        }
+
+        await purchasingDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
+
     private async Task<SyncApplyResult> ApplyPurchaseInvoiceAsync(PurchaseInvoicePayload p, CancellationToken ct)
     {
         await sqlSession.EnlistAsync(purchasingDb, ct);
@@ -660,6 +713,7 @@ public sealed class SyncApplier(
         existing.Number = p.Number;
         existing.SupplierId = p.SupplierId;
         existing.SupplierInvoiceNo = p.SupplierInvoiceNo;
+        existing.PurchaseOrderId = p.PurchaseOrderId;
         existing.InvoiceDate = p.InvoiceDate;
         existing.DueDate = p.DueDate;
         existing.Status = p.Status;
@@ -861,6 +915,70 @@ public sealed class SyncApplier(
         return new(true, false, false);
     }
 
+    private async Task<SyncApplyResult> ApplyProductLocationAsync(ProductLocationPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(inventoryDb, ct);
+        var existing = await inventoryDb.ProductLocations.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == p.Id, ct);
+        if (existing is null)
+        {
+            existing = new ProductLocation { Id = p.Id, TenantId = p.TenantId, BranchId = p.BranchId, Shelf = p.Shelf };
+            inventoryDb.ProductLocations.Add(existing);
+        }
+
+        existing.ProductId = p.ProductId;
+        existing.Shelf = p.Shelf;
+        existing.CreatedAt = p.CreatedAt;
+        existing.CreatedBy = p.CreatedBy;
+        existing.UpdatedAt = p.UpdatedAt;
+        existing.UpdatedBy = p.UpdatedBy;
+        existing.IsDeleted = p.IsDeleted;
+        existing.OriginNodeId = p.OriginNodeId;
+
+        await inventoryDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
+
+    private async Task<SyncApplyResult> ApplyPriceChangeAsync(PriceChangePayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(inventoryDb, ct);
+        if (await inventoryDb.PriceChanges.IgnoreQueryFilters().AnyAsync(x => x.Id == p.Id, ct))
+        {
+            return new(false, false, false);
+        }
+
+        inventoryDb.PriceChanges.Add(new PriceChange
+        {
+            Id = p.Id,
+            TenantId = p.TenantId,
+            BranchId = p.BranchId,
+            Number = p.Number,
+            ChangedAt = p.ChangedAt,
+            Reason = p.Reason,
+            CreatedAt = p.CreatedAt,
+            CreatedBy = p.CreatedBy,
+            UpdatedAt = p.UpdatedAt,
+            UpdatedBy = p.UpdatedBy,
+            IsDeleted = p.IsDeleted,
+            OriginNodeId = p.OriginNodeId,
+            Lines = p.Lines.Select(l => new PriceChangeLine
+            {
+                Id = l.Id,
+                TenantId = l.TenantId,
+                BranchId = l.BranchId,
+                LineNo = l.LineNo,
+                PriceChangeId = l.PriceChangeId,
+                ProductId = l.ProductId,
+                BatchId = l.BatchId,
+                OldPrice = l.OldPrice,
+                NewPrice = l.NewPrice,
+                PriceUnitFactor = l.PriceUnitFactor,
+                QtyBase = l.QtyBase,
+            }).ToList(),
+        });
+        await inventoryDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
+
     private async Task<SyncApplyResult> ApplyStockCountAsync(StockCountPayload p, CancellationToken ct)
     {
         await sqlSession.EnlistAsync(inventoryDb, ct);
@@ -879,6 +997,7 @@ public sealed class SyncApplier(
         existing.Number = p.Number;
         existing.Scope = p.Scope;
         existing.CategoryId = p.CategoryId;
+        existing.Shelf = p.Shelf;
         existing.Status = p.Status;
         existing.StartedAt = p.StartedAt;
         existing.PostedAt = p.PostedAt;

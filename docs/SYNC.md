@@ -70,7 +70,9 @@ Shared-entity edits use type `<module>.<entity>.upserted` with the full row.
 
 ## Payload notes
 - `sales.return.posted` carries its refund `payments`, so Cloud reports show the same cash as the branch. Messages from an older Edge without them still apply.
-- `sales.held_carts` and `inventory.shortage_notes` are `local`: never sent.
+- `purchasing.purchase_order.upserted` carries the order with its lines, resent when its status or received quantity changes.
+- `inventory.product_location.upserted` and `inventory.price_change.upserted` (document + new batch prices).
+- `sales.held_carts`, `inventory.shortage_notes`, `purchasing.supplier_import_profiles` and `purchasing.supplier_item_matches` are `local`: never sent.
 
 ## LWW details (shared class)
 - `updated_at` stamped with node clock corrected by the heartbeat offset.
@@ -82,7 +84,7 @@ Shared-entity edits use type `<module>.<entity>.upserted` with the full row.
 - Heartbeat returns an **ECDSA P-256** signed licence token (`base64url(json).base64url(sig)`) `{tenantId, branchId, nodeId, planCode, features, issuedAt, validUntil = now + 14 days}`. Cloud uses `Sync:LicencePrivateKeyPem` or auto-generates and persists a keypair in `sync.edge_config`; Edge verifies offline using `licence_public_key_pem` with backward clock-rollback protection (`last_seen_utc`). Expired → no new sales/purchases (`ILicenceGuard`); reports, returns lookup and shift close still allowed. UI warns from day 10.
 
 ## Document numbering
-`{branch_code}-{prefix}{yy}-{seq:000000}`, e.g. `B01-S26-000123` (S=sale, P=purchase, R=sales return, PR=purchase return, C=count). Sequence lives on the branch's writer (`identity.document_sequences`, class `local`), so offline numbering never collides.
+`{branch_code}-{prefix}{yy}-{seq:000000}`, e.g. `B01-S26-000123` (S=sale, P=purchase, R=sales return, PR=purchase return, PO=purchase order, PC=price change, C=count). Sequence lives on the branch's writer (`identity.document_sequences`, class `local`), so offline numbering never collides.
 
 ## Cloud stock for storefront (Phase 3)
 Cloud balance = SUM of pushed movements. Storefront shows an item only if the branch heartbeat is < 2 min old; orders go to the Edge over SignalR and are accepted/rejected there (the Edge is the stock authority).
