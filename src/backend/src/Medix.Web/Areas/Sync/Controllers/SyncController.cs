@@ -25,6 +25,8 @@ public sealed class SyncController(
     RevokeNodeHandler revokeNode,
     IBranchDirectory branchDirectory,
     EdgeSyncCoordinator coordinator,
+    DatabaseBackupService backupService,
+    EdgeUpdateService updateService,
     IEdgeRuntimeState edgeState,
     IOptions<MedixOptions> medixOptions,
     IUiLocalizer localizer) : Controller
@@ -84,6 +86,8 @@ public sealed class SyncController(
             Conflicts = conflicts,
             CanManageSettings = CanManage,
             CreatedActivation = created,
+            BackupStatus = CanManage ? backupService.GetStatus() : null,
+            UpdateStatus = CanManage && IsEdge ? await updateService.GetStatusAsync(ct) : null,
         });
     }
 
@@ -257,6 +261,48 @@ public sealed class SyncController(
         if (result.IsSuccess)
         {
             TempData["Success"] = localizer.Pick("تم تعليم التعارض كمراجع", "Conflict marked as reviewed");
+        }
+        else
+        {
+            TempData["Error"] = result.Error!.Message;
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.SettingsManage)]
+    public async Task<IActionResult> RunBackup(CancellationToken ct)
+    {
+        var result = await backupService.RunBackupAsync(ct);
+        if (result.IsSuccess)
+        {
+            var file = result.Value!;
+            TempData["Success"] = localizer.Pick(
+                $"تم إنشاء النسخة الاحتياطية بنجاح: {file.FileName}",
+                $"Backup created successfully: {file.FileName}");
+        }
+        else
+        {
+            TempData["Error"] = result.Error!.Message;
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [HasPermission(Permissions.SettingsManage)]
+    public async Task<IActionResult> CheckUpdate(CancellationToken ct)
+    {
+        if (!IsEdge)
+        {
+            return NotFound();
+        }
+
+        var result = await updateService.CheckAndStageAsync(ct);
+        if (result.IsSuccess)
+        {
+            TempData["Success"] = result.Value!.Message ?? localizer.Pick("تم فحص التحديثات بنجاح", "Update check completed");
         }
         else
         {

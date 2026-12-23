@@ -1144,3 +1144,85 @@ html[dir="rtl"] .medix-auth-input[dir="ltr"]::placeholder {
     body { background: #fff !important; }
     .card, .dash-kpi-card, .rpt-topbar { break-inside: avoid; box-shadow: none !important; }
 }
+
+/* Pharmacy Branch QR Code & Snapshot Stats (Home Dashboard) */
+.medix-qr-box {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0.5rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+}
+
+.medix-qr-svg {
+    width: 148px;
+    height: 148px;
+    display: block;
+}
+
+.dash-snap-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+@media (max-width: 991.98px) {
+    .dash-snap-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .dash-snap-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.dash-snap-tile {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+    background: #f8fafc;
+}
+
+.dash-snap-icon {
+    font-size: 1.25rem;
+    line-height: 1;
+    padding-top: 0.15rem;
+}
+
+.dash-snap-val {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0f172a;
+}
+
+.dash-snap-lbl {
+    font-size: 0.8rem;
+    color: #475569;
+}
+
+.dash-snap-sub {
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-top: 0.1rem;
+}
+
+@media print {
+    body.printing-qr .app-wrapper > *,
+    .no-print { display: none !important; }
+    .medix-qr-card {
+        border: none !important;
+        box-shadow: none !important;
+    }
+    .medix-qr-svg {
+        width: 260px;
+        height: 260px;
+    }
+}

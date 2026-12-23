@@ -24,6 +24,7 @@ public static class PurchasingModule
         services.AddScoped<GetSupplierStatementHandler>();
         services.AddScoped<CreateSupplierHandler>();
         services.AddScoped<UpdateSupplierHandler>();
+        services.AddScoped<ImportSuppliersHandler>();
 
         services.AddScoped<ListPurchaseInvoicesHandler>();
         services.AddScoped<GetPurchaseInvoiceHandler>();
@@ -87,6 +88,24 @@ public static class PurchasingModule
                 (await handler.Handle(id, request, ct)).ToHttpResult())
             .WithValidation<UpdateSupplierRequest>()
             .WithName("UpdateSupplier");
+        post.MapGet("/suppliers/import/template", () =>
+                Results.File(
+                    SupplierTemplateGenerator.BuildXlsx(),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "medix-suppliers-template.xlsx"))
+            .WithName("DownloadSuppliersImportTemplate");
+        post.MapPost("/suppliers/import", async (IFormFile file, ImportSuppliersHandler handler, CancellationToken ct) =>
+            {
+                if (file is null || file.Length == 0)
+                {
+                    return Error.Validation("purchasing.empty_file", "اختر ملف Excel أو CSV").ToProblem();
+                }
+
+                await using var stream = file.OpenReadStream();
+                return (await handler.Handle(stream, file.FileName, ct)).ToHttpResult();
+            })
+            .DisableAntiforgery()
+            .WithName("ImportSuppliers");
 
         post.MapPost("/invoices", async (SavePurchaseInvoiceRequest request, CreatePurchaseInvoiceHandler handler, CancellationToken ct) =>
                 (await handler.Handle(request, ct)).ToHttpResult())

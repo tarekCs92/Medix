@@ -1,58 +1,168 @@
-@model PlatformDashboardDto
+@using Medix.Modules.Platform.Domain
+@using Medix.Web.Services
+@model AdminSystemDashboardDto
 @{
-    ViewData["Title"] = "لوحة تحكم المنصة";
+    ViewData["Title"] = L.Pick("لوحة تحكم المنصة", "Platform Dashboard");
+    var p = Model.Platform;
+    string currency = L.Pick("ج.م", "EGP");
 }
-<div class="row g-3">
-    <div class="col-md-3 col-sm-6">
-        <div class="small-box text-bg-primary">
-            <div class="inner">
-                <h3>@Model.TotalTenants</h3>
-                <p>إجمالي الصيدليات</p>
+
+<!-- Primary System KPIs -->
+<div class="row g-3 mb-3">
+    <div class="col-xl-3 col-md-6">
+        <div class="card border h-100 dash-kpi-card accent-teal">
+            <div class="card-body">
+                <div class="dash-kpi-label"><i class="bi bi-buildings me-1"></i>@L.Pick("إجمالي الصيدليات", "Total Pharmacies")</div>
+                <div class="dash-kpi-value">@p.TotalTenants</div>
+                <div class="dash-kpi-sub">
+                    <span class="text-success fw-semibold">@p.ActiveTenants @L.Pick("نشطة", "active")</span> ·
+                    <span class="text-warning-emphasis">@p.TrialTenants @L.Pick("تجريبية", "trial")</span> ·
+                    <span class="text-danger">@p.SuspendedTenants @L.Pick("موقوفة", "suspended")</span>
+                </div>
             </div>
-            <i class="small-box-icon bi bi-buildings"></i>
         </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="small-box text-bg-success">
-            <div class="inner">
-                <h3>@Model.ActiveTenants</h3>
-                <p>نشطة</p>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border h-100 dash-kpi-card accent-navy">
+            <div class="card-body">
+                <div class="dash-kpi-label"><i class="bi bi-shop me-1"></i>@L.Pick("الفروع وأجهزة Edge", "Branches & Edge Nodes")</div>
+                <div class="dash-kpi-value">@Model.TotalBranches <span class="fs-6 fw-normal text-secondary">@L.Pick("فرع", "branches")</span></div>
+                <div class="dash-kpi-sub">
+                    @Model.ActiveEdgeNodes / @Model.TotalEdgeNodes @L.Pick("جهاز مفعّل", "active nodes") ·
+                    <span class="text-success">@Model.OnlineNodesLast24h @L.Pick("متصل 24س", "online 24h")</span>
+                </div>
             </div>
-            <i class="small-box-icon bi bi-check-circle"></i>
         </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="small-box text-bg-warning">
-            <div class="inner">
-                <h3>@Model.TrialTenants</h3>
-                <p>تجريبية</p>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border h-100 dash-kpi-card accent-green">
+            <div class="card-body">
+                <div class="dash-kpi-label"><i class="bi bi-people me-1"></i>@L.Pick("المستخدمين النشطين", "Active Users")</div>
+                <div class="dash-kpi-value">@Model.TotalActiveUsers</div>
+                <div class="dash-kpi-sub">@Model.TotalCustomersAcrossTenants @L.Pick("عميل", "customers") · @Model.TotalSuppliersAcrossTenants @L.Pick("موزع", "suppliers")</div>
             </div>
-            <i class="small-box-icon bi bi-hourglass-split"></i>
         </div>
     </div>
-    <div class="col-md-3 col-sm-6">
-        <div class="small-box text-bg-danger">
-            <div class="inner">
-                <h3>@Model.SuspendedTenants</h3>
-                <p>موقوفة</p>
+    <div class="col-xl-3 col-md-6">
+        <div class="card border h-100 dash-kpi-card accent-amber">
+            <div class="card-body">
+                <div class="dash-kpi-label"><i class="bi bi-capsule-pill me-1"></i>@L.Pick("قاعدة الأدوية المركزية", "Master Drug Catalog")</div>
+                <div class="dash-kpi-value">@Model.TotalMasterDrugs</div>
+                <div class="dash-kpi-sub">@Model.TotalProductsAcrossTenants @L.Pick("صنف بالصيدليات", "pharmacy products") · @p.TotalPlans @L.Pick("باقات", "plans")</div>
             </div>
-            <i class="small-box-icon bi bi-slash-circle"></i>
         </div>
     </div>
 </div>
-<div class="card card-outline card-primary mt-3">
-    <div class="card-body d-flex flex-wrap gap-2">
-        <a asp-area="Admin" asp-controller="Tenants" asp-action="Create" class="btn btn-primary">
-            <i class="bi bi-plus-lg me-1"></i>صيدلية جديدة
+
+<!-- Platform-Wide Sales & Sync Health -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card border h-100">
+            <div class="card-body py-3">
+                <div class="small text-secondary mb-1"><i class="bi bi-cash-stack text-success me-1"></i>@L.Pick("إجمالي مبيعات المنصة اليوم", "Platform Sales Today")</div>
+                <div class="fs-4 fw-bold">@Model.TodaySalesTotal.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+                <div class="small text-secondary">@Model.TodaySalesCount @L.Pick("فاتورة عبر كل الصيدليات", "invoices across all pharmacies")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border h-100">
+            <div class="card-body py-3">
+                <div class="small text-secondary mb-1"><i class="bi bi-graph-up-arrow text-primary me-1"></i>@L.Pick("مبيعات المنصة (آخر 7 أيام)", "Platform Sales (Last 7 Days)")</div>
+                <div class="fs-4 fw-bold">@Model.Last7DaysSalesTotal.ToString("0.00") <span class="fs-6 fw-normal text-secondary">@currency</span></div>
+                <div class="small text-secondary">@Model.Last7DaysSalesCount @L.Pick("فاتورة", "invoices")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border h-100">
+            <div class="card-body py-3">
+                <div class="small text-secondary mb-1"><i class="bi bi-hdd-network text-warning-emphasis me-1"></i>@L.Pick("صحة المزامنة والتعارضات", "Sync Health & Conflicts")</div>
+                <div class="fs-4 fw-bold @(Model.UnreviewedConflictsCount > 0 ? "text-warning-emphasis" : "text-success")">
+                    @Model.UnreviewedConflictsCount <span class="fs-6 fw-normal text-secondary">@L.Pick("تعارض غير مراجع", "unreviewed conflicts")</span>
+                </div>
+                <div class="small text-secondary">@Model.OnlineNodesLast24h @L.Pick("جهاز أرسل نبض خلال آخر 24 ساعة", "node(s) seen in last 24h")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card border mb-3">
+    <div class="card-body d-flex flex-wrap gap-2 py-2">
+        <a asp-area="Admin" asp-controller="Tenants" asp-action="Create" class="btn btn-sm btn-primary">
+            <i class="bi bi-plus-lg me-1"></i>@L.Pick("صيدلية جديدة", "New Pharmacy")
         </a>
-        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="btn btn-outline-secondary">
-            <i class="bi bi-buildings me-1"></i>عرض الصيدليات
+        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-buildings me-1"></i>@L.Pick("إدارة الصيدليات", "Manage Pharmacies")
         </a>
-        <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="btn btn-outline-secondary">
-            <i class="bi bi-layers me-1"></i>إدارة الباقات (@Model.TotalPlans)
+        <a asp-area="Admin" asp-controller="Plans" asp-action="Index" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-layers me-1"></i>@L.Pick($"إدارة الباقات ({p.TotalPlans})", $"Plans ({p.TotalPlans})")
         </a>
-        <a asp-area="Admin" asp-controller="MasterDrugs" asp-action="Index" class="btn btn-outline-primary">
-            <i class="bi bi-capsule-pill me-1"></i>قاعدة الأدوية المركزية
+        <a asp-area="Admin" asp-controller="MasterDrugs" asp-action="Index" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-capsule-pill me-1"></i>@L.Pick("قاعدة الأدوية المركزية", "Master Drugs")
         </a>
+    </div>
+</div>
+
+<!-- Recent Pharmacies Table -->
+<div class="card border">
+    <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-clock-history text-primary me-1"></i>@L.Pick("أحدث الصيدليات المسجلة", "Recent Pharmacies")</span>
+        <a asp-area="Admin" asp-controller="Tenants" asp-action="Index" class="small fw-normal text-decoration-none">@L.Pick("عرض الكل", "View all")</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>@L.Pick("الصيدلية", "Pharmacy")</th>
+                    <th>@L.Pick("الكود", "Code")</th>
+                    <th>@L.Pick("الحالة", "Status")</th>
+                    <th class="text-center">@L.Pick("الفروع", "Branches")</th>
+                    <th class="text-center">@L.Pick("الموظفين", "Users")</th>
+                    <th class="text-center">@L.Pick("أجهزة Edge", "Edge Nodes")</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.RecentTenants.Count == 0)
+                {
+                    <tr><td colspan="7" class="text-center text-secondary py-4">@L.Pick("لا توجد صيدليات مسجلة بعد.", "No pharmacies registered yet.")</td></tr>
+                }
+                else
+                {
+                    foreach (var t in Model.RecentTenants)
+                    {
+                        string badge = t.Status switch
+                        {
+                            TenantStatus.Active => "text-bg-success",
+                            TenantStatus.Trial => "text-bg-warning",
+                            TenantStatus.Suspended => "text-bg-danger",
+                            _ => "text-bg-secondary",
+                        };
+                        string statusLabel = t.Status switch
+                        {
+                            TenantStatus.Active => L.Pick("نشطة", "Active"),
+                            TenantStatus.Trial => L.Pick("تجريبية", "Trial"),
+                            TenantStatus.Suspended => L.Pick("موقوفة", "Suspended"),
+                            _ => t.Status,
+                        };
+                        <tr>
+                            <td class="fw-semibold">@t.NameAr</td>
+                            <td class="font-monospace" dir="ltr">@t.Slug</td>
+                            <td><span class="badge @badge">@statusLabel</span></td>
+                            <td class="text-center">@t.BranchesCount</td>
+                            <td class="text-center">@t.UsersCount</td>
+                            <td class="text-center">@t.ActiveNodesCount</td>
+                            <td class="text-end">
+                                <a asp-area="Admin" asp-controller="Tenants" asp-action="Details" asp-route-id="@t.Id" class="btn btn-sm btn-outline-secondary">
+                                    @L.Pick("التفاصيل", "Details")
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
     </div>
 </div>

@@ -52,3 +52,6 @@ One default policy scheme picks per request: paths under `/api` use JWT bearer (
 
 ## ADR-012 Docs language split · accepted · 2026-12-19
 Docs Claude reads often (CLAUDE.md, ARCHITECTURE, SYNC, database/*, DECISIONS, UI) in English to save tokens; PROJECT and ROADMAP in Arabic for the team.
+
+## ADR-016 Native Edge Windows Service, Express-safe local backups, and safe auto-update · accepted (user decision) · 2026-12-21
+Approved adding `Microsoft.Extensions.Hosting.WindowsServices` (`10.0.16`) so `Medix.Web` runs natively as the `MedixEdge` Windows Service (`ContentRootPath = AppContext.BaseDirectory` when hosted as a service). Daily local backups use `BACKUP DATABASE ... WITH INIT` without `COMPRESSION` (SQL Server Express compatibility) plus a `.sha256` sidecar and retention pruning. Edge auto-updates download from Cloud `/api/sync/releases/*` (strict filename allowlist against path traversal), verify SHA-256, and refuse to apply while any shift is open.

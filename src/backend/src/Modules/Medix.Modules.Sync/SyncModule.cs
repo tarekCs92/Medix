@@ -27,12 +27,15 @@ public static class SyncModule
         services.AddSingleton<ILicenceGuard, EdgeLicenceGuard>();
         services.AddSingleton<IOutboxCollector, OutboxEntityCollector>();
         services.AddSingleton<LicenceKeyProvider>();
+        services.AddSingleton<DatabaseBackupService>();
+        services.AddSingleton<CloudReleaseService>();
 
         services.AddHttpClient(EdgeSyncCoordinator.HttpClientName);
 
         services.AddScoped<SyncApplier>();
         services.AddScoped<CloudSyncService>();
         services.AddScoped<EdgeSyncCoordinator>();
+        services.AddScoped<EdgeUpdateService>();
         services.AddScoped<GetSyncStatusHandler>();
         services.AddScoped<ListOutboxHandler>();
         services.AddScoped<RetryOutboxHandler>();
@@ -40,6 +43,8 @@ public static class SyncModule
         services.AddScoped<ReviewConflictHandler>();
 
         services.AddHostedService<SyncWorker>();
+        services.AddHostedService<DatabaseBackupWorker>();
+        services.AddHostedService<AutoUpdateWorker>();
         return services;
     }
 
@@ -216,6 +221,57 @@ public static class SyncModule
                     : (await handler.Handle(seq, ct)).ToNoContentResult())
             .RequirePermission(Permissions.SettingsManage)
             .WithName("EdgeRetryOutbox");
+
+        // --- Cloud release distribution endpoints (for Edge auto-update) ---
+
+        var releases = nodeApi.MapGroup("/releases");
+        releases.MapGet("/latest", (IOptions<MedixOptions> opts, CloudReleaseService rel) =>
+            {
+                if (opts.Value.Mode == AppMode.Edge) return Results.NotFound();
+                var manifest = rel.GetLatestManifest();
+                return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+            })
+            .WithName("GetLatestEdgeRelease");
+
+        releases.MapGet("/download/{fileName}", (string fileName, IOptions<MedixOptions> opts, CloudReleaseService rel) =>
+            {
+                if (opts.Value.Mode == AppMode.Edge) return Results.NotFound();
+                if (!rel.TryResolvePackagePath(fileName, out string fullPath))
+                {
+                    return Results.Problem(
+                        title: "Invalid release package file name.",
+                        statusCode: StatusCodes.Status400BadRequest,
+                        extensions: new Dictionary<string, object?> { ["code"] = "update.invalid_file_name" });
+                }
+
+                return !File.Exists(fullPath)
+                    ? Results.NotFound()
+                    : Results.File(fullPath, "application/zip", Path.GetFileName(fullPath));
+            })
+            .WithName("DownloadEdgeRelease");
+
+        // --- Edge local update endpoints ---
+
+        var edgeUpdate = group.MapGroup("/edge/update").RequirePermission(Permissions.SettingsManage);
+        edgeUpdate.MapGet("/status", async (IOptions<MedixOptions> opts, EdgeUpdateService updater, CancellationToken ct) =>
+                opts.Value.Mode != AppMode.Edge
+                    ? Results.NotFound()
+                    : TypedResults.Ok(await updater.GetStatusAsync(ct)))
+            .WithName("EdgeUpdateStatus");
+        edgeUpdate.MapPost("/check", async (IOptions<MedixOptions> opts, EdgeUpdateService updater, CancellationToken ct) =>
+                opts.Value.Mode != AppMode.Edge
+                    ? Results.NotFound()
+                    : (await updater.CheckAndStageAsync(ct)).ToHttpResult())
+            .WithName("EdgeUpdateCheck");
+
+        // --- Local database backup endpoints ---
+
+        var backups = app.MapGroup("/api/system/backups").WithTags("System").RequirePermission(Permissions.SettingsManage);
+        backups.MapGet("/", (DatabaseBackupService svc) => TypedResults.Ok(svc.GetStatus()))
+            .WithName("GetBackupStatus");
+        backups.MapPost("/run", async (DatabaseBackupService svc, CancellationToken ct) =>
+                (await svc.RunBackupAsync(ct)).ToHttpResult())
+            .WithName("RunDatabaseBackup");
 
         return app;
     }

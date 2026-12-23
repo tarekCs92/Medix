@@ -14,6 +14,8 @@ public sealed class SyncIndexViewModel
     public IReadOnlyList<SyncConflictDto> Conflicts { get; init; } = [];
     public bool CanManageSettings { get; init; }
     public NodeActivationCreatedDto? CreatedActivation { get; init; }
+    public BackupStatusDto? BackupStatus { get; init; }
+    public EdgeUpdateStatusDto? UpdateStatus { get; init; }
 }
 
 public sealed class ActivateEdgeViewModel

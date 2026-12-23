@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\Modules\Medix.Modules.Customers\Medix.Modules.Customers.csproj" />
     <ProjectReference Include="..\..\src\Modules\Medix.Modules.Sales\Medix.Modules.Sales.csproj" />
     <ProjectReference Include="..\..\src\Modules\Medix.Modules.Sync\Medix.Modules.Sync.csproj" />
+    <ProjectReference Include="..\..\src\Medix.Web\Medix.Web.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

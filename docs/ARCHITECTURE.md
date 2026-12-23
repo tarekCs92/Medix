@@ -1,6 +1,6 @@
 # Architecture
 
-Status: S0–S8 implemented (2026-12-21): SharedKernel, Infrastructure (`OutboxInterceptor`), Platform + Identity (`identity.nodes`) + Catalog + Inventory + Purchasing + Treasury + Customers + Sales + Sync (`Medix.Modules.Sync`), `Medix.Web` host (bilingual Razor UI incl. `Areas/Reports`, `Areas/Sync` + live header sync pill + `/` dashboard + `/api` incl. `/api/sync/*` + SignalR `/hubs/print`), and `src/agent/Medix.PrintAgent` (WinForms tray app). Other modules below are still planned.
+Status: Phase 1 MVP (S0–S9) implemented (2026-12-21): SharedKernel, Infrastructure (`OutboxInterceptor`), Platform + Identity (`identity.nodes`) + Catalog + Inventory + Purchasing (`SupplierImport`) + Treasury + Customers (`CustomerImport`) + Sales + Sync (`Medix.Modules.Sync` incl. daily local backup & safe Edge auto-update), `Medix.Web` host (native Windows Service via `Microsoft.Extensions.Hosting.WindowsServices`, security headers, bilingual Razor UI incl. `Areas/Reports`, `Areas/Sync`, `Identity/Migration` center + live header sync pill + `/` dashboard + `/api` + SignalR `/hubs/print`), `src/agent/Medix.PrintAgent`, and `deploy/` Inno Setup + PowerShell installers.
 
 ## Topology
 ```mermaid
@@ -97,11 +97,11 @@ Each module project: `Domain/` (entities), `Features/` (one file per use case: r
 ## Parked: React workspace (`src/frontend`, Phase 3)
 npm workspaces with `core-web` (S0 login prototype), `ui` (brand tokens), `api-client` (orval → TanStack Query). Not used by Medix Core; kept as the base for the Phase 3 customer site/app, which talks to `/api` with JWT.
 
-## Edge packaging (planned, S8–S9)
-- Self-contained .NET publish, installed as a Windows Service; SQL Server Express installed silently (instance `MEDIX`).
-- Installer (Inno Setup or WiX) asks for the activation code, then runs bootstrap.
-- Auto-update: Edge checks cloud for new version, downloads, swaps on next restart (shift closed).
-- Daily `BACKUP DATABASE` to a second disk/USB path; restore path = reinstall + bootstrap from cloud.
+## Edge packaging (implemented, S9)
+- Self-contained .NET `win-x64` publish hosted natively as Windows Service `MedixEdge` (`Microsoft.Extensions.Hosting.WindowsServices`); scripts + Inno Setup `.iss` definitions in `deploy/`.
+- `deploy/install-edge.ps1`: silent SQL Server Express (`MEDIX`) check/install, random 48-byte JWT signing key, firewall rule for port 5080, service registration with auto-restart.
+- Auto-update: `AutoUpdateWorker` downloads staged `.zip` from Cloud `/api/sync/releases/*`, verifies SHA-256, blocks apply while shifts are open; `deploy/apply-update.ps1` handles atomic swap + health-check rollback.
+- Daily local `BACKUP DATABASE` (`.bak` + `.sha256`, no `COMPRESSION` for Express) via `DatabaseBackupWorker` + retention pruning; restore path = reinstall + bootstrap from Cloud.
 
 ## Cloud hosting (proposal)
 Start: Azure App Service + Azure SQL Database, or a Windows VPS with SQL Server Web edition from the host (cheapest licence). Offsite DB backups. Decide before Phase 2.

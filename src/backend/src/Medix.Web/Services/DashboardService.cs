@@ -1,10 +1,14 @@
+using Medix.Modules.Catalog.Infrastructure;
 using Medix.Modules.Customers.Features;
 using Medix.Modules.Identity.Contracts;
+using Medix.Modules.Identity.Infrastructure;
 using Medix.Modules.Inventory.Features;
+using Medix.Modules.Inventory.Infrastructure;
 using Medix.Modules.Purchasing.Features;
 using Medix.Modules.Sales.Features;
 using Medix.Modules.Treasury.Features;
 using Medix.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 
 namespace Medix.Web.Services;
 
@@ -18,7 +22,10 @@ public sealed record BalancesReportDto(
     IReadOnlyList<SupplierDto> Suppliers);
 
 public sealed record DashboardSummaryDto(
+    string BranchCode,
     string BranchName,
+    string? BranchAddress,
+    string? BranchPhone,
     DateOnly Today,
     bool CanReportsView,
     bool CanReportsProfit,
@@ -36,7 +43,17 @@ public sealed record DashboardSummaryDto(
     decimal ExpiryRiskValue,
     int ShortageCount,
     decimal CustomerReceivables,
-    decimal SupplierPayables);
+    decimal SupplierPayables,
+    int TotalProducts,
+    int InStockProducts,
+    int TotalBatchesInStock,
+    decimal InventoryCostValue,
+    int TotalCustomers,
+    int TotalSuppliers,
+    int TotalBranches,
+    int TotalActiveUsers,
+    decimal Last7DaysNetSales,
+    int Last7DaysInvoiceCount);
 
 /// <summary>Composes read-only module handlers into unified balances reports and the home dashboard.</summary>
 public sealed class DashboardService(
@@ -48,6 +65,9 @@ public sealed class DashboardService(
     ListSuppliersHandler listSuppliers,
     ListCustomersHandler listCustomers,
     IBranchDirectory branches,
+    CatalogDbContext catalogDb,
+    InventoryDbContext inventoryDb,
+    IdentityDbContext identityDb,
     ITenantContext context,
     TimeProvider clock)
 {
@@ -97,6 +117,7 @@ public sealed class DashboardService(
 
         var today = CairoTime.Today(clock.GetUtcNow());
         var branch = await branches.ResolveBranchAsync(null, ct);
+        string branchCode = branch?.Code ?? "-";
         string branchName = branch?.Name ?? "-";
 
         SalesProfitReportDto? todaySales = null;
@@ -134,22 +155,57 @@ public sealed class DashboardService(
             shortageCount = shortages.Count;
         }
 
+        int totalCustomers = 0;
         decimal customerReceivables = 0m;
         if (canCustomers || canReportsView)
         {
             var cust = await listCustomers.Handle(null, null, ct);
+            totalCustomers = cust.Count;
             customerReceivables = decimal.Round(cust.Sum(c => c.Balance), 2, MidpointRounding.AwayFromZero);
         }
 
+        int totalSuppliers = 0;
         decimal supplierPayables = 0m;
         if (canPurchasingView || canReportsView)
         {
             var sup = await listSuppliers.Handle(null, null, ct);
+            totalSuppliers = sup.Count;
             supplierPayables = decimal.Round(sup.Sum(s => s.Balance), 2, MidpointRounding.AwayFromZero);
         }
 
+        // Always-populated pharmacy snapshot stats (strictly tenant-filtered by EF global filters).
+        int totalProducts = await catalogDb.Products.AsNoTracking().CountAsync(p => p.IsActive, ct);
+        int totalBranches = await identityDb.Branches.AsNoTracking().CountAsync(b => b.IsActive, ct);
+        int totalActiveUsers = await identityDb.Users.AsNoTracking().CountAsync(u => u.IsActive, ct);
+
+        int inStockProducts = 0;
+        int totalBatchesInStock = 0;
+        decimal inventoryCostValue = 0m;
+        if (branch is not null)
+        {
+            var stockRows = await (
+                from sb in inventoryDb.StockBalances.AsNoTracking()
+                join b in inventoryDb.Batches.AsNoTracking() on sb.BatchId equals b.Id
+                where sb.BranchId == branch.Id && sb.QtyBase > 0
+                select new { sb.ProductId, sb.QtyBase, b.UnitCostBase })
+                .ToListAsync(ct);
+
+            totalBatchesInStock = stockRows.Count;
+            inStockProducts = stockRows.Select(x => x.ProductId).Distinct().Count();
+            if (canReportsProfit || canInventoryView)
+            {
+                inventoryCostValue = decimal.Round(
+                    stockRows.Sum(x => x.QtyBase * x.UnitCostBase),
+                    2,
+                    MidpointRounding.AwayFromZero);
+            }
+        }
+
         return new DashboardSummaryDto(
+            branchCode,
             branchName,
+            branch?.Address,
+            branch?.Phone,
             today,
             canReportsView,
             canReportsProfit,
@@ -167,6 +223,16 @@ public sealed class DashboardService(
             expiryRisk,
             shortageCount,
             customerReceivables,
-            supplierPayables);
+            supplierPayables,
+            totalProducts,
+            inStockProducts,
+            totalBatchesInStock,
+            inventoryCostValue,
+            totalCustomers,
+            totalSuppliers,
+            totalBranches,
+            totalActiveUsers,
+            last7Days?.NetSales ?? todaySales?.NetSales ?? 0m,
+            last7Days?.InvoiceCount ?? todaySales?.InvoiceCount ?? 0);
     }
 }

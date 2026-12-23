@@ -36,7 +36,7 @@
     bool purchasingOpen = currentArea.Equals("Purchasing", StringComparison.OrdinalIgnoreCase);
     bool inventoryOpen = current is "Stock" or "Counts" or "Adjustments";
     bool reportsOpen = currentArea.Equals("Reports", StringComparison.OrdinalIgnoreCase);
-    bool settingsOpen = current is "Branches" or "Users" or "Roles" or "Sync";
+    bool settingsOpen = current is "Branches" or "Users" or "Roles" or "Sync" or "Migration";
     string returnUrl = Context.Request.Path + Context.Request.QueryString;
     string nextCulture = L.IsRtl ? MedixCulture.English : MedixCulture.Arabic;
     string nextLangLabel = L.IsRtl ? "EN" : "ع";
@@ -344,7 +344,7 @@
                             </ul>
                         </li>
                     }
-                    @if (canSettings || canUsers)
+                    @if (canSettings || canUsers || canCatalogManage || canPurchasingPost || canCustomers || canInventoryAdjust)
                     {
                         <li class="nav-item @(settingsOpen ? "menu-open" : "")">
                             <a href="#" class="nav-link @(settingsOpen ? "active" : "")" aria-label="@L.Pick("الإعدادات", "Settings")">
@@ -378,6 +378,14 @@
                                     <li class="nav-item">
                                         <a asp-area="Sync" asp-controller="Sync" asp-action="Index" class="nav-link @(current == "Sync" ? "active" : "")">
                                             <i class="nav-icon bi bi-cloud-check"></i><p>@L.Pick(isEdgeMode ? "حالة المزامنة" : "أجهزة الفروع والمزامنة", isEdgeMode ? "Sync Status" : "Edge Nodes & Sync")</p>
+                                        </a>
+                                    </li>
+                                }
+                                @if (canCatalogManage || canPurchasingPost || canCustomers || canInventoryAdjust)
+                                {
+                                    <li class="nav-item">
+                                        <a asp-area="Identity" asp-controller="Migration" asp-action="Index" class="nav-link @(current == "Migration" ? "active" : "")">
+                                            <i class="nav-icon bi bi-file-earmark-arrow-up"></i><p>@L.Pick("استيراد بيانات الصيدلية", "Data Migration")</p>
                                         </a>
                                     </li>
                                 }

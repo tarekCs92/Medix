@@ -20,12 +20,19 @@ using Medix.Web.Printing;
 using Medix.Web.Services;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.WebEncoders;
 using Scalar.AspNetCore;
 using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+var webAppOptions = new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+};
+var builder = WebApplication.CreateBuilder(webAppOptions);
+builder.Host.UseWindowsService(o => o.ServiceName = "MedixEdge");
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
@@ -54,6 +61,7 @@ builder.Services.AddHttpClient(RxNavOnlineDrugLookup.ClientName, client =>
 builder.Services.AddScoped<IOnlineDrugLookup, RxNavOnlineDrugLookup>();
 builder.Services.AddScoped<DrugAlternativesService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<AdminDashboardService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IPrintTerminalRegistry, PrintTerminalRegistry>();
 builder.Services.AddSingleton<IPrintJobDispatcher, PrintJobDispatcher>();
@@ -94,6 +102,16 @@ app.UseWhen(context => !MedixAuth.IsApiRequest(context.Request), ui =>
     ui.UseStatusCodePagesWithReExecute("/error/{0}");
 });
 app.UseSerilogRequestLogging();
+
+// Security headers (defense-in-depth for both Cloud and Edge LAN traffic).
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
 
 // Language selection: cookie only (ignores browser Accept-Language so Arabic stays the default).
 app.UseRequestLocalization(new RequestLocalizationOptions

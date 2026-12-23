@@ -16,6 +16,8 @@ public static class DependencyInjection
     {
         services.Configure<MedixOptions>(configuration.GetSection(MedixOptions.Section));
         services.Configure<SyncOptions>(configuration.GetSection(SyncOptions.Section));
+        services.Configure<BackupOptions>(configuration.GetSection(BackupOptions.Section));
+        services.Configure<AutoUpdateOptions>(configuration.GetSection(AutoUpdateOptions.Section));
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.Section));
         services.AddSingleton<JwtTokenService>();
         services.AddMedixAuthorization();

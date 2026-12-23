@@ -1,0 +1,53 @@
+@using Medix.Web.Controllers
+@model PublicBranchPageViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = $"{Model.TenantNameAr} · {Model.BranchName}";
+    string fullAddress = string.Join(" — ", new[] { Model.City, Model.Area, Model.Address }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}
+
+<div class="medix-auth-shell">
+    <div class="card border-0 shadow-sm" style="max-width: 480px; width: 100%;">
+        <div class="card-body p-4 text-center">
+            <img src="~/img/favicon.svg" alt="Medix" width="44" height="44" class="mb-2" />
+            <h1 class="h4 fw-bold mb-1">@L.Pick(Model.TenantNameAr, Model.TenantNameEn ?? Model.TenantNameAr)</h1>
+            <div class="mb-3">
+                <span class="badge text-bg-light border text-dark px-3 py-1">
+                    <i class="bi bi-shop me-1"></i>@Model.BranchName (@Model.BranchCode)
+                </span>
+            </div>
+
+            <div class="bg-body-tertiary rounded-3 p-3 mb-3 text-start small">
+                @if (!string.IsNullOrWhiteSpace(fullAddress))
+                {
+                    <div class="mb-2 d-flex align-items-start gap-2">
+                        <i class="bi bi-geo-alt text-primary mt-1"></i>
+                        <span>@fullAddress</span>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Phone))
+                {
+                    <div class="mb-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-telephone text-primary"></i>
+                        <a href="tel:@Model.Phone" class="text-decoration-none fw-semibold" dir="ltr">@Model.Phone</a>
+                    </div>
+                }
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-capsule text-success"></i>
+                    <span>
+                        @L.Pick($"متوفر حالياً {Model.AvailableProductsCount} صنف بالمخزون",
+                            $"{Model.AvailableProductsCount} products currently in stock")
+                    </span>
+                </div>
+            </div>
+
+            <div class="alert alert-info py-2 small mb-3">
+                <i class="bi bi-stars me-1"></i>
+                @L.Pick("الطلب أونلاين ورفع الروشتة عبر Medix سيكون متاحًا قريبًا.",
+                    "Online ordering & prescription upload via Medix are coming soon.")
+            </div>
+
+            <div class="small text-secondary">Medix Core · <bdi>@Model.TenantSlug / @Model.BranchCode</bdi></div>
+        </div>
+    </div>
+</div>

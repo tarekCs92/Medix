@@ -1,0 +1,137 @@
+@using Medix.Infrastructure.Tenancy
+@using Medix.SharedKernel
+@{
+    ViewData["Title"] = L.Pick("استيراد بيانات الصيدلية (Excel)", "Data Migration (Excel)");
+    bool isOwner = User.HasClaim(MedixClaims.IsOwner, "true");
+    bool canCatalog = isOwner || User.HasClaim(MedixClaims.Permission, Permissions.CatalogManage);
+    bool canSuppliers = isOwner || User.HasClaim(MedixClaims.Permission, Permissions.PurchasingPost);
+    bool canCustomers = isOwner || User.HasClaim(MedixClaims.Permission, Permissions.CustomersManage);
+    bool canOpening = isOwner || User.HasClaim(MedixClaims.Permission, Permissions.InventoryAdjust);
+    string? section = ViewBag.ImportSection as string;
+    string? importError = ViewBag.ImportError as string;
+    var importResult = ViewBag.ImportResult as ImportResultDto;
+}
+
+<p class="text-secondary small mb-3">
+    @L.Pick("اتبع الترتيب الموصى به لنقل بيانات صيدلية جديدة من نظامها القديم: الأصناف ← الموزعين ← العملاء ← أرصدة أول المدة.",
+        "Recommended import order for onboarding a pharmacy: Products → Suppliers → Customers → Opening Stock.")
+</p>
+
+@if (!string.IsNullOrWhiteSpace(importError))
+{
+    <div class="alert alert-danger">@importError</div>
+}
+
+@if (importResult is not null)
+{
+    <div class="alert alert-success">
+        <strong>@L.Pick("تم الاستيراد:", "Import finished:")</strong>
+        @L.Pick($"إجمالي الصفوف {importResult.TotalRows} · جديد {importResult.Created} · محدّث {importResult.Updated} · تم تخطيه {importResult.Skipped}",
+            $"Total {importResult.TotalRows} · Created {importResult.Created} · Updated {importResult.Updated} · Skipped {importResult.Skipped}")
+    </div>
+    @if (importResult.Errors.Count > 0)
+    {
+        <div class="card border-warning mb-4">
+            <div class="card-header bg-warning-subtle fw-semibold small">
+                @L.Pick($"ملاحظات / صفوف لم تُستورد ({importResult.Errors.Count})", $"Row errors ({importResult.Errors.Count})")
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 small">
+                    <thead><tr><th>@L.Pick("الصف", "Row")</th><th>@L.Pick("الكود", "Code")</th><th>@L.Pick("السبب", "Reason")</th></tr></thead>
+                    <tbody>
+                        @foreach (var err in importResult.Errors.Take(50))
+                        {
+                            <tr><td>@err.RowNumber</td><td dir="ltr">@err.Code</td><td>@err.Message</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+
+<div class="row g-3">
+    @if (canCatalog)
+    {
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm @(section == "products" ? "border-primary" : "")">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="card-title mb-0"><i class="bi bi-capsule me-1 text-primary"></i>1. @L.Pick("دليل الأصناف", "Products")</h5>
+                        <a asp-action="ProductsTemplate" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-download me-1"></i>@L.Pick("تحميل القالب", "Template")
+                        </a>
+                    </div>
+                    <p class="text-secondary small">@L.Pick("استيراد الأصناف والوحدات والباركودات (يدعم .xlsx و.csv).", "Import products, units, and barcodes (.xlsx / .csv).")</p>
+                    <form asp-action="ImportProducts" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+                        <input type="file" name="file" accept=".xlsx,.csv" class="form-control form-control-sm" required />
+                        <button type="submit" class="btn btn-sm btn-primary text-nowrap">@L.Pick("استيراد", "Import")</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (canSuppliers)
+    {
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm @(section == "suppliers" ? "border-primary" : "")">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="card-title mb-0"><i class="bi bi-buildings me-1 text-primary"></i>2. @L.Pick("الموزعين", "Suppliers")</h5>
+                        <a asp-action="SuppliersTemplate" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-download me-1"></i>@L.Pick("تحميل القالب", "Template")
+                        </a>
+                    </div>
+                    <p class="text-secondary small">@L.Pick("استيراد بيانات الموزعين مع الرصيد الافتتاحي.", "Import suppliers with optional opening balance.")</p>
+                    <form asp-action="ImportSuppliers" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+                        <input type="file" name="file" accept=".xlsx,.csv" class="form-control form-control-sm" required />
+                        <button type="submit" class="btn btn-sm btn-primary text-nowrap">@L.Pick("استيراد", "Import")</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (canCustomers)
+    {
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm @(section == "customers" ? "border-primary" : "")">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="card-title mb-0"><i class="bi bi-people me-1 text-primary"></i>3. @L.Pick("العملاء", "Customers")</h5>
+                        <a asp-action="CustomersTemplate" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-download me-1"></i>@L.Pick("تحميل القالب", "Template")
+                        </a>
+                    </div>
+                    <p class="text-secondary small">@L.Pick("استيراد العملاء وحد الائتمان والرصيد الافتتاحي.", "Import customers, credit limits, and opening balance.")</p>
+                    <form asp-action="ImportCustomers" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+                        <input type="file" name="file" accept=".xlsx,.csv" class="form-control form-control-sm" required />
+                        <button type="submit" class="btn btn-sm btn-primary text-nowrap">@L.Pick("استيراد", "Import")</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (canOpening)
+    {
+        <div class="col-md-6">
+            <div class="card h-100 border-0 shadow-sm @(section == "opening" ? "border-primary" : "")">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="card-title mb-0"><i class="bi bi-boxes me-1 text-primary"></i>4. @L.Pick("أرصدة أول المدة", "Opening Stock")</h5>
+                        <a asp-action="OpeningStockTemplate" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-download me-1"></i>@L.Pick("تحميل القالب", "Template")
+                        </a>
+                    </div>
+                    <p class="text-secondary small">@L.Pick("استيراد أرصدة التشغيلات وتواريخ الصلاحية وأسعار البيع والتكلفة.", "Import opening batches, expiry dates, sell prices, and costs.")</p>
+                    <form asp-action="ImportOpeningStock" method="post" enctype="multipart/form-data" class="d-flex gap-2">
+                        <input type="file" name="file" accept=".xlsx,.csv" class="form-control form-control-sm" required />
+                        <button type="submit" class="btn btn-sm btn-primary text-nowrap">@L.Pick("استيراد", "Import")</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>

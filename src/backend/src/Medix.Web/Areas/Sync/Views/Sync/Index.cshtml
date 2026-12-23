@@ -361,4 +361,100 @@ else
             </table>
         </div>
     </div>
+
+    <div class="row g-3 mt-3">
+        @if (Model.BackupStatus is { } bk)
+        {
+            <div class="col-lg-@(st.IsEdgeMode && Model.UpdateStatus is not null ? "7" : "12")">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-database-check me-1"></i>@L.Pick("النسخ الاحتياطي المحلي (Backup)", "Local Database Backups")</span>
+                        <form asp-action="RunBackup" method="post" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-primary">
+                                <i class="bi bi-download me-1"></i>@L.Pick("نسخة احتياطية الآن", "Backup Now")
+                            </button>
+                        </form>
+                    </div>
+                    <div class="card-body pb-2 small text-secondary">
+                        <div>@L.Pick("المجلد:", "Directory:") <code dir="ltr">@bk.Directory</code></div>
+                        <div>
+                            @L.Pick("النسخ التلقائي:", "Auto-backup:")
+                            <strong>@(bk.Enabled ? L.Pick($"مفعّل يوميًا الساعة {bk.RunAtLocalHour}:00 (احتفاظ {bk.RetentionDays} يوم)", $"Enabled daily at {bk.RunAtLocalHour}:00 ({bk.RetentionDays}d retention)") : L.Pick("غير مفعّل في الإعدادات", "Disabled"))</strong>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(bk.LastError))
+                        {
+                            <div class="text-danger mt-1">@bk.LastError</div>
+                        }
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>@L.Pick("الملف", "File")</th>
+                                    <th>@L.Pick("الحجم", "Size")</th>
+                                    <th>@L.Pick("التاريخ", "Created")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (bk.Files.Count == 0)
+                                {
+                                    <tr><td colspan="3" class="text-center text-secondary py-3">@L.Pick("لا توجد نسخ احتياطية بعد.", "No backups yet.")</td></tr>
+                                }
+                                else
+                                {
+                                    foreach (var f in bk.Files.Take(10))
+                                    {
+                                        <tr>
+                                            <td class="font-monospace small" dir="ltr">@f.FileName</td>
+                                            <td class="small" dir="ltr">@($"{f.SizeBytes / 1024.0 / 1024.0:F2} MB")</td>
+                                            <td class="small" dir="ltr">@CairoTime.ToCairo(f.CreatedAtUtc).ToString("yyyy-MM-dd HH:mm")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (st.IsEdgeMode && Model.UpdateStatus is { } upd)
+        {
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-arrow-up-circle me-1"></i>@L.Pick("تحديث سيرفر الفرع", "Edge Auto-Update")</span>
+                        <form asp-action="CheckUpdate" method="post" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-search me-1"></i>@L.Pick("فحص التحديثات", "Check Updates")
+                            </button>
+                        </form>
+                    </div>
+                    <div class="card-body small">
+                        <div class="mb-2">@L.Pick("الإصدار الحالي:", "Current version:") <strong dir="ltr">@upd.CurrentVersion</strong></div>
+                        @if (upd.UpdateAvailable)
+                        {
+                            <div class="mb-2">@L.Pick("إصدار متاح:", "Available:") <span class="badge bg-info text-dark" dir="ltr">@upd.AvailableVersion</span></div>
+                            @if (upd.HasOpenShift)
+                            {
+                                <div class="alert alert-warning py-2 small mb-2">
+                                    <i class="bi bi-lock me-1"></i>@L.Pick("توجد وردية مفتوحة — لن يُطبَّق التحديث حتى تُغلق الورديات.", "Open shift detected — update will wait until shifts are closed.")
+                                </div>
+                            }
+                            else if (upd.Staged)
+                            {
+                                <div class="alert alert-success py-2 small mb-2">
+                                    <i class="bi bi-check-circle me-1"></i>@L.Pick("التحديث محمّل وجاهز للتطبيق بأمان.", "Update verified and ready to apply.")
+                                </div>
+                            }
+                        }
+                        @if (!string.IsNullOrWhiteSpace(upd.Message))
+                        {
+                            <div class="text-secondary">@upd.Message</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
 }

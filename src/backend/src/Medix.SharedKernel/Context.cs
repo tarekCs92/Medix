@@ -27,6 +27,9 @@ public sealed class MedixOptions
 
     /// <summary>Optional default branch code (e.g. B01) when no explicit branch is requested or assigned.</summary>
     public string? DefaultBranchCode { get; set; }
+
+    /// <summary>Optional public base URL encoded into pharmacy/branch QR codes (defaults to current request host).</summary>
+    public string? PublicStorefrontBaseUrl { get; set; }
 }
 
 /// <summary>Who is calling. Resolved per request from the JWT (Cloud) or pinned by config (Edge).</summary>
