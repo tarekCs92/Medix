@@ -47,9 +47,12 @@ Return `View("Form", model)` from both actions. Never wrap the form in `<partial
 - Out of stock → offer alternatives and "add to shortage notebook" in the same message.
 - Never lose a cart: autosaved draft, holding again replaces the held copy, clear can be undone.
 - Returns: one search box (receipt barcode, short number, customer, phone, item) → pick quantities → done, with "exchange" as the next step.
+- Manager approval: when the server refuses with an approval code, `Medix.askApproval` (`approval.js`) asks for a manager + PIN over the same screen and resends the same request. The cart is never lost, the PIN never stored.
+- Dialogs: mark the field to focus with `autofocus`. AdminLTE focuses `[autofocus]`, else the first button, and overrides a `shown.bs.modal` handler.
+- Delivery: a switch on the POS opens phone/address/courier/fee and preselects "on delivery"; the last address comes back with the phone or customer.
 - Scripts: `wwwroot/js/pos.js`, `returns.js`, shared helpers in `site.js` (`window.Medix`); page data comes from a JSON config block in the view.
 - Offline badge always visible in header: online / offline + pending sync count + last sync time.
 - Scan → line visible < 150 ms; payment → print < 1 s.
 
 ## Receipt (80mm)
-Pharmacy logo + name + branch + phone, number, date/time, cashier, lines (name, qty × unit, price, total), discount, total, paid, change, footer text, Code 128 barcode of the invoice number (`Code128SvgGenerator`, shared with the Print Agent), "Powered by Medix". Arabic-first.
+Pharmacy logo + name + branch + phone, number, date/time, cashier, lines (name, qty × unit, price, total), discount, total, paid, change, delivery block (address, fee, amount to collect), points earned and balance, footer text, Code 128 barcode of the invoice number (`Code128SvgGenerator`, shared with the Print Agent), "Powered by Medix". Arabic-first.

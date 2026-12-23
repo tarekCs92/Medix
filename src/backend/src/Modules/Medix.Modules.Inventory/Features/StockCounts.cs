@@ -308,6 +308,7 @@ public sealed class CancelStockCountHandler(InventoryDbContext db)
 
 public sealed class PostStockCountHandler(
     InventoryDbContext db,
+    IActivityLog activity,
     ISharedSqlSession sqlSession,
     IDocumentNumberGenerator numbers,
     ICatalogLookup catalog,
@@ -405,6 +406,14 @@ public sealed class PostStockCountHandler(
         count.PostedBy = context.UserId;
 
         await db.SaveChangesAsync(ct);
+        await activity.RecordAsync(
+            [
+                new ActivityInput(
+                    count.BranchId, ActivityActions.StockCounted,
+                    count.Lines.Sum(l => l.DiffQtyBase * (batches.TryGetValue(l.BatchId, out var counted) ? counted.UnitCostBase : 0m)),
+                    "count", count.Id, officialNumber, $"{count.Lines.Count(l => l.DiffQtyBase != 0)} فرق من {count.Lines.Count} تشغيلة"),
+            ],
+            ct);
         await tx.CommitAsync(ct);
 
         return await StockCountMapper.ToDetailAsync(db, catalog, count, ct);

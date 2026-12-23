@@ -9,9 +9,15 @@ public static class SalesLabels
         "card" => l.Pick("فيزا", "Card"),
         "wallet" => l.Pick("محفظة", "Wallet"),
         "credit" => l.Pick("آجل", "Credit"),
+        "cod" => l.Pick("عند التسليم", "On delivery"),
         _ => method,
     };
 
     public static string RefundMethod(IUiLocalizer l, string method) =>
-        method == "credit" ? l.Pick("على حساب العميل", "Customer account") : PaymentMethod(l, method);
+        method switch
+        {
+            "credit" => l.Pick("على حساب العميل", "Customer account"),
+            "cod" => l.Pick("من المطلوب مع المندوب", "Off the delivery amount"),
+            _ => PaymentMethod(l, method),
+        };
 }

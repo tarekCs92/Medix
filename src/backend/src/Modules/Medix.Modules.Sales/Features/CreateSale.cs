@@ -2,6 +2,7 @@ using FluentValidation;
 using Medix.Infrastructure.Persistence;
 using Medix.Modules.Catalog.Contracts;
 using Medix.Modules.Customers.Contracts;
+using Medix.Modules.Customers.Domain;
 using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Platform.Contracts;
@@ -38,7 +39,18 @@ public sealed record CreateSaleRequest(
     IReadOnlyList<CreateSaleLineRequest> Lines,
     IReadOnlyList<CreateSalePaymentRequest> Payments,
     Guid? ClientRequestId = null,
-    decimal? ExpectedTotal = null);
+    decimal? ExpectedTotal = null,
+    int RedeemPoints = 0,
+    CreateSaleDeliveryRequest? Delivery = null,
+    ManagerApprovalInput? Approval = null);
+
+public sealed record CreateSaleDeliveryRequest(
+    string? ContactName,
+    string Phone,
+    string Address,
+    decimal Fee,
+    string? Notes = null,
+    string? CourierName = null);
 
 public sealed record SaleInvoiceLineDto(
     Guid Id,
@@ -89,14 +101,27 @@ public sealed record SaleInvoiceDetailDto(
     ReceiptDto? Receipt,
     string? CustomerName = null,
     string? CashierName = null,
-    decimal ReturnedTotal = 0m);
+    decimal ReturnedTotal = 0m,
+    int LoyaltyPointsEarned = 0,
+    int LoyaltyPointsRedeemed = 0,
+    decimal LoyaltyDiscount = 0m);
 
 internal sealed class CreateSaleValidator : AbstractValidator<CreateSaleRequest>
 {
     public CreateSaleValidator()
     {
         RuleFor(x => x.Lines).NotEmpty().WithMessage("أضف صنفًا واحدًا على الأقل إلى الفاتورة");
-        RuleFor(x => x.Payments).NotEmpty().WithMessage("أدخل طريقة دفع واحدة على الأقل");
+        RuleFor(x => x.Payments).NotNull().WithMessage("أدخل طريقة دفع واحدة على الأقل");
+        RuleFor(x => x.RedeemPoints).GreaterThanOrEqualTo(0).WithMessage("عدد النقاط غير صحيح");
+        RuleFor(x => x.Delivery!).ChildRules(d =>
+        {
+            d.RuleFor(x => x.Phone).NotEmpty().WithMessage("اكتب موبايل التوصيل").MaximumLength(32);
+            d.RuleFor(x => x.Address).NotEmpty().WithMessage("اكتب عنوان التوصيل").MaximumLength(300);
+            d.RuleFor(x => x.ContactName).MaximumLength(120);
+            d.RuleFor(x => x.CourierName).MaximumLength(100);
+            d.RuleFor(x => x.Notes).MaximumLength(300);
+            d.RuleFor(x => x.Fee).InclusiveBetween(0m, 100000m).WithMessage("رسوم التوصيل غير صحيحة");
+        }).When(x => x.Delivery is not null);
         RuleFor(x => x.InvoiceDiscountPercent).InclusiveBetween(0m, 100m).WithMessage("نسبة الخصم يجب أن تكون بين 0 و 100");
         RuleFor(x => x.InvoiceDiscountAmount).GreaterThanOrEqualTo(0m).WithMessage("قيمة الخصم لا يمكن أن تكون سالبة");
         RuleFor(x => x.Notes).MaximumLength(500);
@@ -129,6 +154,10 @@ public sealed class CreateSaleHandler(
     IInventoryPoster inventory,
     ITreasuryService treasury,
     ICustomerCreditService customerCredit,
+    ILoyaltyService loyalty,
+    IRefillService refills,
+    IManagerApproval approvals,
+    IActivityLog activity,
     IDocumentNumberGenerator numbers,
     ISharedSqlSession sqlSession,
     ITenantContext context,
@@ -174,17 +203,66 @@ public sealed class CreateSaleHandler(
             }
         }
 
+        // Money with the courier needs an order to collect it on, and is all or nothing so the return rules stay simple.
+        if (request.Payments.Any(p => p.Method == PaymentMethods.OnDelivery)
+            && (request.Delivery is null || request.Payments.Count > 1))
+        {
+            return Error.Validation("sales.cod_needs_delivery", "الدفع عند التسليم لازم يبقى لطلب توصيل ولكل المبلغ");
+        }
+
+        if (request.Delivery is { } delivery
+            && (string.IsNullOrWhiteSpace(delivery.Phone) || string.IsNullOrWhiteSpace(delivery.Address)))
+        {
+            return Error.Validation("sales.delivery_address", "اكتب موبايل وعنوان التوصيل");
+        }
+
+        Guid? customerId = request.CustomerId is { } requestedCustomer && requestedCustomer != Guid.Empty ? requestedCustomer : null;
+        var settings = branch.Settings;
+        if (request.RedeemPoints > 0)
+        {
+            if (customerId is null)
+            {
+                return Error.Validation("sales.loyalty_customer", "اختار العميل الأول علشان تستبدل نقاطه");
+            }
+
+            if (settings.LoyaltyPointValue <= 0m)
+            {
+                return Error.Conflict("sales.loyalty_off", "استبدال النقاط مش مفعّل في الفرع");
+            }
+
+            if (request.RedeemPoints < settings.LoyaltyMinRedeem)
+            {
+                return Error.Validation("sales.loyalty_minimum", $"أقل عدد نقط للاستبدال {settings.LoyaltyMinRedeem}");
+            }
+        }
+
+        // Checked before the transaction: a wrong PIN must be counted even though nothing is posted.
+        var approval = await approvals.VerifyAsync(branch.Id, request.Approval, ct);
+        if (!approval.IsSuccess)
+        {
+            return approval.Error!;
+        }
+
+        var approver = approval.Value;
+        bool mayOverridePrice = context.HasPermission(Permissions.SalesPriceOverride);
         bool hasPriceOverride = request.Lines.Any(l => l.UnitPriceOverride.HasValue);
-        if (hasPriceOverride && !context.HasPermission(Permissions.SalesPriceOverride))
+        if (hasPriceOverride && !mayOverridePrice && approver?.HasPermission(Permissions.SalesPriceOverride) != true)
         {
             return Error.Forbidden("sales.price_override_forbidden", "لا تملك صلاحية تعديل سعر البيع");
         }
 
-        decimal maxDiscountPct = SalesCalculator.MaxAllowedDiscountPercent(
+        decimal ownDiscountPct = SalesCalculator.MaxAllowedDiscountPercent(
             context.IsOwner,
             context.HasPermission(Permissions.SalesDiscount),
-            context.HasPermission(Permissions.SalesPriceOverride),
-            branch.Settings.MaxCashierDiscountPercent);
+            mayOverridePrice,
+            settings.MaxCashierDiscountPercent);
+        decimal maxDiscountPct = approver is null
+            ? ownDiscountPct
+            : Math.Max(ownDiscountPct, SalesCalculator.MaxAllowedDiscountPercent(
+                approver.IsOwner,
+                approver.HasPermission(Permissions.SalesDiscount),
+                approver.HasPermission(Permissions.SalesPriceOverride),
+                settings.MaxCashierDiscountPercent));
 
         bool anyDiscount = request.InvoiceDiscountPercent > 0m
             || request.InvoiceDiscountAmount > 0m
@@ -270,6 +348,8 @@ public sealed class CreateSaleHandler(
         decimal subtotal = 0m;
         decimal lineDiscountTotal = 0m;
         decimal taxTotal = 0m;
+        decimal priceCut = 0m;
+        var priceChanges = new List<string>();
 
         foreach (var item in preparedLines)
         {
@@ -277,13 +357,14 @@ public sealed class CreateSaleHandler(
             foreach (var alloc in allocs)
             {
                 decimal unitQty = (decimal)alloc.QtyBase / item.Unit.Factor;
-                decimal unitSellPrice = item.Req.UnitPriceOverride is { } ovr
-                    ? SalesCalculator.RoundMoney(ovr)
-                    : SalesCalculator.ComputeUnitSellPrice(
-                        alloc.SellPrice,
-                        alloc.PriceUnitFactor,
-                        item.Unit.Factor,
-                        branch.Settings.PriceRounding);
+                decimal listPrice = SalesCalculator.ComputeUnitSellPrice(
+                    alloc.SellPrice, alloc.PriceUnitFactor, item.Unit.Factor, settings.PriceRounding);
+                decimal unitSellPrice = item.Req.UnitPriceOverride is { } ovr ? SalesCalculator.RoundMoney(ovr) : listPrice;
+                if (unitSellPrice != listPrice)
+                {
+                    priceCut += (listPrice - unitSellPrice) * unitQty;
+                    priceChanges.Add($"{item.Product.NameAr}: {listPrice:0.00} ← {unitSellPrice:0.00}");
+                }
 
                 decimal gross = SalesCalculator.RoundMoney(unitQty * unitSellPrice);
                 if (item.Req.DiscountPercent > maxDiscountPct)
@@ -343,9 +424,15 @@ public sealed class CreateSaleHandler(
             return Error.Validation("sales.discount_too_high", "الخصم لا يمكن أن يتجاوز قيمة الفاتورة");
         }
 
-        // The invoice discount is spread on the lines, so each line holds what the customer really paid for it.
+        decimal loyaltyDiscount = LoyaltyRules.ValueOf(request.RedeemPoints, settings.LoyaltyPointValue);
+        if (loyaltyDiscount > afterLineDisc - invDiscount)
+        {
+            return Error.Validation("sales.loyalty_too_high", "قيمة النقاط أكبر من قيمة الفاتورة، قلل عدد النقاط");
+        }
+
+        // Invoice-level discounts are spread on the lines, so each line holds what the customer really paid for it.
         var discountShares = SalesCalculator.Allocate(
-            invDiscount,
+            invDiscount + loyaltyDiscount,
             invoiceLines.Select(l => l.LineTotal - l.TaxAmount).ToList());
         for (int i = 0; i < invoiceLines.Count; i++)
         {
@@ -360,7 +447,11 @@ public sealed class CreateSaleHandler(
             return Error.Forbidden("sales.discount_limit_exceeded", $"إجمالي الخصم ({effectiveDiscountPct:0.##}%) يتجاوز الحد المسموح ({maxDiscountPct:0.##}%)");
         }
 
-        decimal rawTotal = SalesCalculator.RoundMoney(subtotal - totalDiscount + taxTotal);
+        decimal largestDiscountPct = Math.Max(effectiveDiscountPct - 0.01m, request.Lines.Max(l => l.DiscountPercent));
+        bool discountApproved = largestDiscountPct > ownDiscountPct;
+
+        // Points were earned earlier, so they do not count against the cashier's discount limit.
+        decimal rawTotal = SalesCalculator.RoundMoney(subtotal - totalDiscount - loyaltyDiscount + taxTotal);
         var (roundedTotal, roundingDelta) = SalesCalculator.RoundTotal(rawTotal, branch.Settings.PriceRounding);
 
         if (request.ExpectedTotal is { } expected && SalesCalculator.RoundMoney(expected) != roundedTotal)
@@ -379,6 +470,10 @@ public sealed class CreateSaleHandler(
             return Error.Validation(payCalc.ErrorCode ?? "sales.payment_error", payCalc.ErrorMessage ?? "خطأ في الدفع");
         }
 
+        // Credit earns nothing: the points would be spent before the debt is paid.
+        decimal paidNow = roundedTotal - request.Payments.Where(p => p.Method == PaymentMethods.Credit).Sum(p => p.Amount);
+        int earnedPoints = customerId is null ? 0 : LoyaltyRules.Earned(paidNow, settings.LoyaltyEarnPer);
+
         var invoice = new SalesInvoice
         {
             Id = invoiceId,
@@ -387,11 +482,11 @@ public sealed class CreateSaleHandler(
             Number = invoiceNumber,
             ShiftId = openShift.Id,
             CashierId = userId,
-            CustomerId = request.CustomerId is { } cid && cid != Guid.Empty ? cid : null,
+            CustomerId = customerId,
             Source = SaleSources.Pos,
             IssuedAt = now,
             Subtotal = subtotal,
-            DiscountTotal = totalDiscount,
+            DiscountTotal = totalDiscount + loyaltyDiscount,
             TaxTotal = SalesCalculator.RoundMoney(taxTotal),
             Rounding = roundingDelta,
             Total = roundedTotal,
@@ -399,6 +494,9 @@ public sealed class CreateSaleHandler(
             ChangeDue = payCalc.ChangeDue,
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             PrintedCount = 0,
+            LoyaltyPointsEarned = earnedPoints,
+            LoyaltyPointsRedeemed = request.RedeemPoints,
+            LoyaltyDiscount = loyaltyDiscount,
             ClientRequestId = request.ClientRequestId,
             Lines = invoiceLines,
         };
@@ -444,6 +542,24 @@ public sealed class CreateSaleHandler(
         invoice.Payments = payments;
         db.SalesInvoices.Add(invoice);
 
+        DeliveryOrder? order = null;
+        if (request.Delivery is { } to)
+        {
+            order = new DeliveryOrder
+            {
+                BranchId = branch.Id,
+                InvoiceId = invoiceId,
+                CustomerId = customerId,
+                ContactName = Clean(to.ContactName),
+                Phone = to.Phone.Trim(),
+                Address = to.Address.Trim(),
+                CourierName = Clean(to.CourierName),
+                DeliveryFee = SalesCalculator.RoundMoney(to.Fee),
+                Notes = Clean(to.Notes),
+            };
+            db.DeliveryOrders.Add(order);
+        }
+
         if (request.HeldCartId is { } heldId && heldId != Guid.Empty)
         {
             var held = await db.HeldCarts.FirstOrDefaultAsync(h => h.Id == heldId, ct);
@@ -478,7 +594,45 @@ public sealed class CreateSaleHandler(
             }
         }
 
+        int? pointsBalance = null;
+        if (customerId is { } buyer)
+        {
+            var points = await loyalty.RecordSaleAsync(
+                new LoyaltySaleCommand(
+                    branch.Id, buyer, invoiceId, invoiceNumber, now, earnedPoints, paidNow, request.RedeemPoints, loyaltyDiscount),
+                ct);
+            if (!points.IsSuccess)
+            {
+                return points.Error!;
+            }
+
+            if (settings.LoyaltyEarnPer > 0m)
+            {
+                pointsBalance = (await loyalty.GetBalancesAsync(branch.Id, [buyer], ct)).GetValueOrDefault(buyer);
+            }
+
+            await refills.MarkDispensedAsync(
+                branch.Id, buyer, preparedLines.Select(p => new DispensedItem(p.Product.Id, p.QtyBase)).ToList(), now, ct);
+        }
+
         await treasury.RecordCashMovementsAsync(cashMovements, ct);
+
+        var log = new List<ActivityInput>();
+        if (totalDiscount > 0m)
+        {
+            log.Add(new ActivityInput(
+                branch.Id, ActivityActions.SaleDiscount, totalDiscount, "sale", invoiceId, invoiceNumber,
+                $"خصم {effectiveDiscountPct:0.##}% من {subtotal:0.00}", discountApproved ? approver?.Id : null));
+        }
+
+        if (priceChanges.Count > 0)
+        {
+            log.Add(new ActivityInput(
+                branch.Id, ActivityActions.SalePriceOverride, priceCut, "sale", invoiceId, invoiceNumber,
+                string.Join("، ", priceChanges), mayOverridePrice ? null : approver?.Id));
+        }
+
+        await activity.RecordAsync(log, ct);
         await tx.CommitAsync(ct);
 
         string cashierName = context.FullName ?? "";
@@ -505,7 +659,18 @@ public sealed class CreateSaleHandler(
             branch.Settings.ReceiptHeader,
             branch.Settings.ReceiptFooter,
             invoice.Notes,
-            invoice.PrintedCount);
+            invoice.PrintedCount,
+            null,
+            earnedPoints,
+            request.RedeemPoints,
+            loyaltyDiscount,
+            pointsBalance,
+            order is null
+                ? null
+                : new ReceiptDeliveryDto(
+                    order.ContactName, order.Phone, order.Address, order.DeliveryFee,
+                    order.DeliveryFee + payments.Where(p => p.Method == PaymentMethods.OnDelivery).Sum(p => p.Amount),
+                    order.CourierName, order.Notes));
 
         var lineDtos = invoice.Lines.Select((l, i) => new SaleInvoiceLineDto(
             l.Id, l.ProductId, receiptLines[i].ProductNameAr, receiptLines[i].ProductNameEn,
@@ -518,8 +683,11 @@ public sealed class CreateSaleHandler(
             invoice.Id, invoice.BranchId, invoice.Number, invoice.ShiftId, invoice.CashierId,
             invoice.CustomerId, invoice.Source, invoice.IssuedAt, invoice.Subtotal, invoice.DiscountTotal,
             invoice.TaxTotal, invoice.Rounding, invoice.Total, invoice.PaidTotal, invoice.ChangeDue,
-            invoice.Notes, invoice.PrintedCount, lineDtos, paymentDtos, receipt);
+            invoice.Notes, invoice.PrintedCount, lineDtos, paymentDtos, receipt,
+            LoyaltyPointsEarned: earnedPoints, LoyaltyPointsRedeemed: request.RedeemPoints, LoyaltyDiscount: loyaltyDiscount);
     }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private async Task<Guid?> FindPostedAsync(Guid? clientRequestId, CancellationToken ct)
     {

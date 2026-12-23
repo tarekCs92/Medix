@@ -31,6 +31,10 @@ public static class SqlLockNames
 {
     public static string Stock(Guid branchId) => $"medix:stock:{branchId:N}";
     public static string Shift(Guid shiftId) => $"medix:shift:{shiftId:N}";
+
+    /// <summary>What is still due on one invoice: a return and a delivery collection must not both read it stale.</summary>
+    public static string Invoice(Guid invoiceId) => $"medix:invoice:{invoiceId:N}";
+    public static string Loyalty(Guid customerId) => $"medix:loyalty:{customerId:N}";
 }
 
 public interface ISharedTransaction : IAsyncDisposable

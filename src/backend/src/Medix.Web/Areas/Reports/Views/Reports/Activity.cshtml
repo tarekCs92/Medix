@@ -1,0 +1,129 @@
+@using Medix.Web.Localization
+@using Medix.Modules.Identity.Contracts
+@using Medix.Modules.Identity.Features
+@model ActivityPageDto
+@{
+    ViewData["Title"] = L.Pick("سجل النشاط", "Activity Log");
+    var from = (DateOnly)ViewBag.From;
+    var to = (DateOnly)ViewBag.To;
+    string preset = ViewBag.Preset as string ?? "7d";
+    var branches = (IReadOnlyList<BranchSummary>)ViewBag.Branches;
+    var users = (IReadOnlyList<UserDto>)ViewBag.Users;
+    var branchId = ViewBag.BranchId as Guid?;
+    var userId = ViewBag.UserId as Guid?;
+    string? action = ViewBag.Action as string;
+    var entries = Model.Entries;
+    int pages = Math.Max(1, (int)Math.Ceiling(entries.TotalCount / (double)entries.PageSize));
+    string? DocUrl(ActivityEntryDto e) => (e.DocType, e.DocId) switch
+    {
+        ("sale", { } id) => Url.Action("Details", "Invoices", new { area = "Sales", id }),
+        ("sale_return", { } id) => Url.Action("Details", "Returns", new { area = "Sales", id }),
+        ("adjustment", { } id) => Url.Action("Details", "Adjustments", new { area = "Inventory", id }),
+        ("count", { } id) => Url.Action("Details", "Counts", new { area = "Inventory", id }),
+        _ => null,
+    };
+    object Range(int p) => new { from = from.ToString("yyyy-MM-dd"), to = to.ToString("yyyy-MM-dd"), branchId, userId, action, page = p };
+}
+
+@section Styles {
+    <style>.app-content-header { display: none; } .app-content { padding-top: .75rem; }</style>
+}
+
+<div class="rpt-topbar">
+    <div>
+        <h1 class="rpt-title"><i class="bi bi-shield-check text-primary me-1"></i>@ViewData["Title"]</h1>
+        <div class="small text-secondary">@L.Pick("الخصومات والمرتجعات والمسح وفتح الدرج وتعديل المخزون والأسعار: مين عملها، ومين وافق.", "Discounts, returns, clears, drawer, stock and price changes: who did it and who approved.")</div>
+    </div>
+</div>
+
+<div class="rpt-filter-card no-print">
+    <div class="d-flex flex-wrap gap-1">
+        <a asp-action="Activity" asp-route-preset="today" class="rpt-preset @(preset == "today" ? "active" : "")">@L.Pick("اليوم", "Today")</a>
+        <a asp-action="Activity" asp-route-preset="7d" class="rpt-preset @(preset == "7d" ? "active" : "")">@L.Pick("آخر 7 أيام", "7 Days")</a>
+        <a asp-action="Activity" asp-route-preset="month" class="rpt-preset @(preset == "month" ? "active" : "")">@L.Pick("هذا الشهر", "This Month")</a>
+    </div>
+    <form method="get" asp-action="Activity" class="d-flex align-items-center flex-wrap gap-2">
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" aria-label="@L.Pick("من", "From")" />
+        <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: auto;" aria-label="@L.Pick("إلى", "To")" />
+        @if (branches.Count > 1)
+        {
+            <select name="branchId" class="form-select form-select-sm" style="width: auto;" aria-label="@L.Pick("الفرع", "Branch")">
+                <option value="">@L.Pick("كل الفروع", "All branches")</option>
+                @foreach (var b in branches) { <option value="@b.Id" selected="@(b.Id == branchId)">@b.Name</option> }
+            </select>
+        }
+        <select name="userId" class="form-select form-select-sm" style="width: auto;" aria-label="@L.Pick("المستخدم", "User")">
+            <option value="">@L.Pick("كل المستخدمين", "All users")</option>
+            @foreach (var u in users) { <option value="@u.Id" selected="@(u.Id == userId)">@u.FullName</option> }
+        </select>
+        <select name="action" class="form-select form-select-sm" style="width: auto;" aria-label="@L.Pick("النوع", "Type")">
+            <option value="">@L.Pick("كل الأنواع", "All types")</option>
+            @foreach (string a in ActivityActions.All) { <option value="@a" selected="@(a == action)">@ActivityLabels.Action(L, a)</option> }
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary">@L.Pick("عرض", "Apply")</button>
+    </form>
+</div>
+
+@if (Model.Totals.Count > 0)
+{
+    <div class="card mb-3">
+        <div class="card-header py-2 fw-semibold">@L.Pick("ملخص كل مستخدم", "Per user")</div>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm align-middle mb-0">
+                <tbody>
+                    @foreach (var g in Model.Totals.GroupBy(t => (t.UserId, t.UserName)))
+                    {
+                        <tr>
+                            <td class="fw-semibold ps-3" style="width: 200px;">@g.Key.UserName</td>
+                            <td>
+                                @foreach (var t in g)
+                                {
+                                    <span class="badge text-bg-light border text-dark fw-normal me-1">@ActivityLabels.Action(L, t.Action): <strong>@t.Count</strong>@(t.Amount != 0 ? $" · {t.Amount:0.00}" : "")</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th>@L.Pick("الوقت", "Time")</th><th>@L.Pick("المستخدم", "User")</th><th>@L.Pick("اللي حصل", "Action")</th><th>@L.Pick("المبلغ", "Amount")</th><th>@L.Pick("التفاصيل", "Details")</th><th>@L.Pick("وافق", "Approved by")</th></tr></thead>
+            <tbody>
+                @if (entries.Items.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-secondary py-4">@L.Pick("مفيش نشاط في الفترة دي.", "Nothing in this period.")</td></tr>
+                }
+                @foreach (var e in entries.Items)
+                {
+                    <tr>
+                        <td class="small text-nowrap">@CairoTime.ToCairo(e.OccurredAt).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@(e.UserName ?? "-")</td>
+                        <td>@ActivityLabels.Action(L, e.Action)</td>
+                        <td class="fw-semibold">@(e.Amount?.ToString("0.00") ?? "")</td>
+                        <td class="small">
+                            @if (e.DocNumber is not null)
+                            {
+                                if (DocUrl(e) is { } url) { <a href="@url"><bdi>@e.DocNumber</bdi></a> } else { <bdi>@e.DocNumber</bdi> }
+                            }
+                            @e.Details
+                        </td>
+                        <td>@e.ApproverName</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (pages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <a href="@Url.Action("Activity", Range(entries.Page - 1))" class="btn btn-sm btn-outline-secondary @(entries.Page <= 1 ? "disabled" : "")">@L.Pick("السابق", "Previous")</a>
+            <span class="small text-secondary">@entries.Page / @pages</span>
+            <a href="@Url.Action("Activity", Range(entries.Page + 1))" class="btn btn-sm btn-outline-secondary @(entries.Page >= pages ? "disabled" : "")">@L.Pick("التالي", "Next")</a>
+        </div>
+    }
+</div>

@@ -107,6 +107,7 @@ public sealed class ListPriceReviewHandler(
 
 public sealed class ChangePricesHandler(
     InventoryDbContext db,
+    IActivityLog activity,
     ISharedSqlSession sqlSession,
     IBranchDirectory branches,
     IDocumentNumberGenerator numbers,
@@ -191,6 +192,14 @@ public sealed class ChangePricesHandler(
         change.Number = await numbers.NextNumberAsync(branch.Id, DocumentTypes.PriceChange, now, ct);
         db.PriceChanges.Add(change);
         await db.SaveChangesAsync(ct);
+        await activity.RecordAsync(
+            [
+                new ActivityInput(
+                    branch.Id, ActivityActions.PriceChanged,
+                    change.Lines.Sum(l => (l.NewPrice - l.OldPrice) * l.QtyBase / l.PriceUnitFactor),
+                    "price_change", change.Id, change.Number, $"{change.Lines.Count} تشغيلة، فرق قيمة المخزون"),
+            ],
+            ct);
         await tx.CommitAsync(ct);
         return change.Number;
     }

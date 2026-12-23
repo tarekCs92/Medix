@@ -1263,3 +1263,6 @@ html[dir="rtl"] .medix-auth-input[dir="ltr"]::placeholder {
 .ret-reasons { display: flex; flex-wrap: wrap; gap: .3rem; }
 @media (max-width: 991.98px) { .pos-workspace { grid-template-columns: 1fr; } }
 @media (max-width: 575.98px) { .ret-row { grid-template-columns: 1fr; } .ret-amount { text-align: start; } }
+
+/* AdminLTE forces .fade to opacity 1 when Windows animations are off, which paints the backdrop solid black. */
+@media (prefers-reduced-motion: reduce) { .modal-backdrop.fade.show { opacity: var(--bs-backdrop-opacity) !important; } }

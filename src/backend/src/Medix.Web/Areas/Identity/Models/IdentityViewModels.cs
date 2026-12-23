@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Identity.Domain;
 
 namespace Medix.Web.Areas.Identity.Models;
@@ -36,8 +37,74 @@ public sealed class BranchFormViewModel
     [Display(Name = "نشط")]
     public bool IsActive { get; set; } = true;
 
-    [Display(Name = "الإعدادات (JSON)")]
+    /// <summary>Stored settings, posted back so keys this screen does not show are kept.</summary>
     public string Settings { get; set; } = Branch.DefaultSettings;
+
+    [Range(0, 730, ErrorMessage = "عدد الأيام غير صحيح")]
+    [Display(Name = "تنبيه الصلاحية قبل (يوم)")]
+    public int NearExpiryDays { get; set; } = 60;
+
+    [Range(0, 5, ErrorMessage = "التقريب من 0 لـ 5 جنيه")]
+    [Display(Name = "تقريب السعر لأقرب (ج.م)")]
+    public decimal PriceRounding { get; set; } = 0.25m;
+
+    [Display(Name = "السماح بالبيع والرصيد صفر")]
+    public bool AllowNegativeStock { get; set; }
+
+    [Range(0, 100, ErrorMessage = "النسبة من 0 لـ 100")]
+    [Display(Name = "أقصى خصم للكاشير (%)")]
+    public decimal MaxCashierDiscountPercent { get; set; } = 10m;
+
+    [Range(0, 365, ErrorMessage = "عدد الأيام غير صحيح")]
+    [Display(Name = "مدة المرتجع (يوم)")]
+    public int ReturnDays { get; set; }
+
+    [Range(0, 100000, ErrorMessage = "المبلغ غير صحيح")]
+    [Display(Name = "نقطة لكل كام جنيه")]
+    public decimal LoyaltyEarnPer { get; set; }
+
+    [Range(0, 1000, ErrorMessage = "القيمة غير صحيحة")]
+    [Display(Name = "قيمة النقطة (ج.م)")]
+    public decimal LoyaltyPointValue { get; set; }
+
+    [Range(0, 1000000, ErrorMessage = "العدد غير صحيح")]
+    [Display(Name = "أقل عدد نقط للاستبدال")]
+    public int LoyaltyMinRedeem { get; set; }
+
+    [Range(0, 10000, ErrorMessage = "المبلغ غير صحيح")]
+    [Display(Name = "رسوم التوصيل (ج.م)")]
+    public decimal DeliveryFee { get; set; }
+
+    [StringLength(200)]
+    [Display(Name = "سطر أعلى الإيصال")]
+    public string? ReceiptHeader { get; set; }
+
+    [StringLength(200)]
+    [Display(Name = "سطر أسفل الإيصال")]
+    public string? ReceiptFooter { get; set; }
+
+    public void LoadSettings(string? json)
+    {
+        var s = BranchSettings.Parse(json);
+        Settings = json ?? "{}";
+        NearExpiryDays = s.NearExpiryDays;
+        PriceRounding = s.PriceRounding;
+        AllowNegativeStock = s.AllowNegativeStock;
+        MaxCashierDiscountPercent = s.MaxCashierDiscountPercent;
+        ReturnDays = s.ReturnDays;
+        LoyaltyEarnPer = s.LoyaltyEarnPer;
+        LoyaltyPointValue = s.LoyaltyPointValue;
+        LoyaltyMinRedeem = s.LoyaltyMinRedeem;
+        DeliveryFee = s.DeliveryFee;
+        ReceiptHeader = s.ReceiptHeader;
+        ReceiptFooter = s.ReceiptFooter;
+    }
+
+    public string BuildSettings() => new BranchSettings(
+        NearExpiryDays, PriceRounding, AllowNegativeStock, MaxCashierDiscountPercent,
+        string.IsNullOrWhiteSpace(ReceiptHeader) ? null : ReceiptHeader.Trim(),
+        string.IsNullOrWhiteSpace(ReceiptFooter) ? null : ReceiptFooter.Trim(),
+        ReturnDays, LoyaltyEarnPer, LoyaltyPointValue, LoyaltyMinRedeem, DeliveryFee).MergeInto(Settings);
 }
 
 public sealed class RoleFormViewModel
@@ -102,6 +169,8 @@ public sealed class EditUserViewModel
 
     [Display(Name = "نشط")]
     public bool IsActive { get; set; } = true;
+
+    public bool HasPin { get; set; }
 
     [Display(Name = "الفرع الافتراضي")]
     public Guid? DefaultBranchId { get; set; }

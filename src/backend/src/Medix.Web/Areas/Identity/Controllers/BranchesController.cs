@@ -31,7 +31,7 @@ public sealed class BranchesController(
         var result = await createBranch.Handle(
             new CreateBranchRequest(
                 model.Code, model.Name, model.Address, model.City, model.Area,
-                model.Phone, model.OperationMode, model.IsMain, model.Settings),
+                model.Phone, model.OperationMode, model.IsMain, model.BuildSettings()),
             ct);
 
         if (!result.IsSuccess)
@@ -54,7 +54,7 @@ public sealed class BranchesController(
         }
 
         var b = result.Value!;
-        return View("Form", new BranchFormViewModel
+        var model = new BranchFormViewModel
         {
             Id = b.Id,
             Code = b.Code,
@@ -66,8 +66,9 @@ public sealed class BranchesController(
             OperationMode = b.OperationMode,
             IsMain = b.IsMain,
             IsActive = b.IsActive,
-            Settings = b.Settings,
-        });
+        };
+        model.LoadSettings(b.Settings);
+        return View("Form", model);
     }
 
     [HttpPost]
@@ -83,7 +84,7 @@ public sealed class BranchesController(
             id,
             new UpdateBranchRequest(
                 model.Name, model.Address, model.City, model.Area, model.Phone,
-                model.OperationMode, model.IsMain, model.IsActive, model.Settings),
+                model.OperationMode, model.IsMain, model.IsActive, model.BuildSettings()),
             ct);
 
         if (!result.IsSuccess)

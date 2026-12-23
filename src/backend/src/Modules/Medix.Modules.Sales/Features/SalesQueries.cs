@@ -6,6 +6,7 @@ using Medix.Modules.Platform.Contracts;
 using Medix.Modules.Sales.Contracts;
 using Medix.Modules.Sales.Domain;
 using Medix.Modules.Sales.Infrastructure;
+using Medix.Modules.Treasury.Domain;
 using Medix.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -189,7 +190,7 @@ public sealed class GetSaleInvoiceHandler(
                 batch?.BatchNo, batch?.ExpiryDate);
         }).ToList();
 
-        var payments = invoice.Payments
+        var payments = SalePayments.Settled(invoice.Payments)
             .Select(p => new SalePaymentDto(p.Id, p.Method, p.Amount, p.Reference))
             .ToList();
 
@@ -206,7 +207,8 @@ public sealed class GetSaleInvoiceHandler(
             invoice.CustomerId, invoice.Source, invoice.IssuedAt, invoice.Subtotal, invoice.DiscountTotal,
             invoice.TaxTotal, invoice.Rounding, invoice.Total, invoice.PaidTotal, invoice.ChangeDue,
             invoice.Notes, invoice.PrintedCount, lines, payments, null,
-            customerName, cashierName, returnedTotal);
+            customerName, cashierName, returnedTotal,
+            invoice.LoyaltyPointsEarned, invoice.LoyaltyPointsRedeemed, invoice.LoyaltyDiscount);
     }
 }
 
@@ -216,7 +218,9 @@ public sealed class GetReceiptDataHandler(
     IBranchDirectory branches,
     ICatalogLookup catalog,
     IInventoryPoster inventory,
-    IUserDirectory users)
+    IUserDirectory users,
+    ICustomerCreditService customers,
+    ILoyaltyService loyalty)
 {
     public async Task<Result<ReceiptDto>> Handle(Guid invoiceId, CancellationToken ct)
     {
@@ -254,9 +258,32 @@ public sealed class GetReceiptDataHandler(
                 batch?.BatchNo ?? "-");
         }).ToList();
 
-        var payments = invoice.Payments
+        var payments = SalePayments.Settled(invoice.Payments)
             .Select(p => new ReceiptPaymentDto(p.Method, p.Amount, p.Reference))
             .ToList();
+
+        string? customerName = null;
+        int? pointsBalance = null;
+        if (invoice.CustomerId is { } customerId)
+        {
+            customerName = (await customers.GetByIdsAsync([customerId], ct)).GetValueOrDefault(customerId)?.Name;
+            if (branch?.Settings.LoyaltyEarnPer > 0m)
+            {
+                pointsBalance = (await loyalty.GetBalancesAsync(invoice.BranchId, [customerId], ct)).GetValueOrDefault(customerId);
+            }
+        }
+
+        var order = await db.DeliveryOrders.AsNoTracking().FirstOrDefaultAsync(d => d.InvoiceId == invoice.Id, ct);
+        decimal toCollect = 0m;
+        if (order is { IsOpen: true })
+        {
+            decimal returnedUnpaid = await db.SalesReturns.AsNoTracking()
+                .Where(r => r.OriginalInvoiceId == invoice.Id && r.RefundMethod == SalesRefundMethods.OnDelivery)
+                .SumAsync(r => (decimal?)r.Total, ct) ?? 0m;
+            toCollect = order.DeliveryFee
+                + invoice.Payments.Where(p => p.Method == PaymentMethods.OnDelivery).Sum(p => p.Amount)
+                - returnedUnpaid;
+        }
 
         return new ReceiptDto(
             invoice.Id,
@@ -281,7 +308,16 @@ public sealed class GetReceiptDataHandler(
             branch?.Settings.ReceiptHeader,
             branch?.Settings.ReceiptFooter,
             invoice.Notes,
-            invoice.PrintedCount);
+            invoice.PrintedCount,
+            customerName,
+            invoice.LoyaltyPointsEarned,
+            invoice.LoyaltyPointsRedeemed,
+            invoice.LoyaltyDiscount,
+            pointsBalance,
+            order is null
+                ? null
+                : new ReceiptDeliveryDto(
+                    order.ContactName, order.Phone, order.Address, order.DeliveryFee, toCollect, order.CourierName, order.Notes));
     }
 }
 

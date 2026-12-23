@@ -47,12 +47,12 @@ src/backend/
     Medix.Infrastructure/      EF base DbContext, interceptors (audit, outbox), SQL Server conventions, background jobs
     Modules/
       Medix.Modules.Platform/   tenants, plans, subscriptions, master drugs
-      Medix.Modules.Identity/   branches, nodes, users, roles, permissions, auth, document sequences
+      Medix.Modules.Identity/   branches, nodes, users, roles, permissions, auth, document sequences, manager PIN approval, activity log
       Medix.Modules.Catalog/    categories, products, units, barcodes
       Medix.Modules.Inventory/  batches, stock movements/balances, counts, adjustments, shelves, price changes
       Medix.Modules.Purchasing/ suppliers, purchase orders/invoices/returns, supplier file import, supplier payments/ledger
-      Medix.Modules.Sales/      sales invoices/returns, payments, POS queries
-      Medix.Modules.Customers/  customers, customer ledger/payments
+      Medix.Modules.Sales/      sales invoices/returns, payments, delivery orders, POS queries
+      Medix.Modules.Customers/  customers, customer ledger/payments, loyalty points, monthly refills
       Medix.Modules.Treasury/   shifts, cash movements
       Medix.Modules.Reporting/  read-only report queries (Dapper/SQL views allowed)
       Medix.Modules.Sync/       outbox/inbox, push/pull endpoints, sync worker (Edge), node auth
@@ -64,9 +64,10 @@ Implemented so far: `Medix.SharedKernel`, `Medix.Infrastructure`, `Platform`, `I
 Each module project: `Domain/` (entities), `Features/` (one file per use case: request, validator, handler), `Infrastructure/` (DbContext, EF configs, Migrations), `Contracts/` (the only public API for other modules), and `<Module>Module.cs` (DI registration + `Map<Module>Endpoints`). Modules reference only SharedKernel and other modules' `Contracts`.
 
 ## Module dependencies (allowed calls through Contracts)
-- Sales → Catalog (product/unit lookup), Inventory (FEFO pick, post movements), Customers (credit), Treasury (cash movements)
+- Sales → Catalog (product/unit lookup), Inventory (FEFO pick, post movements), Customers (credit, loyalty, refills), Treasury (cash movements), Identity (`IManagerApproval`, `IActivityLog`)
 - Purchasing → Catalog, Inventory (create batch, post movements), Treasury
 - Inventory → Catalog
+- Customers → Catalog (names and units of refill items)
 - Everything → Identity (current user/branch/permissions), Platform (tenant/subscription)
 - Sync → all (generic entity registry), nobody → Sync except via outbox interceptor
 

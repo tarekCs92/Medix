@@ -18,7 +18,8 @@ public sealed record UserDto(
     IReadOnlyList<Guid> RoleIds,
     IReadOnlyList<string> RoleNames,
     IReadOnlyList<Guid> BranchIds,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool HasPin = false);
 
 public sealed record CreateUserRequest(
     string UserName,
@@ -103,7 +104,7 @@ public sealed class ListUsersHandler(IdentityDbContext db)
 
         return new UserDto(
             u.Id, u.UserName, u.FullName, u.Phone, u.IsOwner, u.IsActive,
-            u.DefaultBranchId, roleIds, roleNames, branchIds, u.CreatedAt);
+            u.DefaultBranchId, roleIds, roleNames, branchIds, u.CreatedAt, u.PinHash != null);
     }
 }
 

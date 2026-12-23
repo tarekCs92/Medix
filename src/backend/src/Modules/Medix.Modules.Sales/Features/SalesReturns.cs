@@ -2,6 +2,7 @@ using FluentValidation;
 using Medix.Infrastructure.Persistence;
 using Medix.Modules.Catalog.Contracts;
 using Medix.Modules.Customers.Contracts;
+using Medix.Modules.Customers.Domain;
 using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Inventory.Contracts;
 using Medix.Modules.Sales.Domain;
@@ -30,13 +31,15 @@ public sealed record ReturnableLineDto(
     decimal PaidAmount,
     string? BatchNo,
     DateOnly? ExpiryDate,
-    IReadOnlyList<ReturnUnitDto> Units);
+    IReadOnlyList<ReturnUnitDto> Units,
+    bool IsReturnable = true);
 
 public sealed record ReturnUnitDto(Guid Id, string Name, int Factor);
 
 /// <summary>
 /// What can still be returned from an invoice. <c>PaidAmount</c> on each line is its share of the invoice total
-/// (after discounts and rounding), so the screen can preview the exact refund.
+/// (after discounts and rounding), so the screen can preview the exact refund. <c>UnpaidDelivery</c>: money the courier
+/// has not brought yet; the goods can only be taken off it.
 /// </summary>
 public sealed record ReturnableInvoiceDto(
     Guid InvoiceId,
@@ -49,7 +52,11 @@ public sealed record ReturnableInvoiceDto(
     decimal CustomerBalance,
     decimal RefundedTotal,
     decimal MaxCashRefund,
-    string SuggestedRefundMethod);
+    string SuggestedRefundMethod,
+    decimal UnpaidDelivery = 0m,
+    int DaysSinceSale = 0,
+    int ReturnDays = 0,
+    bool IsLate = false);
 
 public sealed record CreateSalesReturnLineRequest(
     Guid? OriginalLineId,
@@ -68,7 +75,8 @@ public sealed record CreateSalesReturnRequest(
     string RefundMethod,
     string? Reason,
     IReadOnlyList<CreateSalesReturnLineRequest> Lines,
-    Guid? ClientRequestId = null);
+    Guid? ClientRequestId = null,
+    ManagerApprovalInput? Approval = null);
 
 public sealed record SalesReturnListItemDto(
     Guid Id,
@@ -143,8 +151,13 @@ internal sealed record InvoiceRefundState(
     IReadOnlyDictionary<Guid, decimal> PaidByLine,
     decimal CreditPart,
     decimal RefundedInCash,
-    decimal RefundedToAccount)
+    decimal RefundedToAccount,
+    decimal OnDeliveryPart,
+    decimal RefundedOnDelivery)
 {
+    /// <summary>What the courier still has to collect for the goods.</summary>
+    public decimal UnpaidDelivery => Math.Max(0m, OnDeliveryPart - RefundedOnDelivery);
+
     public static async Task<InvoiceRefundState> LoadAsync(SalesDbContext db, SalesInvoice invoice, CancellationToken ct)
     {
         var lineIds = invoice.Lines.Select(l => l.Id).ToList();
@@ -160,9 +173,12 @@ internal sealed record InvoiceRefundState(
             .Select(g => new { Method = g.Key, Total = g.Sum(x => x.Total) })
             .ToListAsync(ct);
 
-        decimal creditPart = await db.Payments.AsNoTracking()
-            .Where(p => p.InvoiceId == invoice.Id && p.Method == PaymentMethods.Credit)
-            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var unpaid = await db.Payments.AsNoTracking()
+            .Where(p => p.InvoiceId == invoice.Id && (p.Method == PaymentMethods.Credit || p.Method == PaymentMethods.OnDelivery))
+            .GroupBy(p => p.Method)
+            .Select(g => new { Method = g.Key, Total = g.Sum(x => x.Amount) })
+            .ToDictionaryAsync(x => x.Method, x => x.Total, ct);
+        decimal Refunded(string method) => refunds.Where(r => r.Method == method).Sum(r => r.Total);
 
         // The invoice total already carries every discount and the rounding; share it over the lines.
         var ordered = invoice.Lines.OrderBy(l => l.LineNo).ThenBy(l => l.Id).ToList();
@@ -171,20 +187,48 @@ internal sealed record InvoiceRefundState(
         return new InvoiceRefundState(
             returned,
             ordered.Select((l, i) => (l.Id, Share: shares[i])).ToDictionary(x => x.Id, x => x.Share),
-            creditPart,
-            refunds.Where(r => r.Method != SalesRefundMethods.Credit).Sum(r => r.Total),
-            refunds.Where(r => r.Method == SalesRefundMethods.Credit).Sum(r => r.Total));
+            unpaid.GetValueOrDefault(PaymentMethods.Credit),
+            Refunded(SalesRefundMethods.Cash) + Refunded(SalesRefundMethods.Card),
+            Refunded(SalesRefundMethods.Credit),
+            unpaid.GetValueOrDefault(PaymentMethods.OnDelivery),
+            Refunded(SalesRefundMethods.OnDelivery));
     }
 
     public decimal MaxCashRefund(decimal invoiceTotal, decimal customerBalance) =>
-        ReturnCalculator.MaxCashRefund(invoiceTotal, CreditPart, RefundedInCash, RefundedToAccount, customerBalance);
+        ReturnCalculator.MaxCashRefund(invoiceTotal - OnDeliveryPart, CreditPart, RefundedInCash, RefundedToAccount, customerBalance);
+
+    /// <summary>
+    /// Points to take back and to give back with this return, by the value of the returned goods. Goods are weighed at
+    /// their price before discounts, because points can cover a whole invoice.
+    /// </summary>
+    public (int Earned, int Redeemed) LoyaltyShare(SalesInvoice invoice, IReadOnlyDictionary<Guid, int> returnedAfter)
+    {
+        decimal before = Fraction(invoice, ReturnedBaseByLine);
+        decimal after = Fraction(invoice, returnedAfter);
+        return (
+            LoyaltyRules.ReturnShare(invoice.LoyaltyPointsEarned, before, after),
+            LoyaltyRules.ReturnShare(invoice.LoyaltyPointsRedeemed, before, after));
+    }
+
+    private static decimal Fraction(SalesInvoice invoice, IReadOnlyDictionary<Guid, int> returned)
+    {
+        if (invoice.Lines.All(l => returned.GetValueOrDefault(l.Id) >= l.QtyBase))
+        {
+            return 1m;
+        }
+
+        decimal all = invoice.Lines.Sum(l => l.UnitPrice * l.QtyBase / l.UnitFactor);
+        return all <= 0m ? 0m : invoice.Lines.Sum(l => l.UnitPrice * returned.GetValueOrDefault(l.Id) / l.UnitFactor) / all;
+    }
 }
 
 public sealed class GetInvoiceReturnableLinesHandler(
     SalesDbContext db,
     ICatalogLookup catalog,
     IInventoryPoster inventory,
-    ICustomerCreditService customers)
+    ICustomerCreditService customers,
+    IBranchDirectory branches,
+    TimeProvider clock)
 {
     public async Task<Result<ReturnableInvoiceDto>> Handle(Guid invoiceId, CancellationToken ct)
     {
@@ -219,16 +263,25 @@ public sealed class GetInvoiceReturnableLinesHandler(
                 l.Id, l.ProductId, p?.NameAr ?? "-", p?.NameEn ?? "-",
                 l.BatchId, l.UnitId, soldUnit?.Name ?? "-", l.UnitFactor,
                 l.QtyBase, returned, ReturnCalculator.CalculateReturnableBase(l.QtyBase, returned),
-                l.UnitPrice, l.UnitCostBase, state.PaidByLine[l.Id], batch?.BatchNo, batch?.ExpiryDate, units);
+                l.UnitPrice, l.UnitCostBase, state.PaidByLine[l.Id], batch?.BatchNo, batch?.ExpiryDate, units,
+                p?.IsReturnable ?? true);
         }).ToList();
 
         decimal balance = customer?.CurrentBalance ?? 0m;
         decimal maxCash = state.MaxCashRefund(invoice.Total, balance);
-        string suggested = state.CreditPart > 0m && balance > 0m ? SalesRefundMethods.Credit : SalesRefundMethods.Cash;
+        string suggested = state.UnpaidDelivery > 0m ? SalesRefundMethods.OnDelivery
+            : state.CreditPart > 0m && balance > 0m ? SalesRefundMethods.Credit
+            : SalesRefundMethods.Cash;
+        var now = clock.GetUtcNow();
+        int returnDays = (await branches.FindByIdAsync(invoice.BranchId, ct))?.Settings.ReturnDays ?? 0;
 
         return new ReturnableInvoiceDto(
             invoice.Id, invoice.Number, invoice.CustomerId, invoice.IssuedAt, invoice.Total, lines,
-            customer?.Name, balance, state.RefundedInCash + state.RefundedToAccount, maxCash, suggested);
+            customer?.Name, balance, state.RefundedInCash + state.RefundedToAccount + state.RefundedOnDelivery, maxCash, suggested,
+            state.UnpaidDelivery,
+            ReturnPolicy.DaysSinceSale(invoice.IssuedAt, now),
+            returnDays,
+            state.UnpaidDelivery <= 0m && ReturnPolicy.IsLate(invoice.IssuedAt, now, returnDays));
     }
 }
 
@@ -239,6 +292,9 @@ public sealed class CreateSalesReturnHandler(
     IInventoryPoster inventory,
     ITreasuryService treasury,
     ICustomerCreditService customerCredit,
+    ILoyaltyService loyalty,
+    IManagerApproval approvals,
+    IActivityLog activity,
     IDocumentNumberGenerator numbers,
     ISharedSqlSession sqlSession,
     ITenantContext context,
@@ -271,11 +327,6 @@ public sealed class CreateSalesReturnHandler(
         }
 
         Guid? originalInvoiceId = request.OriginalInvoiceId is { } oid && oid != Guid.Empty ? oid : null;
-        if (originalInvoiceId is null && !context.HasPermission(Permissions.SalesReturnNoInvoice))
-        {
-            return Error.Forbidden("sales.return_no_invoice_forbidden", "لا تملك صلاحية مرتجع بيع بدون فاتورة");
-        }
-
         var branch = await branches.ResolveBranchAsync(request.BranchId, ct);
         if (branch is null || !branch.IsActive)
         {
@@ -285,6 +336,21 @@ public sealed class CreateSalesReturnHandler(
         if (await FindPostedAsync(request.ClientRequestId, ct) is { } alreadyPosted)
         {
             return await getReturn.Handle(alreadyPosted, ct);
+        }
+
+        var approval = await approvals.VerifyAsync(branch.Id, request.Approval, ct);
+        if (!approval.IsSuccess)
+        {
+            return approval.Error!;
+        }
+
+        // One permission covers every return outside the rules: without an invoice, too late, or an item that must not come back.
+        var approver = approval.Value;
+        bool ownException = context.HasPermission(Permissions.SalesReturnNoInvoice);
+        bool mayMakeException = ownException || approver?.HasPermission(Permissions.SalesReturnNoInvoice) == true;
+        if (originalInvoiceId is null && !mayMakeException)
+        {
+            return Error.Forbidden("sales.return_no_invoice_forbidden", "لا تملك صلاحية مرتجع بيع بدون فاتورة");
         }
 
         var openShift = await treasury.GetOpenShiftAsync(branch.Id, userId, ct);
@@ -310,9 +376,12 @@ public sealed class CreateSalesReturnHandler(
 
         SalesInvoice? invoice = null;
         InvoiceRefundState? state = null;
+        var breaches = new List<string>();
         Result<List<PreparedLine>> prepared;
         if (originalInvoiceId is { } invoiceId)
         {
+            // The courier's money may be coming in right now on another screen.
+            await sqlSession.AcquireLockAsync(SqlLockNames.Invoice(invoiceId), exclusive: true, ct);
             invoice = await db.SalesInvoices.AsNoTracking()
                 .Include(i => i.Lines)
                 .FirstOrDefaultAsync(i => i.Id == invoiceId, ct);
@@ -329,6 +398,16 @@ public sealed class CreateSalesReturnHandler(
             customerId ??= invoice.CustomerId;
             state = await InvoiceRefundState.LoadAsync(db, invoice, ct);
             prepared = PrepareFromInvoice(request, invoice, state);
+
+            // Goods the customer never received are not a customer return: the policy does not apply.
+            if (prepared.IsSuccess && state.UnpaidDelivery <= 0m)
+            {
+                breaches.AddRange(await FindBreachesAsync(prepared.Value!, invoice, branch.Settings, now, ct));
+                if (breaches.Count > 0 && !mayMakeException)
+                {
+                    return Error.Forbidden("sales.return_policy", $"المرتجع ده محتاج موافقة المدير: {string.Join("، ", breaches)}");
+                }
+            }
         }
         else
         {
@@ -342,6 +421,21 @@ public sealed class CreateSalesReturnHandler(
 
         var lines = prepared.Value!;
         decimal total = SalesCalculator.RoundMoney(lines.Sum(p => p.LineTotal));
+
+        bool unpaidDelivery = state?.UnpaidDelivery > 0m;
+        if (unpaidDelivery != (request.RefundMethod == SalesRefundMethods.OnDelivery))
+        {
+            return Error.Conflict(
+                "sales.refund_unpaid_delivery",
+                unpaidDelivery
+                    ? "فلوس الطلب لسه مع المندوب، المرتجع هيتخصم من المبلغ المطلوب تحصيله بس"
+                    : "الفاتورة دي مفيهاش مبلغ لسه مع المندوب، اختار طريقة رد تانية");
+        }
+
+        if (unpaidDelivery && total > state!.UnpaidDelivery)
+        {
+            return Error.Conflict("sales.refund_exceeds_paid", $"المبلغ الباقي مع المندوب {state.UnpaidDelivery:0.00} بس");
+        }
 
         if (request.RefundMethod == SalesRefundMethods.Credit)
         {
@@ -423,6 +517,32 @@ public sealed class CreateSalesReturnHandler(
                 Restock = p.Restock,
             }).ToList(),
         });
+        bool nothingLeft = false;
+        if (invoice is not null)
+        {
+            var returnedAfter = new Dictionary<Guid, int>(state!.ReturnedBaseByLine);
+            foreach (var line in lines)
+            {
+                returnedAfter[line.OriginalLineId!.Value] = returnedAfter.GetValueOrDefault(line.OriginalLineId.Value) + line.QtyBase;
+            }
+
+            nothingLeft = invoice.Lines.All(l => returnedAfter.GetValueOrDefault(l.Id) >= l.QtyBase);
+            if (nothingLeft
+                && await db.DeliveryOrders.FirstOrDefaultAsync(
+                    d => d.InvoiceId == invoice.Id && DeliveryStatus.Open.Contains(d.Status), ct) is { } order)
+            {
+                order.Status = DeliveryStatus.Returned;
+                order.ClosedAt = now;
+            }
+
+            if (invoice.CustomerId is { } owner)
+            {
+                var (earned, redeemed) = state.LoyaltyShare(invoice, returnedAfter);
+                await loyalty.RecordReturnAsync(
+                    new LoyaltyReturnCommand(branch.Id, owner, returnId, number, now, earned, redeemed, total), ct);
+            }
+        }
+
         db.Payments.Add(new SalePayment
         {
             TenantId = tenantId,
@@ -445,7 +565,7 @@ public sealed class CreateSalesReturnHandler(
                 return creditRes.Error!;
             }
         }
-        else if (total > 0m)
+        else if (total > 0m && request.RefundMethod != SalesRefundMethods.OnDelivery)
         {
             await treasury.RecordCashMovementsAsync(
                 [
@@ -463,8 +583,34 @@ public sealed class CreateSalesReturnHandler(
                 ct);
         }
 
+        string action = originalInvoiceId is null ? ActivityActions.SaleReturnNoInvoice
+            : breaches.Count > 0 ? ActivityActions.SaleReturnOutsidePolicy
+            : ActivityActions.SaleReturn;
+        bool exception = action != ActivityActions.SaleReturn;
+        string details = string.Join("، ", breaches
+            .Prepend(invoice is null ? null : $"فاتورة {invoice.Number}")
+            .Append(string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim())
+            .Where(x => x is not null));
+        await activity.RecordAsync(
+            [new ActivityInput(branch.Id, action, total, "sale_return", returnId, number, details, exception && !ownException ? approver?.Id : null)],
+            ct);
+
         await tx.CommitAsync(ct);
         return await getReturn.Handle(returnId, ct);
+    }
+
+    private async Task<IReadOnlyList<string>> FindBreachesAsync(
+        IReadOnlyList<PreparedLine> lines, SalesInvoice invoice, BranchSettings settings, DateTimeOffset now, CancellationToken ct)
+    {
+        var breaches = new List<string>();
+        if (ReturnPolicy.IsLate(invoice.IssuedAt, now, settings.ReturnDays))
+        {
+            breaches.Add($"عدّى {ReturnPolicy.DaysSinceSale(invoice.IssuedAt, now)} يوم والمسموح {settings.ReturnDays}");
+        }
+
+        var products = await catalog.GetProductsByIdsAsync(lines.Select(l => l.ProductId).Distinct().ToList(), ct);
+        breaches.AddRange(products.Values.Where(p => !p.IsReturnable).Select(p => $"{p.NameAr} مبيرجعش"));
+        return breaches;
     }
 
     private static Result<List<PreparedLine>> PrepareFromInvoice(

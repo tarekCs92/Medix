@@ -16,6 +16,8 @@ public sealed class CustomersController(
     GetCustomerStatementHandler getStatement,
     ListCustomerPaymentsHandler listPayments,
     CreateCustomerPaymentHandler createPayment,
+    LoyaltyStatementHandler loyaltyStatement,
+    AdjustLoyaltyHandler adjustLoyalty,
     IUiLocalizer localizer) : Controller
 {
     public async Task<IActionResult> Index(string? search, CancellationToken ct)
@@ -106,6 +108,28 @@ public sealed class CustomersController(
         }
 
         return View(result.Value);
+    }
+
+    public async Task<IActionResult> Loyalty(Guid id, CancellationToken ct)
+    {
+        var result = await loyaltyStatement.Handle(id, ct);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.Error!.Message;
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View(result.Value);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> AdjustLoyalty(Guid id, int points, string? note, CancellationToken ct)
+    {
+        var result = await adjustLoyalty.Handle(id, new AdjustLoyaltyRequest(points, note), ct);
+        TempData[result.IsSuccess ? "Success" : "Error"] = result.IsSuccess
+            ? localizer.Pick("تم تعديل النقاط", "Points updated")
+            : result.Error!.Message;
+        return RedirectToAction(nameof(Loyalty), new { id });
     }
 
     public async Task<IActionResult> Payments(Guid? customerId, int page = 1, CancellationToken ct = default)

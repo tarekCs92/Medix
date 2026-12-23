@@ -103,6 +103,7 @@ $(function () {
             meta.push(t('المباع ', 'Sold ') + M.packs(l.originalQtyBase, soldUnits));
             if (l.returnedQtyBase > 0) meta.push(done ? t('اترجع كله', 'all returned') : t('فاضل ', 'left ') + M.packs(l.remainingQtyBase, soldUnits));
         }
+        if (invoice && l.isReturnable === false) meta.push(t('صنف مبيرجعش', 'non-returnable item'));
         if (l.expiryDate) meta.push(t('صلاحية ', 'exp ') + l.expiryDate.slice(0, 7));
         var $info = $('<div class="min-w-0">').append(
             $('<div class="fw-semibold">').text(nameOf(l)),
@@ -167,10 +168,17 @@ $(function () {
         var sum = total(), picked = lines.some(function (l) { return l.qty > 0; });
         $('#ret-total').text(M.money(sum));
         var hasCustomer = !!(invoice && invoice.customerId);
-        $('[data-method="credit"]').toggleClass('d-none', !hasCustomer);
-        var overCash = !!invoice && method !== 'credit' && sum > invoice.maxCashRefund;
+        // Money still with the courier: nothing to hand back, the return only lowers what they collect.
+        var unpaid = invoice ? invoice.unpaidDelivery : 0;
+        $('[data-method="cod"]').toggleClass('d-none', !(unpaid > 0));
+        $('[data-method="cash"], [data-method="card"]').toggleClass('d-none', unpaid > 0);
+        $('[data-method="credit"]').toggleClass('d-none', !hasCustomer || unpaid > 0);
+        renderPolicy();
+        var overCash = !!invoice && (method === 'cod' ? sum > unpaid : method !== 'credit' && sum > invoice.maxCashRefund);
         var hint = '';
-        if (invoice && invoice.maxCashRefund < invoice.total - invoice.refundedTotal) {
+        if (method === 'cod') {
+            hint = t('المندوب هيحصّل ', 'The courier will collect ') + M.money(unpaid - sum) + t(' بدل ', ' instead of ') + M.money(unpaid);
+        } else if (invoice && invoice.maxCashRefund < invoice.total - invoice.refundedTotal) {
             hint = t('الفاتورة عليها آجل. أقصى مبلغ يترد نقدي: ', 'Part of this invoice is unpaid credit. Most that can be paid out: ') + M.money(invoice.maxCashRefund);
         }
         if (method === 'credit' && invoice) {
@@ -178,6 +186,18 @@ $(function () {
         }
         $('#ret-hint').text(hint).toggleClass('text-danger', overCash).toggleClass('text-secondary', !overCash);
         $('#ret-save').prop('disabled', !picked || overCash || !cfg.hasOpenShift);
+    }
+
+    /** Tells the cashier early that a manager is needed; the server decides when saving. */
+    function renderPolicy() {
+        var reasons = [];
+        if (invoice && !(invoice.unpaidDelivery > 0)) {
+            if (invoice.isLate) reasons.push(t('عدّى ' + invoice.daysSinceSale + ' يوم على البيع والمسموح ' + invoice.returnDays, invoice.daysSinceSale + ' days since the sale, ' + invoice.returnDays + ' allowed'));
+            lines.forEach(function (l) { if (l.qty > 0 && l.isReturnable === false) reasons.push(nameOf(l) + t(' مبيرجعش', ' cannot be returned')); });
+        }
+        var text = reasons.join('، ');
+        if (text && !cfg.makesExceptions) text += cfg.approvers.length ? t('. محتاج موافقة المدير', '. A manager must approve') : t('. مش مسموح', '. Not allowed');
+        $('#ret-policy').toggleClass('d-none', !text).text(text);
     }
 
     $('#ret-all').on('click', function () { lines.forEach(function (l) { if (l.remainingQtyBase > 0) setAll(l); }); render(); });
@@ -228,8 +248,8 @@ $(function () {
     });
 
     // ---------- 3. save ----------
-    function save() {
-        if (submitting || $('#ret-save').prop('disabled') || $('#ret-work').hasClass('d-none')) return;
+    function save(approval) {
+        if ($('.modal.show').length || submitting || $('#ret-save').prop('disabled') || $('#ret-work').hasClass('d-none')) return;
         submitting = true;
         $('#ret-save').prop('disabled', true);
         showError('');
@@ -240,6 +260,7 @@ $(function () {
             refundMethod: method,
             reason: $('#ret-reason').val().trim() || null,
             clientRequestId: requestId,
+            approval: approval || null,
             lines: lines.filter(function (l) { return l.qty > 0; }).map(function (l) {
                 return {
                     originalLineId: invoice ? l.originalLineId : null,
@@ -253,6 +274,7 @@ $(function () {
             $('#ret-done-number').text(res.number);
             $('#ret-done-total').text(M.money(res.total));
             $('#ret-done-label').text(method === 'credit' ? t('اتخصم من حساب العميل', 'Taken off the customer account')
+                : method === 'cod' ? t('اتخصم من المطلوب مع المندوب', 'Taken off what the courier collects')
                 : method === 'card' ? t('رجّع على الكارت', 'Refund to the card') : t('سلّم العميل', 'Hand to the customer'));
             $('#ret-done-exchange').toggleClass('d-none', method !== 'cash' || !cfg.canSell).off('click').on('click', function () {
                 try { sessionStorage.setItem('medix.pos.exchange', JSON.stringify({ number: res.number, amount: res.total })); } catch (e) { }
@@ -266,11 +288,15 @@ $(function () {
             showStep('done');
             $('#ret-done-new').trigger('focus');
         }).fail(function (xhr) {
+            if (M.needsApproval(xhr) && cfg.approvers.length) {
+                M.askApproval(cfg.approvers, M.errorOf(xhr, '')).done(save);
+                return;
+            }
             showError(xhr.status === 0 ? t('السيرفر مش بيرد. دوس حفظ تاني ومش هيتكرر', 'Server not responding. Save again; it will not post twice')
                 : M.errorOf(xhr, t('تعذر حفظ المرتجع', 'Could not save the return')));
         }).always(function () { submitting = false; render(); });
     }
-    $('#ret-save').on('click', save);
+    $('#ret-save').on('click', function () { save(); });
     $('#ret-done-new').on('click', function () { showStep('find'); $('#ret-search').val('').trigger('focus'); find('', false); });
 
     $(document).on('keydown', function (e) {

@@ -223,6 +223,7 @@ public sealed class CancelAdjustmentHandler(InventoryDbContext db)
 
 public sealed class PostAdjustmentHandler(
     InventoryDbContext db,
+    IActivityLog activity,
     ISharedSqlSession sqlSession,
     IBranchDirectory branches,
     IDocumentNumberGenerator numbers,
@@ -323,6 +324,13 @@ public sealed class PostAdjustmentHandler(
         adj.PostedBy = context.UserId;
 
         await db.SaveChangesAsync(ct);
+        await activity.RecordAsync(
+            [
+                new ActivityInput(
+                    adj.BranchId, ActivityActions.StockAdjusted, adj.Lines.Sum(l => l.QtyBase * l.UnitCostBase),
+                    "adjustment", adj.Id, officialNumber, $"{adj.Lines.Count} صنف، السبب: {adj.Reason}"),
+            ],
+            ct);
         await tx.CommitAsync(ct);
 
         return await AdjustmentMapper.ToDetailAsync(db, catalog, adj, ct);

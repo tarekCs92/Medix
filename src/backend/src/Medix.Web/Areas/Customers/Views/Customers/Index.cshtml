@@ -76,6 +76,7 @@
                         </td>
                         <td class="text-end text-nowrap">
                             <a asp-action="Statement" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@L.Pick("كشف حساب", "Statement")</a>
+                            <a asp-action="Loyalty" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary">@L.Pick("النقاط", "Points")</a>
                             <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-sm btn-outline-secondary">@L.Pick("تعديل", "Edit")</a>
                         </td>
                     </tr>

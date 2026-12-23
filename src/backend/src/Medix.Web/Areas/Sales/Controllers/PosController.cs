@@ -30,9 +30,20 @@ public sealed class PosController(
     DrugAlternativesService alternatives,
     CreateCustomerHandler createCustomer,
     AddShortageNoteHandler addShortage,
-    ITenantContext context) : Controller
+    IManagerApproval approvals,
+    IActivityLog activity,
+    ILoyaltyService loyalty,
+    IRefillService refills,
+    ListRefillsHandler listRefills,
+    ListDeliveriesHandler deliveries,
+    ITenantContext context,
+    TimeProvider clock) : Controller
 {
-    public async Task<IActionResult> Index(CancellationToken ct)
+    /// <summary>A medicine this close to its date is dispensed with the rest, so the customer comes once.</summary>
+    internal const int RefillDaysAhead = 7;
+
+    /// <param name="refillCustomer">Opens with this customer's due medicines in the cart.</param>
+    public async Task<IActionResult> Index(Guid? refillCustomer, CancellationToken ct)
     {
         var branch = await branches.ResolveBranchAsync(null, ct);
         var currentShift = await getCurrentShift.Handle(branch?.Id, ct);
@@ -57,6 +68,9 @@ public sealed class PosController(
         ViewBag.CanReturn = context.HasPermission(Permissions.SalesReturn);
         ViewBag.CanAddCustomer = context.HasPermission(Permissions.CustomersManage);
         ViewBag.UserId = context.UserId;
+        ViewBag.Approvers = branch is null ? [] : await approvals.ListApproversAsync(branch.Id, ct);
+        ViewBag.Couriers = await deliveries.RecentCouriersAsync(ct);
+        ViewBag.RefillCustomer = refillCustomer;
         return View();
     }
 
@@ -99,13 +113,79 @@ public sealed class PosController(
         var result = await createCustomer.Handle(
             new CreateCustomerRequest(null, request.Name, request.Phone, null, null, false, null, 0m, null, true), ct);
         return result.IsSuccess
-            ? Json(new { result.Value!.Id, result.Value.Name, result.Value.Phone, allowCredit = false, currentBalance = 0m })
+            ? Json(new
+            {
+                result.Value!.Id, result.Value.Name, result.Value.Phone, allowCredit = false, currentBalance = 0m,
+                points = 0, dueRefills = 0,
+            })
             : BadRequest(new { code = result.Error!.Code, error = result.Error.Message });
     }
 
     [HttpGet]
     public async Task<IActionResult> SearchCustomers(string? q, int limit = 15, CancellationToken ct = default) =>
-        Json(await customers.QuickSearchAsync(q, limit, ct));
+        Json(await WithPointsAndRefillsAsync(await customers.QuickSearchAsync(q, limit, ct), ct));
+
+    private async Task<IReadOnlyList<object>> WithPointsAndRefillsAsync(
+        IReadOnlyCollection<CustomerCreditSummary> found, CancellationToken ct)
+    {
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        if (branch is null || found.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = found.Select(c => c.Id).ToList();
+        var points = await loyalty.GetBalancesAsync(branch.Id, ids, ct);
+        var due = await refills.CountDueAsync(branch.Id, ids, CairoTime.Today(clock.GetUtcNow()).AddDays(RefillDaysAhead), ct);
+        return found.Select(c => (object)new
+        {
+            c.Id, c.Code, c.Name, c.Phone, c.Address, c.AllowCredit, c.CreditLimit, c.CurrentBalance,
+            Points = points.GetValueOrDefault(c.Id),
+            DueRefills = due.GetValueOrDefault(c.Id),
+        }).ToList();
+    }
+
+    /// <summary>The customer with the medicines due now, or the whole list when nothing is due yet.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Refill(Guid id, CancellationToken ct)
+    {
+        var list = await listRefills.ForCustomerAsync(id, ct);
+        var summary = await customers.GetByIdsAsync([id], ct);
+        if (!list.IsSuccess || summary.Count == 0)
+        {
+            return NotFound(new { error = "العميل غير موجود" });
+        }
+
+        var dueBy = CairoTime.Today(clock.GetUtcNow()).AddDays(RefillDaysAhead);
+        var due = list.Value!.Items.Where(i => i.NextDueOn <= dueBy).ToList();
+        return Json(new
+        {
+            customer = (await WithPointsAndRefillsAsync(summary.Values.ToList(), ct)).FirstOrDefault(),
+            items = (due.Count > 0 ? due : list.Value.Items).Select(i => new { i.ProductId, i.UnitId, i.Qty, i.ProductNameAr, i.ProductNameEn }),
+        });
+    }
+
+    /// <summary>Where this customer or phone got the last delivery, to fill the form.</summary>
+    [HttpGet]
+    public async Task<IActionResult> LastDelivery(Guid? customerId, string? phone, CancellationToken ct) =>
+        Json(await deliveries.LastForAsync(customerId, phone, ct));
+
+    /// <summary>The cashier emptied a cart that was already scanned (or took it back): only the owner's log needs it.</summary>
+    [HttpPost]
+    public async Task<IActionResult> LogCart([FromBody] CartActivityRequest request, CancellationToken ct)
+    {
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        if (branch is not null && request is not null)
+        {
+            await activity.RecordAsync(
+                [new ActivityInput(
+                    branch.Id, request.Restored ? ActivityActions.CartRestored : ActivityActions.CartCleared,
+                    Math.Clamp(request.Amount, 0m, 10_000_000m), Details: request.Items)],
+                ct);
+        }
+
+        return NoContent();
+    }
 
     [HttpGet]
     public async Task<IActionResult> Alternatives(string? q, Guid? productId, bool includeOnline = true, CancellationToken ct = default) =>
@@ -205,9 +285,17 @@ public sealed class PosController(
         var dispatch = await printDispatcher.DispatchOpenDrawerAsync(
             tid, branch?.Id, request.TerminalName, request.PrinterName, ct);
 
-        return dispatch.IsSuccess
-            ? NoContent()
-            : StatusCode(StatusCodes.Status404NotFound, new { error = dispatch.Error!.Message });
+        if (!dispatch.IsSuccess)
+        {
+            return StatusCode(StatusCodes.Status404NotFound, new { error = dispatch.Error!.Message });
+        }
+
+        if (branch is not null)
+        {
+            await activity.RecordAsync([new ActivityInput(branch.Id, ActivityActions.DrawerOpened, Details: request.TerminalName)], ct);
+        }
+
+        return NoContent();
     }
 
     [HttpGet]
@@ -236,5 +324,7 @@ public sealed class PosController(
 }
 
 public sealed record QuickCustomerRequest(string Name, string? Phone);
+
+public sealed record CartActivityRequest(bool Restored, decimal Amount, string? Items);
 
 public sealed record PrintInvoiceToAgentRequest(Guid InvoiceId, string TerminalName, string? PrinterName);

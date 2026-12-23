@@ -86,6 +86,10 @@ public sealed class SyncApplier(
             SyncMessageTypes.CustomersCustomerLedgerInserted => await ApplyCustomerLedgerAsync(SyncJson.Deserialize<CustomerLedgerPayload>(payloadJson), ct),
 
             SyncMessageTypes.SalesInvoicePosted => await ApplySalesInvoiceAsync(SyncJson.Deserialize<SalesInvoicePayload>(payloadJson), ct),
+            SyncMessageTypes.CustomersLoyaltyLedgerInserted => await ApplyLoyaltyAsync(SyncJson.Deserialize<LoyaltyLedgerPayload>(payloadJson), ct),
+            SyncMessageTypes.CustomersRefillUpserted => await ApplyRefillAsync(SyncJson.Deserialize<CustomerRefillPayload>(payloadJson), ct),
+            SyncMessageTypes.IdentityActivityInserted => await ApplyActivityAsync(SyncJson.Deserialize<ActivityPayload>(payloadJson), ct),
+            SyncMessageTypes.SalesDeliveryOrderUpserted => await ApplyDeliveryOrderAsync(SyncJson.Deserialize<DeliveryOrderPayload>(payloadJson), ct),
             SyncMessageTypes.SalesReturnPosted => await ApplySalesReturnAsync(SyncJson.Deserialize<SalesReturnPayload>(payloadJson), ct),
 
             _ => throw new InvalidOperationException($"Unsupported sync message type '{type}'."),
@@ -386,11 +390,12 @@ public sealed class SyncApplier(
         existing.FullName = p.FullName;
         existing.Phone = p.Phone;
         existing.PasswordHash = p.PasswordHash;
+        existing.PinHash = p.PinHash;
         existing.SecurityStamp = p.SecurityStamp;
         existing.IsOwner = p.IsOwner;
         existing.IsActive = p.IsActive;
         existing.DefaultBranchId = p.DefaultBranchId;
-        // Preserve local FailedLogins / LockoutEnd.
+        // Preserve local FailedLogins / LockoutEnd / PinFailures / PinLockoutEnd.
         existing.CreatedAt = p.CreatedAt;
         existing.CreatedBy = p.CreatedBy;
         existing.UpdatedAt = p.UpdatedAt;
@@ -413,6 +418,36 @@ public sealed class SyncApplier(
 
         await identityDb.SaveChangesAsync(ct);
         return new(true, false, conflict);
+    }
+
+    private async Task<SyncApplyResult> ApplyActivityAsync(ActivityPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(identityDb, ct);
+        if (await identityDb.ActivityLog.IgnoreQueryFilters().AnyAsync(x => x.Id == p.Id, ct))
+        {
+            return new(false, false, false);
+        }
+
+        identityDb.ActivityLog.Add(new ActivityEntry
+        {
+            Id = p.Id,
+            TenantId = p.TenantId,
+            BranchId = p.BranchId,
+            Action = p.Action,
+            OccurredAt = p.OccurredAt,
+            UserId = p.UserId,
+            ApprovedBy = p.ApprovedBy,
+            Amount = p.Amount,
+            DocType = p.DocType,
+            DocId = p.DocId,
+            DocNumber = p.DocNumber,
+            Details = p.Details,
+            CreatedAt = p.CreatedAt,
+            CreatedBy = p.CreatedBy,
+            OriginNodeId = p.OriginNodeId,
+        });
+        await identityDb.SaveChangesAsync(ct);
+        return new(true, false, false);
     }
 
     // --- Catalog (shared) ---
@@ -522,6 +557,7 @@ public sealed class SyncApplier(
         existing.CategoryId = p.CategoryId;
         existing.ProductType = p.ProductType;
         existing.RequiresPrescription = p.RequiresPrescription;
+        existing.IsReturnable = p.IsReturnable;
         existing.TrackExpiry = p.TrackExpiry;
         existing.TaxRate = p.TaxRate;
         existing.PriceUnitId = p.PriceUnitId;
@@ -1341,7 +1377,105 @@ public sealed class SyncApplier(
         return new(true, false, false);
     }
 
+    private async Task<SyncApplyResult> ApplyLoyaltyAsync(LoyaltyLedgerPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(customersDb, ct);
+        if (await customersDb.LoyaltyLedger.IgnoreQueryFilters().AnyAsync(x => x.Id == p.Id, ct))
+        {
+            return new(false, false, false);
+        }
+
+        customersDb.LoyaltyLedger.Add(new LoyaltyEntry
+        {
+            Id = p.Id,
+            TenantId = p.TenantId,
+            BranchId = p.BranchId,
+            CustomerId = p.CustomerId,
+            EntryType = p.EntryType,
+            Points = p.Points,
+            Amount = p.Amount,
+            DocType = p.DocType,
+            DocId = p.DocId,
+            OccurredAt = p.OccurredAt,
+            Note = p.Note,
+            CreatedAt = p.CreatedAt,
+            CreatedBy = p.CreatedBy,
+            OriginNodeId = p.OriginNodeId,
+        });
+        await customersDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
+
+    private async Task<SyncApplyResult> ApplyRefillAsync(CustomerRefillPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(customersDb, ct);
+        var existing = await customersDb.Refills.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == p.Id, ct);
+        if (existing is null)
+        {
+            existing = new CustomerRefill { Id = p.Id, TenantId = p.TenantId, BranchId = p.BranchId };
+            customersDb.Refills.Add(existing);
+        }
+
+        existing.CustomerId = p.CustomerId;
+        existing.ProductId = p.ProductId;
+        existing.UnitId = p.UnitId;
+        existing.UnitFactor = p.UnitFactor;
+        existing.Qty = p.Qty;
+        existing.QtyBase = p.QtyBase;
+        existing.IntervalDays = p.IntervalDays;
+        existing.NextDueOn = p.NextDueOn;
+        existing.LastDispensedAt = p.LastDispensedAt;
+        existing.LastRemindedAt = p.LastRemindedAt;
+        existing.Note = p.Note;
+        existing.CreatedAt = p.CreatedAt;
+        existing.CreatedBy = p.CreatedBy;
+        existing.UpdatedAt = p.UpdatedAt;
+        existing.UpdatedBy = p.UpdatedBy;
+        existing.IsDeleted = p.IsDeleted;
+        existing.OriginNodeId = p.OriginNodeId;
+
+        await customersDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
+
     // --- Sales ---
+
+    private async Task<SyncApplyResult> ApplyDeliveryOrderAsync(DeliveryOrderPayload p, CancellationToken ct)
+    {
+        await sqlSession.EnlistAsync(salesDb, ct);
+        var existing = await salesDb.DeliveryOrders.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == p.Id, ct);
+        if (existing is null)
+        {
+            existing = new DeliveryOrder
+            {
+                Id = p.Id, TenantId = p.TenantId, BranchId = p.BranchId, InvoiceId = p.InvoiceId, Phone = p.Phone, Address = p.Address,
+            };
+            salesDb.DeliveryOrders.Add(existing);
+        }
+
+        existing.CustomerId = p.CustomerId;
+        existing.ContactName = p.ContactName;
+        existing.Phone = p.Phone;
+        existing.Address = p.Address;
+        existing.CourierName = p.CourierName;
+        existing.DeliveryFee = p.DeliveryFee;
+        existing.Status = p.Status;
+        existing.Notes = p.Notes;
+        existing.DispatchedAt = p.DispatchedAt;
+        existing.ClosedAt = p.ClosedAt;
+        existing.CollectedMethod = p.CollectedMethod;
+        existing.CollectedAmount = p.CollectedAmount;
+        existing.CollectedShiftId = p.CollectedShiftId;
+        existing.CreatedAt = p.CreatedAt;
+        existing.CreatedBy = p.CreatedBy;
+        existing.UpdatedAt = p.UpdatedAt;
+        existing.UpdatedBy = p.UpdatedBy;
+        existing.IsDeleted = p.IsDeleted;
+        existing.OriginNodeId = p.OriginNodeId;
+
+        await salesDb.SaveChangesAsync(ct);
+        return new(true, false, false);
+    }
 
     private async Task<SyncApplyResult> ApplySalesInvoiceAsync(SalesInvoicePayload p, CancellationToken ct)
     {
@@ -1374,6 +1508,9 @@ public sealed class SyncApplier(
         existing.Notes = p.Notes;
         existing.PrintedCount = p.PrintedCount;
         existing.EReceiptUuid = p.EReceiptUuid;
+        existing.LoyaltyPointsEarned = p.LoyaltyPointsEarned;
+        existing.LoyaltyPointsRedeemed = p.LoyaltyPointsRedeemed;
+        existing.LoyaltyDiscount = p.LoyaltyDiscount;
         existing.CreatedAt = p.CreatedAt;
         existing.CreatedBy = p.CreatedBy;
         existing.UpdatedAt = p.UpdatedAt;

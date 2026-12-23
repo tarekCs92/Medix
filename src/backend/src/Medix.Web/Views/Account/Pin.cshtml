@@ -1,0 +1,20 @@
+@{
+    ViewData["Title"] = L.Pick("رقم PIN للموافقة", "Approval PIN");
+}
+<div class="card card-outline card-primary" style="max-width: 420px;">
+    <form asp-area="" asp-controller="Account" asp-action="Pin" method="post">
+        <div class="card-body">
+            <p class="text-secondary small">
+                @L.Pick("بتكتبه على شاشة الكاشير علشان توافق على خصم أو تعديل سعر أو مرتجع. الموافقة بتتسجل باسمك، فمتديهوش لحد.",
+                        "Type it on a cashier's screen to approve a discount, a price change, or a return. Approvals are logged under your name, so keep it to yourself.")
+            </p>
+            <label class="form-label" for="pin">@L.Pick("الرقم الجديد (4 لـ 6 أرقام)", "New PIN (4 to 6 digits)")</label>
+            <input type="password" id="pin" name="pin" class="form-control mb-2" dir="ltr" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required />
+            <label class="form-label" for="confirm">@L.Pick("اكتبه تاني", "Repeat it")</label>
+            <input type="password" id="confirm" name="confirm" class="form-control" dir="ltr" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required />
+        </div>
+        <div class="card-footer">
+            <button type="submit" class="btn btn-primary">@L.Pick("حفظ", "Save")</button>
+        </div>
+    </form>
+</div>

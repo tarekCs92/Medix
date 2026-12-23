@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Medix.Infrastructure\Medix.Infrastructure.csproj" />
     <ProjectReference Include="..\Medix.Modules.Identity\Medix.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Medix.Modules.Catalog\Medix.Modules.Catalog.csproj" />
     <ProjectReference Include="..\Medix.Modules.Treasury\Medix.Modules.Treasury.csproj" />
   </ItemGroup>
   <ItemGroup>

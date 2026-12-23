@@ -1,4 +1,7 @@
+using Medix.Modules.Customers.Contracts;
+using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Identity.Features;
+using Medix.Modules.Sales.Features;
 using Medix.SharedKernel;
 using Medix.Web.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -13,12 +16,18 @@ public sealed record HomeDashboardViewModel(
     UserProfile Profile,
     DashboardSummaryDto Summary,
     string? BranchQrUrl,
-    string? BranchQrSvg);
+    string? BranchQrSvg,
+    int DueRefills,
+    int OpenDeliveries);
 
 [Authorize]
 public sealed class HomeController(
     MeHandler me,
     DashboardService dashboard,
+    IBranchDirectory branches,
+    IRefillService refills,
+    ListDeliveriesHandler deliveries,
+    TimeProvider clock,
     IOptions<MedixOptions> medixOptions) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -44,6 +53,14 @@ public sealed class HomeController(
             qrSvg = QrCodeSvgGenerator.RenderSvg(qrUrl, quietZone: 3, cssClass: "medix-qr-svg");
         }
 
-        return View(new HomeDashboardViewModel(profile, summary, qrUrl, qrSvg));
+        int dueRefills = 0;
+        int openDeliveries = 0;
+        if (summary.CanSalesSell && await branches.ResolveBranchAsync(null, ct) is { } branch)
+        {
+            dueRefills = await refills.CountDueCustomersAsync(branch.Id, CairoTime.Today(clock.GetUtcNow()), ct);
+            openDeliveries = await deliveries.CountOpenAsync(branch.Id, ct);
+        }
+
+        return View(new HomeDashboardViewModel(profile, summary, qrUrl, qrSvg, dueRefills, openDeliveries));
     }
 }

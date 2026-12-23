@@ -39,4 +39,20 @@ public sealed record ReceiptDto(
     string? ReceiptHeader,
     string? ReceiptFooter,
     string? Notes,
-    int PrintedCount);
+    int PrintedCount,
+    string? CustomerName = null,
+    int LoyaltyPointsEarned = 0,
+    int LoyaltyPointsRedeemed = 0,
+    decimal LoyaltyDiscount = 0m,
+    int? LoyaltyBalance = null,
+    ReceiptDeliveryDto? Delivery = null);
+
+/// <summary>Address block of a delivery receipt. <c>AmountToCollect</c>: goods still unpaid plus the fee.</summary>
+public sealed record ReceiptDeliveryDto(
+    string? ContactName,
+    string Phone,
+    string Address,
+    decimal Fee,
+    decimal AmountToCollect,
+    string? CourierName,
+    string? Notes);

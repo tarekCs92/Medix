@@ -1,0 +1,60 @@
+@model LoyaltyStatementDto
+@{
+    ViewData["Title"] = L.Pick($"نقاط {Model.CustomerName}", $"Points: {Model.CustomerName}");
+    string TypeLabel(string t) => t switch
+    {
+        LoyaltyEntryTypes.Earn => L.Pick("كسب من فاتورة", "Earned"),
+        LoyaltyEntryTypes.Redeem => L.Pick("استبدال", "Redeemed"),
+        LoyaltyEntryTypes.Adjust => L.Pick("تعديل يدوي", "Adjusted"),
+        _ => L.Pick("مرتجع", "Return"),
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm"><i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للعملاء", "Back")</a>
+    <bdi class="text-secondary">@Model.Phone</bdi>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card card-body h-100">
+            <div class="small text-secondary">@L.Pick("رصيد النقاط", "Points balance")</div>
+            <div class="fs-3 fw-bold">@Model.Balance</div>
+            <div class="small text-secondary">@L.Pick("قيمتها", "Worth") @Model.BalanceValue.ToString("0.00") @L.Pick("ج.م", "EGP")</div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <form asp-action="AdjustLoyalty" asp-route-id="@Model.CustomerId" method="post" class="card card-body h-100">
+            <div class="fw-semibold mb-2">@L.Pick("تعديل يدوي (بيظهر في سجل النشاط)", "Manual change (shows in the activity log)")</div>
+            <div class="row g-2">
+                <div class="col-sm-3"><input type="number" step="1" name="points" required class="form-control" placeholder="@L.Pick("مثال: 50 أو -20", "e.g. 50 or -20")" aria-label="@L.Pick("عدد النقاط", "Points")" /></div>
+                <div class="col-sm-6"><input type="text" name="note" required maxlength="200" class="form-control" placeholder="@L.Pick("السبب", "Reason")" aria-label="@L.Pick("السبب", "Reason")" /></div>
+                <div class="col-sm-3"><button type="submit" class="btn btn-primary w-100">@L.Pick("حفظ", "Save")</button></div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body table-responsive p-0">
+        <table class="table table-striped align-middle mb-0">
+            <thead><tr><th>@L.Pick("التاريخ", "Date")</th><th>@L.Pick("النوع", "Type")</th><th>@L.Pick("النقاط", "Points")</th><th>@L.Pick("الرصيد", "Balance")</th><th>@L.Pick("البيان", "Note")</th></tr></thead>
+            <tbody>
+                @if (Model.Entries.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-secondary py-4">@L.Pick("مفيش حركات نقاط.", "No points yet.")</td></tr>
+                }
+                @foreach (var e in Model.Entries)
+                {
+                    <tr>
+                        <td class="small">@CairoTime.ToCairo(e.OccurredAt).ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@TypeLabel(e.EntryType)</td>
+                        <td class="fw-semibold @(e.Points < 0 ? "text-danger" : "text-success")"><bdi>@e.Points.ToString("+0;-0")</bdi></td>
+                        <td class="fw-bold">@e.RunningBalance</td>
+                        <td><bdi>@e.Note</bdi></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

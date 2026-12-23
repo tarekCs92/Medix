@@ -21,6 +21,14 @@ public static class CustomersModule
         services.AddModuleDbContext<CustomersDbContext>(configuration, CustomersDbContext.SchemaName, order: 58);
         services.AddScoped<ICustomerCreditService, CustomerCreditService>();
 
+        services.AddScoped<ILoyaltyService, LoyaltyService>();
+        services.AddScoped<IRefillService, RefillService>();
+
+        services.AddScoped<LoyaltyStatementHandler>();
+        services.AddScoped<AdjustLoyaltyHandler>();
+        services.AddScoped<ListRefillsHandler>();
+        services.AddScoped<SaveRefillsHandler>();
+        services.AddScoped<MarkRemindedHandler>();
         services.AddScoped<ListCustomersHandler>();
         services.AddScoped<GetCustomerHandler>();
         services.AddScoped<CreateCustomerHandler>();
@@ -43,7 +51,27 @@ public static class CustomersModule
             .RequirePermission(Permissions.SalesSell)
             .WithName("SearchCustomers");
 
+        var refills = group.MapGroup("").RequirePermission(Permissions.SalesSell);
+        refills.MapGet("/refills/due", async (DateOnly? dueBy, ListRefillsHandler handler, TimeProvider clock, CancellationToken ct) =>
+                TypedResults.Ok(await handler.DueAsync(dueBy ?? CairoTime.Today(clock.GetUtcNow()), ct)))
+            .WithName("ListDueRefills");
+        refills.MapGet("/{id:guid}/refills", async (Guid id, ListRefillsHandler handler, CancellationToken ct) =>
+                (await handler.ForCustomerAsync(id, ct)).ToHttpResult())
+            .WithName("GetCustomerRefills");
+        refills.MapPut("/{id:guid}/refills", async (Guid id, SaveRefillsRequest request, SaveRefillsHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToNoContentResult())
+            .WithName("SaveCustomerRefills");
+        refills.MapPost("/{id:guid}/refills/reminded", async (Guid id, DateOnly? dueBy, MarkRemindedHandler handler, TimeProvider clock, CancellationToken ct) =>
+                (await handler.Handle(id, dueBy ?? CairoTime.Today(clock.GetUtcNow()), ct)).ToNoContentResult())
+            .WithName("MarkRefillReminded");
+
         var manage = group.MapGroup("").RequirePermission(Permissions.CustomersManage);
+        manage.MapGet("/{id:guid}/loyalty", async (Guid id, LoyaltyStatementHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, ct)).ToHttpResult())
+            .WithName("GetLoyaltyStatement");
+        manage.MapPost("/{id:guid}/loyalty", async (Guid id, AdjustLoyaltyRequest request, AdjustLoyaltyHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToNoContentResult())
+            .WithName("AdjustLoyalty");
         manage.MapGet("/", async (string? search, bool? activeOnly, ListCustomersHandler handler, CancellationToken ct) =>
                 TypedResults.Ok(await handler.Handle(search, activeOnly, ct)))
             .WithName("ListCustomers");

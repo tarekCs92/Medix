@@ -27,7 +27,8 @@ public sealed record ProductCatalogInfo(
     string? GenericName = null,
     string? TherapeuticClass = null,
     int AlternativeSearchCount = 0,
-    DateTimeOffset? LastAlternativeSearchedAt = null);
+    DateTimeOffset? LastAlternativeSearchedAt = null,
+    bool IsReturnable = true);
 
 public sealed record ProductQuickPickDto(
     Guid Id,

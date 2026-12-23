@@ -63,6 +63,10 @@
         {
             <tr><td>@L.Pick("الكاشير:", "Cashier:")</td><td class="num">@Model.CashierName</td></tr>
         }
+        @if (!string.IsNullOrWhiteSpace(Model.CustomerName))
+        {
+            <tr><td>@L.Pick("العميل:", "Customer:")</td><td class="num">@Model.CustomerName</td></tr>
+        }
     </table>
 
     <div class="divider"></div>
@@ -100,6 +104,10 @@
         {
             <tr><td>@L.Pick("الخصم:", "Discount:")</td><td class="num">-@Model.DiscountTotal.ToString("0.00")</td></tr>
         }
+        @if (Model.LoyaltyDiscount > 0)
+        {
+            <tr class="muted"><td>@L.Pick($"منه استبدال {Model.LoyaltyPointsRedeemed} نقطة", $"incl. {Model.LoyaltyPointsRedeemed} points")</td><td class="num">-@Model.LoyaltyDiscount.ToString("0.00")</td></tr>
+        }
         @if (Model.TaxTotal > 0)
         {
             <tr><td>@L.Pick("الضريبة:", "Tax:")</td><td class="num">@Model.TaxTotal.ToString("0.00")</td></tr>
@@ -115,7 +123,7 @@
         @foreach (var p in Model.Payments)
         {
             <tr>
-                <td>@(p.Method switch { "cash" => L.Pick("كاش", "Cash"), "card" => L.Pick("فيزا", "Card"), "wallet" => L.Pick("محفظة", "Wallet"), "credit" => L.Pick("آجل", "Credit"), _ => p.Method })</td>
+                <td>@SalesLabels.PaymentMethod(L, p.Method)</td>
                 <td class="num">@p.Amount.ToString("0.00")</td>
             </tr>
         }
@@ -124,6 +132,26 @@
             <tr><td>@L.Pick("الباقي:", "Change:")</td><td class="num">@Model.ChangeDue.ToString("0.00")</td></tr>
         }
     </table>
+
+    @if (Model.Delivery is { } delivery)
+    {
+        <div class="divider"></div>
+        <div><strong>@L.Pick("توصيل:", "Delivery:")</strong> @delivery.ContactName <bdi>@delivery.Phone</bdi></div>
+        <div>@delivery.Address</div>
+        @if (delivery.Notes is not null) { <div class="muted">@delivery.Notes</div> }
+        <table>
+            @if (delivery.Fee > 0) { <tr><td>@L.Pick("رسوم التوصيل:", "Delivery fee:")</td><td class="num">@delivery.Fee.ToString("0.00")</td></tr> }
+            @if (delivery.AmountToCollect > 0) { <tr class="total-row"><td>@L.Pick("المطلوب من العميل:", "To collect:")</td><td class="num">@delivery.AmountToCollect.ToString("0.00")</td></tr> }
+        </table>
+    }
+    @if (Model.LoyaltyPointsEarned > 0 || Model.LoyaltyBalance > 0)
+    {
+        <div class="divider"></div>
+        <div class="center">
+            @if (Model.LoyaltyPointsEarned > 0) { <span>@L.Pick($"كسبت {Model.LoyaltyPointsEarned} نقطة.", $"You earned {Model.LoyaltyPointsEarned} points.")</span> }
+            @if (Model.LoyaltyBalance is { } balance) { <span>@L.Pick($"رصيدك {balance} نقطة", $"Balance: {balance} points")</span> }
+        </div>
+    }
 
     <div class="divider"></div>
     <div class="center muted">

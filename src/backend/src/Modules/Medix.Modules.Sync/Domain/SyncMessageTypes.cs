@@ -38,12 +38,16 @@ public static class SyncMessageTypes
     public const string CustomersPaymentUpserted = "customers.customer_payment.upserted";
     public const string SalesInvoicePosted = "sales.invoice.posted";
     public const string SalesReturnPosted = "sales.return.posted";
+    public const string SalesDeliveryOrderUpserted = "sales.delivery_order.upserted";
+    public const string CustomersRefillUpserted = "customers.customer_refill.upserted";
 
     // Ledger stream (Edge -> Cloud, insert-only)
     public const string InventoryStockMovementInserted = "inventory.stock_movement.inserted";
     public const string PurchasingSupplierLedgerInserted = "purchasing.supplier_ledger.inserted";
     public const string TreasuryCashMovementInserted = "treasury.cash_movement.inserted";
     public const string CustomersCustomerLedgerInserted = "customers.customer_ledger.inserted";
+    public const string CustomersLoyaltyLedgerInserted = "customers.loyalty_ledger.inserted";
+    public const string IdentityActivityInserted = "identity.activity_log.inserted";
 
     public static string GetSyncClass(string type) => type switch
     {
@@ -54,7 +58,8 @@ public static class SyncMessageTypes
             or PurchasingSupplierUpserted or CustomersCustomerUpserted => SyncClass.Shared,
 
         InventoryStockMovementInserted or PurchasingSupplierLedgerInserted
-            or TreasuryCashMovementInserted or CustomersCustomerLedgerInserted => SyncClass.Ledger,
+            or TreasuryCashMovementInserted or CustomersCustomerLedgerInserted
+            or CustomersLoyaltyLedgerInserted or IdentityActivityInserted => SyncClass.Ledger,
 
         _ => SyncClass.Branch,
     };
@@ -84,6 +89,10 @@ public static class SyncMessageTypes
         CustomersPaymentUpserted => "customers.customer_payments",
         SalesInvoicePosted => "sales.sales_invoices",
         SalesReturnPosted => "sales.sales_returns",
+        SalesDeliveryOrderUpserted => "sales.delivery_orders",
+        CustomersRefillUpserted => "customers.customer_refills",
+        CustomersLoyaltyLedgerInserted => "customers.loyalty_ledger",
+        IdentityActivityInserted => "identity.activity_log",
         InventoryStockMovementInserted => "inventory.stock_movements",
         PurchasingSupplierLedgerInserted => "purchasing.supplier_ledger",
         TreasuryCashMovementInserted => "treasury.cash_movements",

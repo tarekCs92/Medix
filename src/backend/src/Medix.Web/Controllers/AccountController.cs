@@ -15,6 +15,8 @@ namespace Medix.Web.Controllers;
 [Route("account")]
 public sealed class AccountController(
     SignInHandler signIn,
+    SetPinHandler setPin,
+    MeHandler me,
     IOptions<MedixOptions> options,
     IEdgeRuntimeState edgeState,
     IUiLocalizer localizer) : Controller
@@ -107,6 +109,34 @@ public sealed class AccountController(
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction(nameof(Login));
+    }
+
+    /// <summary>The user's own approval PIN, so nobody else has to know it.</summary>
+    [HttpGet("pin")]
+    [Authorize]
+    public IActionResult Pin() => View();
+
+    [HttpPost("pin")]
+    [Authorize]
+    public async Task<IActionResult> Pin(string? pin, string? confirm, CancellationToken ct)
+    {
+        var profile = await me.Handle(ct);
+        if (!profile.IsSuccess)
+        {
+            return RedirectToAction(nameof(Login));
+        }
+
+        if (string.IsNullOrWhiteSpace(pin) || pin != confirm)
+        {
+            TempData["Error"] = localizer.Pick("الرقمين مش زي بعض", "The two PINs do not match");
+            return RedirectToAction(nameof(Pin));
+        }
+
+        var result = await setPin.Handle(profile.Value!.Id, new SetPinRequest(pin), ct);
+        TempData[result.IsSuccess ? "Success" : "Error"] = result.IsSuccess
+            ? localizer.Pick("تم حفظ رقم الـ PIN", "PIN saved")
+            : result.Error!.Message;
+        return RedirectToAction(nameof(Pin));
     }
 
     [HttpGet("denied")]

@@ -332,6 +332,216 @@ namespace Medix.Modules.Customers.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Medix.Modules.Customers.Domain.CustomerRefill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("customer_id");
+
+                    b.Property<int>("IntervalDays")
+                        .HasColumnType("int")
+                        .HasColumnName("interval_days");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<DateTimeOffset?>("LastDispensedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_dispensed_at");
+
+                    b.Property<DateTimeOffset?>("LastRemindedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("last_reminded_at");
+
+                    b.Property<DateOnly>("NextDueOn")
+                        .HasColumnType("date")
+                        .HasColumnName("next_due_on");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("note")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Qty")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasColumnName("qty");
+
+                    b.Property<int>("QtyBase")
+                        .HasColumnType("int")
+                        .HasColumnName("qty_base");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("UnitFactor")
+                        .HasColumnType("int")
+                        .HasColumnName("unit_factor");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_refills");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_customer_refills_customer_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_customer_refills_tenant_id");
+
+                    b.HasIndex("BranchId", "NextDueOn")
+                        .HasDatabaseName("ix_customer_refills_branch_id_next_due_on");
+
+                    b.HasIndex("BranchId", "CustomerId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_refills_branch_id_customer_id_product_id")
+                        .HasFilter("is_deleted = 0");
+
+                    b.ToTable("customer_refills", "customers");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Customers.Domain.LoyaltyEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("DocId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("doc_id");
+
+                    b.Property<string>("DocType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("doc_type")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasColumnName("entry_type")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("note")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("int")
+                        .HasColumnName("points");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_loyalty_ledger");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_loyalty_ledger_tenant_id");
+
+                    b.HasIndex("DocType", "DocId")
+                        .HasDatabaseName("ix_loyalty_ledger_doc_type_doc_id");
+
+                    b.HasIndex("CustomerId", "BranchId", "OccurredAt")
+                        .HasDatabaseName("ix_loyalty_ledger_customer_id_branch_id_occurred_at");
+
+                    b.ToTable("loyalty_ledger", "customers", t =>
+                        {
+                            t.HasCheckConstraint("ck_loyalty_ledger_entry_type", "entry_type IN ('earn', 'redeem', 'return_reverse', 'redeem_refund', 'adjust')");
+                        });
+                });
+
             modelBuilder.Entity("Medix.Modules.Customers.Domain.CustomerLedgerEntry", b =>
                 {
                     b.HasOne("Medix.Modules.Customers.Domain.Customer", null)
@@ -350,6 +560,26 @@ namespace Medix.Modules.Customers.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("fk_customer_payments_customers_customer_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Customers.Domain.CustomerRefill", b =>
+                {
+                    b.HasOne("Medix.Modules.Customers.Domain.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_refills_customers_customer_id");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Customers.Domain.LoyaltyEntry", b =>
+                {
+                    b.HasOne("Medix.Modules.Customers.Domain.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_loyalty_ledger_customers_customer_id");
                 });
 #pragma warning restore 612, 618
         }

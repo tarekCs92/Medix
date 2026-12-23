@@ -44,5 +44,8 @@ public static class SalesRefundMethods
     public const string Card = "card";
     public const string Credit = "credit";
 
-    public static readonly string[] All = [Cash, Card, Credit];
+    /// <summary>Goods of a delivery nobody paid for yet: nothing is handed back, the courier just collects less.</summary>
+    public const string OnDelivery = "cod";
+
+    public static readonly string[] All = [Cash, Card, Credit, OnDelivery];
 }

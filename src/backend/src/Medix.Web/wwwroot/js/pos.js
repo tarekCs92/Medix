@@ -116,11 +116,102 @@ $(function () {
         var after = M.round2(c.subtotal - c.lineDisc);
         c.invDisc = M.round2(after * num('#pos-inv-discount') / 100);
         c.discount = M.round2(c.lineDisc + c.invDisc);
-        var raw = M.round2(c.subtotal - c.discount + c.tax);
+        c.points = usablePoints(after - c.invDisc);
+        c.loyalty = pointsValue(c.points);
+        var raw = M.round2(c.subtotal - c.discount - c.loyalty + c.tax);
         c.total = cfg.priceRounding ? M.round2(Math.round(M.clean(raw / cfg.priceRounding)) * cfg.priceRounding) : raw;
         c.rounding = M.round2(c.total - raw);
         return c;
     }
+
+    // ---------- loyalty points ----------
+    function pointsValue(points) { return M.round2(M.clean(points * cfg.pointValue)); }
+    /** What was typed, cut down to the balance and to the value of the goods; 0 when that is below the branch minimum. */
+    function usablePoints(net) {
+        if (!customer || !(cfg.pointValue > 0)) return 0;
+        var points = Math.min(Math.floor(num('#pos-redeem')), customer.points || 0, Math.floor(M.clean(M.round2(net) / cfg.pointValue)));
+        return points >= cfg.minRedeem ? points : 0;
+    }
+    function renderLoyalty(c) {
+        var balance = customer && cfg.pointValue > 0 ? customer.points || 0 : 0;
+        $('#row-loyalty').toggleClass('d-none', balance < cfg.minRedeem);
+        $('#loyalty-balance').text(balance);
+        var typed = Math.floor(num('#pos-redeem'));
+        $('#loyalty-value').text(c.loyalty > 0 ? '-' + M.money(c.loyalty)
+            : typed > 0 && typed < cfg.minRedeem ? t('أقل حاجة ', 'Min ') + cfg.minRedeem : '');
+    }
+    $('#pos-redeem').on('focus', function () { this.select(); }).on('change', function () {
+        render();
+        // Show what will really be used, not a number the server would refuse.
+        var used = priceCart().points;
+        if (cart.length && num(this) > used && (used > 0 || num(this) >= cfg.minRedeem)) $(this).val(used);
+    });
+    $('#btn-redeem-all').on('click', function () { $('#pos-redeem').val(customer ? customer.points : 0).trigger('change'); });
+
+    // ---------- home delivery ----------
+    var DELIVERY_FIELDS = { phone: '#dlv-phone', contactName: '#dlv-name', address: '#dlv-address', courierName: '#dlv-courier', fee: '#dlv-fee' };
+    function deliveryOn() { return $('#pos-delivery-on').prop('checked'); }
+    function readDelivery() {
+        if (!deliveryOn()) return null;
+        var d = {};
+        $.each(DELIVERY_FIELDS, function (key, sel) { d[key] = $(sel).val().trim() || null; });
+        d.phone = M.digits(d.phone).trim();
+        d.fee = Math.max(0, num('#dlv-fee'));
+        return d;
+    }
+    function setDelivery(on, values) {
+        $('#pos-delivery-on').prop('checked', on);
+        $('#pos-delivery, #tab-cod').toggleClass('d-none', !on);
+        $.each(DELIVERY_FIELDS, function (key, sel) { $(sel).val(values && values[key] != null ? values[key] : key === 'fee' && on ? cfg.deliveryFee : ''); });
+        if (on) setPayMode('cod');
+        else if (payMode === 'cod') setPayMode('cash');
+    }
+    /** Fills only what is still empty: first from the last delivery, then from the customer card. */
+    function suggestDelivery() {
+        if (!deliveryOn() || (!customer && !$('#dlv-phone').val())) return;
+        var who = customer;
+        $.getJSON(cfg.lastDeliveryUrl, { customerId: who ? who.id : null, phone: M.digits($('#dlv-phone').val()).trim() }).done(function (last) {
+            if (who !== customer || !deliveryOn()) return;
+            last = last || {};
+            function fill(sel, value) { if (value && !$(sel).val().trim()) $(sel).val(value); }
+            fill('#dlv-phone', last.phone || (who && who.phone));
+            fill('#dlv-name', last.contactName || (who && who.name));
+            fill('#dlv-address', last.address || (who && who.address));
+            saveDraft();
+        });
+    }
+    $('#pos-delivery-on').on('change', function () {
+        setDelivery(this.checked, null);
+        if (this.checked) { suggestDelivery(); $('#dlv-phone').trigger('focus'); }
+        render();
+    });
+    $('#dlv-phone').on('change', suggestDelivery);
+    $('#pos-delivery input').on('change', function () { renderCod(priceCart().total); saveDraft(); });
+    function renderCod(total) { $('#cod-total').text(M.money(total + num('#dlv-fee'))); }
+
+    // ---------- monthly medicines ----------
+    function loadRefill(customerId) {
+        return $.getJSON(cfg.refillUrl, { id: customerId }).done(function (r) {
+            customer = r.customer;
+            M.postJson(cfg.refreshUrl, r.items.map(function (i) { return i.productId; })).done(function (products) {
+                var byId = {}, missing = [];
+                (products || []).forEach(function (p) { byId[p.productId] = p; });
+                r.items.forEach(function (i) {
+                    var p = byId[i.productId];
+                    if (!p || (p.totalSellableBase <= 0 && !cfg.allowNegativeStock)) { missing.push((cfg.isRtl ? i.productNameAr : i.productNameEn) || i.productNameAr); return; }
+                    if (cart.some(function (l) { return l.productId === i.productId; })) return;
+                    var line = { productId: i.productId, unitId: i.unitId, qty: i.qty, discountPct: 0, priceOverride: null, batchId: null };
+                    applyProduct(line, p);
+                    cart.push(line);
+                });
+                selectedIdx = cart.length - 1;
+                render();
+                if (missing.length) showAlert(t('مفيش رصيد من: ', 'Out of stock: ') + missing.join('، '), 'warning');
+                else if (!r.items.length) showAlert(t('العميل ده مالوش علاج شهري متسجل', 'No monthly medicines for this customer'), 'warning');
+            });
+        }).fail(function (xhr) { showAlert(M.errorOf(xhr, t('تعذر فتح العلاج الشهري', 'Could not load the monthly medicines')), 'danger'); });
+    }
+    $('#pos-customer-refill').on('click', function () { if (customer) loadRefill(customer.id); });
 
     // ---------- cart that survives a refresh or a power cut ----------
     function saveDraft() {
@@ -130,7 +221,10 @@ $(function () {
         } catch (e) { }
     }
     function snapshot() {
-        return { v: 2, lines: cart, discount: num('#pos-inv-discount'), customer: customer, heldId: activeHeldId, requestId: requestId };
+        return {
+            v: 2, lines: cart, discount: num('#pos-inv-discount'), customer: customer, heldId: activeHeldId, requestId: requestId,
+            redeem: num('#pos-redeem'), delivery: readDelivery(), payMode: payMode
+        };
     }
     function restore(state) {
         var lines = Array.isArray(state) ? state : (state && state.lines) || [];
@@ -140,6 +234,9 @@ $(function () {
         if (!Array.isArray(state)) {
             $('#pos-inv-discount').val(state.discount || 0);
             customer = state.customer || null;
+            $('#pos-redeem').val(state.redeem || 0);
+            setDelivery(!!state.delivery, state.delivery);
+            if (state.delivery && state.payMode && state.payMode !== 'cod') setPayMode(state.payMode);
         }
         selectedIdx = cart.length - 1;
         cashEdited = false;
@@ -494,6 +591,8 @@ $(function () {
         $('#row-rounding').toggleClass('d-none', c.rounding === 0);
         $('#sum-total').text(M.money(c.total));
         if (!cashEdited) $('#pay-cash-tendered').val(M.money(c.total));
+        renderLoyalty(c);
+        renderCod(c.total);
         renderChange(c.total);
         renderCustomer(c.total);
         renderLastSale();
@@ -555,6 +654,9 @@ $(function () {
             info.push(t('المتاح آجل ', 'Credit left ') + M.money(Math.max(0, room)));
             bad = credit > room;
         }
+        if (customer.points > 0 && cfg.pointValue > 0) info.push(customer.points + t(' نقطة', ' points'));
+        $('#pos-customer-refill').toggleClass('d-none', !(customer.dueRefills > 0))
+            .text(t('ميعاد علاجه الشهري: ضيف ', 'Monthly medicines due: add ') + customer.dueRefills);
         $('#pos-customer-info').text(info.join(' · ')).toggleClass('text-danger', bad).toggleClass('text-secondary', !bad);
     }
 
@@ -593,14 +695,22 @@ $(function () {
         customer = c;
         $('#pos-customer-search').val('');
         $('#pos-customer-results').addClass('d-none').empty();
+        $('#pos-redeem').val('0');
         render();
+        suggestDelivery();
         $('#pos-search').trigger('focus');
     }
-    $('#pos-customer-clear').on('click', function () { customer = null; render(); });
+    $('#pos-customer-clear').on('click', function () { customer = null; $('#pos-redeem').val('0'); render(); });
     var customerModalEl = document.getElementById('customerModal');
     var customerModal = new bootstrap.Modal(customerModalEl);
-    customerModalEl.addEventListener('shown.bs.modal', function () {
-        $($('#new-customer-name').val() ? '#new-customer-phone' : '#new-customer-name').trigger('focus');
+    // AdminLTE focuses [autofocus] when a dialog opens, and what was focused before when it closes.
+    customerModalEl.addEventListener('show.bs.modal', function () {
+        var phoneNext = !!$('#new-customer-name').val();
+        $('#new-customer-name').prop('autofocus', !phoneNext);
+        $('#new-customer-phone').prop('autofocus', phoneNext);
+    });
+    customerModalEl.addEventListener('hidden.bs.modal', function () {
+        setTimeout(function () { $('#pos-search').trigger('focus'); }, 0);
     });
     $('#new-customer-form').on('submit', function (e) {
         e.preventDefault();
@@ -613,6 +723,8 @@ $(function () {
 
     // ---------- checkout ----------
     function buildPayments(total) {
+        if (total <= 0) return [];
+        if (payMode === 'cod') return [{ method: 'cod', amount: total }];
         if (payMode === 'cash') {
             var cash = num('#pay-cash-tendered') || total;
             if (cash < total) { $('#pay-cash-tendered').trigger('focus'); return t('المدفوع أقل من الإجمالي', 'Cash is less than the total'); }
@@ -626,7 +738,7 @@ $(function () {
             .filter(function (p) { return p.amount > 0; });
     }
 
-    function checkout() {
+    function checkout(approval) {
         if (submitting) return;
         if (!cfg.hasOpenShift) { showAlert(t('افتح وردية الأول علشان تبيع', 'Open a shift first'), 'warning'); return; }
         // F10 while still typing in a quantity or price: take that value first.
@@ -641,6 +753,12 @@ $(function () {
         if (payments.some(function (p) { return p.method === 'credit'; }) && !customer) {
             showAlert(t('اختار العميل للبيع الآجل', 'Select a customer for credit'), 'warning');
             $('#pos-customer-search').trigger('focus');
+            return;
+        }
+        var delivery = readDelivery();
+        if (delivery && (!delivery.phone || !delivery.address)) {
+            showAlert(t('اكتب موبايل وعنوان التوصيل', 'Enter the delivery phone and address'), 'warning');
+            $(delivery.phone ? '#dlv-address' : '#dlv-phone').trigger('focus');
             return;
         }
 
@@ -659,7 +777,10 @@ $(function () {
             lines: cart.map(function (l) {
                 return { productId: l.productId, unitId: l.unitId, qty: l.qty, discountPercent: l.discountPct || 0, unitPriceOverride: l.priceOverride, preferredBatchId: l.batchId };
             }),
-            payments: payments
+            payments: payments,
+            redeemPoints: c.points,
+            delivery: delivery,
+            approval: approval || null
         }).done(function (sale) {
             if (activeHeldId) removeHeldRow(activeHeldId);
             lastSale = { id: sale.id, number: sale.number, total: sale.total, change: sale.changeDue };
@@ -675,6 +796,10 @@ $(function () {
             }
         }).fail(function (xhr) {
             var code = (xhr.responseJSON && xhr.responseJSON.code) || '';
+            if (M.needsApproval(xhr) && cfg.approvers.length) {
+                M.askApproval(cfg.approvers, M.errorOf(xhr, '')).done(checkout);
+                return;
+            }
             showAlert(xhr.status === 0
                 ? t('السيرفر مش بيرد. السلة محفوظة، دوس تأكيد تاني ومش هتتكرر', 'Server not responding. The cart is kept; confirm again, it will not post twice')
                 : M.errorOf(xhr, t('تعذر حفظ الفاتورة', 'Could not save the invoice')), 'danger');
@@ -684,11 +809,12 @@ $(function () {
             $('#btn-checkout').prop('disabled', !cfg.hasOpenShift);
         });
     }
-    $('#btn-checkout').on('click', checkout);
+    $('#btn-checkout').on('click', function () { checkout(); });
 
     function resetCart() {
         cart = []; customer = null; activeHeldId = null; cashEdited = false; requestId = M.newId();
-        $('#pos-inv-discount').val('0');
+        $('#pos-inv-discount, #pos-redeem').val('0');
+        setDelivery(false, null);
         $('#pay-card-ref-only, #split-ref').val('');
         $('#split-cash, #split-card, #split-wallet, #split-credit').val('0');
         setPayMode('cash');
@@ -789,11 +915,15 @@ $(function () {
     });
     $('#btn-clear-cart').on('click', function () {
         if (!cart.length) return;
-        var kept = snapshot();
+        var kept = snapshot(), total = priceCart().total;
+        function log(restored) {
+            M.postJson(cfg.logCartUrl, { restored: restored, amount: total, items: kept.lines.map(function (l) { return nameOf(l) + ' × ' + l.qty; }).join('، ') });
+        }
+        log(false);
         resetCart();
         showAlert(t('السلة اتمسحت', 'Cart cleared'), 'success', [{
             label: t('تراجع', 'Undo'),
-            run: function () { activeHeldId = kept.heldId; requestId = kept.requestId; restore(kept); }
+            run: function () { log(true); activeHeldId = kept.heldId; requestId = kept.requestId; restore(kept); }
         }]);
     });
 
@@ -903,5 +1033,10 @@ $(function () {
         restore(draft);
     } else {
         render();
+    }
+    if (cfg.refillCustomer) {
+        // A refresh must not add them twice.
+        history.replaceState(null, '', window.location.pathname);
+        (cart.length ? holdCart() : $.Deferred().resolve().promise()).done(function () { loadRefill(cfg.refillCustomer); });
     }
 });

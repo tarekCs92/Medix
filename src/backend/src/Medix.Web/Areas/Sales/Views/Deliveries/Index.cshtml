@@ -1,0 +1,136 @@
+@model DeliveryBoardDto
+@{
+    ViewData["Title"] = L.Pick("طلبات التوصيل", "Deliveries");
+    bool closed = ViewBag.Closed is true;
+    bool canReturn = ViewBag.CanReturn is true;
+    var day = (DateOnly)ViewBag.Day;
+    var couriers = (IReadOnlyList<string>)ViewBag.Couriers;
+    string StatusLabel(string s) => s switch
+    {
+        DeliveryStatus.Preparing => L.Pick("بيتجهز", "Preparing"),
+        DeliveryStatus.Out => L.Pick("مع المندوب", "Out"),
+        DeliveryStatus.Delivered => L.Pick("اتسلّم", "Delivered"),
+        _ => L.Pick("رجع", "Returned"),
+    };
+    string StatusClass(string s) => s switch
+    {
+        DeliveryStatus.Preparing => "text-bg-warning",
+        DeliveryStatus.Out => "text-bg-primary",
+        DeliveryStatus.Delivered => "text-bg-success",
+        _ => "text-bg-secondary",
+    };
+}
+
+<datalist id="couriers">@foreach (var c in couriers) { <option value="@c"></option> }</datalist>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="btn-group btn-group-sm">
+        <a asp-action="Index" class="btn @(closed ? "btn-outline-primary" : "btn-primary")">@L.Pick("المفتوحة", "Open")</a>
+        <a asp-action="Index" asp-route-closed="true" class="btn @(closed ? "btn-primary" : "btn-outline-primary")">@L.Pick("اللي اتقفلت", "Closed")</a>
+    </div>
+    @if (closed)
+    {
+        <form method="get" class="d-flex gap-2">
+            <input type="hidden" name="closed" value="true" />
+            <input type="date" name="day" value="@day.ToString("yyyy-MM-dd")" class="form-control form-control-sm" aria-label="@L.Pick("اليوم", "Day")" />
+            <button type="submit" class="btn btn-sm btn-primary">@L.Pick("عرض", "Show")</button>
+        </form>
+    }
+    else
+    {
+        <a asp-controller="Pos" asp-action="Index" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg me-1"></i>@L.Pick("طلب جديد من شاشة البيع", "New order from the POS")</a>
+    }
+</div>
+
+@if (!closed && Model.Couriers.Count > 0)
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        @foreach (var c in Model.Couriers)
+        {
+            <div class="card card-body py-2 flex-grow-0">
+                <div class="small text-secondary">@c.Name · @c.Orders @L.Pick("طلب", "orders")</div>
+                <div class="fw-bold">@L.Pick("معاه", "Holds") @c.ToCollect.ToString("0.00")</div>
+            </div>
+        }
+    </div>
+}
+
+@if (Model.Items.Count == 0)
+{
+    <div class="card card-body text-center text-secondary py-5">
+        @(closed ? L.Pick("مفيش طلبات اتقفلت في اليوم ده.", "No orders were closed that day.") : L.Pick("مفيش طلبات مفتوحة. فعّل «توصيل للبيت» في شاشة البيع علشان تعمل طلب.", "No open orders. Turn on “Home delivery” on the POS to create one."))
+    </div>
+}
+
+<div class="d-grid gap-2">
+    @foreach (var d in Model.Items)
+    {
+        <div class="card">
+            <div class="card-body py-3">
+                <div class="d-flex flex-wrap justify-content-between gap-3">
+                    <div class="min-w-0">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="badge @StatusClass(d.Status)">@StatusLabel(d.Status)</span>
+                            <a asp-controller="Invoices" asp-action="Details" asp-route-id="@d.InvoiceId" class="fw-semibold"><bdi>@d.InvoiceNumber</bdi></a>
+                            <span class="small text-secondary">@CairoTime.ToCairo(d.IssuedAt).ToString(closed ? "yyyy-MM-dd HH:mm" : "MM-dd HH:mm")</span>
+                            @if (d.CourierName is not null) { <span class="small"><i class="bi bi-bicycle me-1"></i>@d.CourierName</span> }
+                        </div>
+                        <div class="fw-semibold mt-1">@d.ContactName <a href="tel:@d.Phone" class="fw-normal"><bdi>@d.Phone</bdi></a></div>
+                        <div>@d.Address</div>
+                        <div class="small text-secondary">@string.Join("، ", d.ItemNames)</div>
+                        @if (d.Notes is not null) { <div class="small text-secondary">@d.Notes</div> }
+                    </div>
+                    <div class="text-end">
+                        @if (closed)
+                        {
+                            <div class="small text-secondary">@L.Pick("اتحصّل", "Collected")</div>
+                            <div class="fs-5 fw-bold">@d.CollectedAmount.ToString("0.00")</div>
+                            @if (d.CollectedMethod is not null) { <div class="small">@SalesLabels.PaymentMethod(L, d.CollectedMethod)</div> }
+                        }
+                        else
+                        {
+                            <div class="small text-secondary">@L.Pick("المطلوب تحصيله", "To collect")</div>
+                            <div class="fs-5 fw-bold">@d.ToCollect.ToString("0.00")</div>
+                            <div class="small text-secondary">
+                                @(d.GoodsDue > 0 ? "" : L.Pick("الفاتورة مدفوعة", "Invoice paid"))
+                                @if (d.DeliveryFee > 0) { <span>@L.Pick("رسوم", "Fee") @d.DeliveryFee.ToString("0.00")</span> }
+                            </div>
+                        }
+                    </div>
+                </div>
+                @if (!closed)
+                {
+                    <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
+                        <form asp-action="Dispatch" asp-route-id="@d.Id" method="post" class="input-group input-group-sm" style="width: 270px;">
+                            <input type="text" name="courierName" value="@d.CourierName" list="couriers" maxlength="100" required class="form-control" placeholder="@L.Pick("اسم المندوب", "Courier")" aria-label="@L.Pick("اسم المندوب", "Courier")" />
+                            <button type="submit" class="btn @(d.Status == DeliveryStatus.Preparing ? "btn-primary" : "btn-outline-secondary")">@(d.Status == DeliveryStatus.Preparing ? L.Pick("خرج مع المندوب", "Send out") : L.Pick("غيّر المندوب", "Change"))</button>
+                        </form>
+                        <form asp-action="Collect" asp-route-id="@d.Id" method="post" class="input-group input-group-sm" style="width: auto;">
+                            <input type="hidden" name="expectedAmount" value="@d.ToCollect.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                            @if (d.ToCollect > 0)
+                            {
+                                <select name="method" class="form-select" aria-label="@L.Pick("طريقة الدفع", "Method")">
+                                    <option value="cash">@L.Pick("كاش", "Cash")</option>
+                                    <option value="card">@L.Pick("فيزا", "Card")</option>
+                                    <option value="wallet">@L.Pick("محفظة", "Wallet")</option>
+                                </select>
+                            }
+                            <button type="submit" class="btn btn-success">@(d.ToCollect > 0 ? L.Pick($"اتسلّم، استلمت {d.ToCollect:0.00}", $"Delivered, received {d.ToCollect:0.00}") : L.Pick("اتسلّم", "Delivered"))</button>
+                        </form>
+                        @if (canReturn && d.GoodsDue > 0)
+                        {
+                            <form asp-action="Refuse" asp-route-id="@d.Id" method="post"
+                                  onsubmit="return confirm('@L.Pick("العميل رفض الطلب كله والأصناف رجعت سليمة؟", "The customer refused everything and the goods are back in good condition?")');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">@L.Pick("رفض الاستلام", "Refused")</button>
+                            </form>
+                        }
+                        @if (canReturn)
+                        {
+                            <a asp-controller="Returns" asp-action="Create" asp-route-invoiceId="@d.InvoiceId" class="btn btn-sm btn-link">@L.Pick("رجّع جزء", "Partial return")</a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

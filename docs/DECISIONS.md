@@ -70,3 +70,12 @@ Official prices change often. Splitting lots or re-receiving stock would invent 
 
 ## ADR-021 Supplier files become drafts, never posted documents · accepted · 2026-12-23
 Import reads xlsx/csv, guesses the columns, and matches items by barcode → learned match → exact name; a similar name is only a suggestion the user must confirm. The result is a normal draft invoice checked against the paper before posting. Mappings and matches are `local`: they are helpers, and re-learning after a reinstall is cheap.
+
+## ADR-022 Manager PIN on the cashier's screen, and an explicit activity log · accepted · 2026-12-23
+An action above the cashier's permissions is approved by sending a manager id + PIN with the same request; it covers that request only. The PIN is separate from the password (4–6 digits, hashed, lockout after 5 failures) and is checked before the transaction so failures are counted. The owner's log is its own append-only table written by the handlers, not a generic row audit: it answers "who gave a discount and who approved", and syncs to the Cloud.
+
+## ADR-023 Loyalty points are kept per branch · accepted · 2026-12-23
+An offline branch cannot see what another branch redeemed, so a tenant-wide balance could be spent twice. Points are an append-only ledger per customer and branch. Credit earns nothing; a return takes back its share of earned points and gives back its share of redeemed ones. Redeemed points count as a discount outside the cashier's discount limit.
+
+## ADR-024 Cash on delivery is a payment method that settles later · accepted · 2026-12-23
+A delivery sale is a normal posted invoice, so stock leaves at once. Unpaid money sits in a `cod` payment row; collecting it reverses that row and adds the real method in the shift of whoever receives it. Until then a return can only reduce what is to be collected. The fee is income, not an invoice line, so sales and profit stay about goods. Couriers are names, not users.

@@ -9,7 +9,13 @@
         <i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع للفواتير", "Back")
     </a>
     <div class="d-flex gap-2">
-        @if (canReturn && Model.ReturnedTotal < Model.Total)
+        @if (Model.CustomerId is { } refillCustomer)
+        {
+            <a asp-area="Sales" asp-controller="Refills" asp-action="Edit" asp-route-id="@refillCustomer" asp-route-invoiceId="@Model.Id" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-calendar-heart me-1"></i>@L.Pick("سجّلها علاج شهري", "Save as monthly")
+            </a>
+        }
+        @if (canReturn && (Model.ReturnedTotal < Model.Total || Model.Total == 0))
         {
             <a asp-area="Sales" asp-controller="Returns" asp-action="Create" asp-route-invoiceId="@Model.Id" class="btn btn-outline-danger btn-sm">
                 <i class="bi bi-arrow-return-left me-1"></i>@L.Pick("مرتجع بيع", "Return")
@@ -24,6 +30,8 @@
 <p class="text-secondary">
     @Medix.SharedKernel.CairoTime.ToCairo(Model.IssuedAt).ToString("yyyy-MM-dd HH:mm") · @Model.CashierName
     @if (Model.CustomerName is not null) { <span>· @Model.CustomerName</span> }
+    @if (Model.LoyaltyPointsRedeemed > 0) { <span class="badge text-bg-light border text-dark">@L.Pick($"استبدل {Model.LoyaltyPointsRedeemed} نقطة بـ {Model.LoyaltyDiscount:0.00}", $"{Model.LoyaltyPointsRedeemed} points for {Model.LoyaltyDiscount:0.00}")</span> }
+    @if (Model.LoyaltyPointsEarned > 0) { <span class="badge text-bg-light border text-dark">@L.Pick($"كسب {Model.LoyaltyPointsEarned} نقطة", $"Earned {Model.LoyaltyPointsEarned} points")</span> }
     @if (Model.ReturnedTotal > 0) { <span class="badge text-bg-danger">@L.Pick("اترجع منها", "Returned") @Model.ReturnedTotal.ToString("0.00")</span> }
 </p>
 

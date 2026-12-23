@@ -58,7 +58,8 @@ public sealed class ProductsController(
                 model.Code, model.NameAr, model.NameEn, model.GenericName, model.Manufacturer,
                 model.CategoryId, model.ProductType, model.RequiresPrescription, model.TrackExpiry,
                 model.TaxRate, model.ReorderLevelBase, model.PriceUnitFactor, model.DefaultSaleUnitFactor,
-                model.IsActive, MapUnits(model.Units), MapBarcodes(model.Barcodes)),
+                model.IsActive, MapUnits(model.Units), MapBarcodes(model.Barcodes),
+                IsReturnable: model.IsReturnable),
             ct);
 
         if (!result.IsSuccess)
@@ -100,6 +101,7 @@ public sealed class ProductsController(
             ProductType = p.ProductType,
             RequiresPrescription = p.RequiresPrescription,
             TrackExpiry = p.TrackExpiry,
+            IsReturnable = p.IsReturnable,
             TaxRate = p.TaxRate,
             ReorderLevelBase = p.ReorderLevelBase,
             PriceUnitFactor = priceUnit?.Factor,
@@ -138,7 +140,8 @@ public sealed class ProductsController(
                 model.NameAr, model.NameEn, model.GenericName, model.Manufacturer,
                 model.CategoryId, model.ProductType, model.RequiresPrescription, model.TrackExpiry,
                 model.TaxRate, model.ReorderLevelBase, model.PriceUnitFactor, model.DefaultSaleUnitFactor,
-                model.IsActive, MapUnits(model.Units), MapBarcodes(model.Barcodes)),
+                model.IsActive, MapUnits(model.Units), MapBarcodes(model.Barcodes),
+                IsReturnable: model.IsReturnable),
             ct);
 
         if (!result.IsSuccess)

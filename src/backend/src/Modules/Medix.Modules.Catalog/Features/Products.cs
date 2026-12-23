@@ -59,7 +59,8 @@ public sealed record ProductDetailDto(
     IReadOnlyList<ProductUnitDto> Units,
     IReadOnlyList<ProductBarcodeDto> Barcodes,
     DateTimeOffset UpdatedAt,
-    string? TherapeuticClass = null);
+    string? TherapeuticClass = null,
+    bool IsReturnable = true);
 
 public sealed record BarcodeLookupDto(
     Guid ProductId,
@@ -99,7 +100,8 @@ public sealed record CreateProductRequest(
     bool IsActive,
     IReadOnlyList<ProductUnitInput> Units,
     IReadOnlyList<ProductBarcodeInput>? Barcodes,
-    string? TherapeuticClass = null);
+    string? TherapeuticClass = null,
+    bool IsReturnable = true);
 
 public sealed record UpdateProductRequest(
     string? NameAr,
@@ -117,7 +119,8 @@ public sealed record UpdateProductRequest(
     bool IsActive,
     IReadOnlyList<ProductUnitInput> Units,
     IReadOnlyList<ProductBarcodeInput>? Barcodes,
-    string? TherapeuticClass = null);
+    string? TherapeuticClass = null,
+    bool IsReturnable = true);
 
 internal static class ProductMapping
 {
@@ -144,7 +147,7 @@ internal static class ProductMapping
             p.Id, p.MasterDrugId, p.Code, p.NameAr, p.NameEn, p.GenericName, p.Manufacturer,
             p.CategoryId, categoryName, p.ProductType, p.RequiresPrescription, p.TrackExpiry,
             p.TaxRate, p.PriceUnitId, p.DefaultSaleUnitId, p.ReorderLevelBase, p.IsActive,
-            units, barcodes, p.UpdatedAt, p.TherapeuticClass);
+            units, barcodes, p.UpdatedAt, p.TherapeuticClass, p.IsReturnable);
     }
 
     public static string? ValidateUnits(IReadOnlyList<ProductUnitInput>? units)
@@ -399,6 +402,7 @@ public sealed class CreateProductHandler(CatalogDbContext db)
             ProductType = ProductTypes.Normalize(request.ProductType),
             RequiresPrescription = request.RequiresPrescription,
             TrackExpiry = request.TrackExpiry,
+            IsReturnable = request.IsReturnable,
             TaxRate = request.TaxRate,
             ReorderLevelBase = request.ReorderLevelBase,
             IsActive = request.IsActive,
@@ -539,6 +543,7 @@ public sealed class UpdateProductHandler(CatalogDbContext db)
         product.ProductType = ProductTypes.Normalize(request.ProductType);
         product.RequiresPrescription = request.RequiresPrescription;
         product.TrackExpiry = request.TrackExpiry;
+        product.IsReturnable = request.IsReturnable;
         product.TaxRate = request.TaxRate;
         product.ReorderLevelBase = request.ReorderLevelBase;
         product.IsActive = request.IsActive;

@@ -8,6 +8,8 @@
         isRtl = L.IsRtl,
         canSell,
         hasOpenShift,
+        makesExceptions = ViewBag.MakesExceptions is true,
+        approvers = ViewBag.Approvers as IReadOnlyList<Medix.Modules.Identity.Contracts.ApproverInfo> ?? [],
         invoiceId = ViewBag.InvoiceId as Guid?,
         query = ViewBag.Query as string,
         findUrl = Url.Action("FindInvoices", "Returns", new { area = "Sales" }),
@@ -65,6 +67,7 @@
                     </div>
                     <button type="button" class="btn btn-sm btn-danger" id="ret-all"><i class="bi bi-check2-all me-1"></i>@L.Pick("رجّع الفاتورة كلها", "Return everything")</button>
                 </div>
+                <div id="ret-policy" class="alert alert-warning rounded-0 border-0 mb-0 py-2 small d-none"></div>
                 <div id="ret-free" class="p-3 border-bottom position-relative">
                     <input type="text" id="ret-product" class="form-control" autocomplete="off" placeholder="@L.Pick("امسح باركود الصنف أو اكتب اسمه", "Scan or type an item")" />
                     <div id="ret-products" class="list-group mt-1 d-none"></div>
@@ -83,6 +86,7 @@
                         <div class="pos-pay-tabs">
                             <button type="button" class="pos-pay-tab active" data-method="cash">@L.Pick("كاش", "Cash")</button>
                             <button type="button" class="pos-pay-tab" data-method="card">@L.Pick("فيزا", "Card")</button>
+                            <button type="button" class="pos-pay-tab d-none" data-method="cod">@L.Pick("من المطلوب مع المندوب", "Off the delivery amount")</button>
                             <button type="button" class="pos-pay-tab" data-method="credit">@L.Pick("حساب العميل", "Account")</button>
                         </div>
                         <div class="small mt-2" id="ret-hint"></div>
@@ -127,5 +131,6 @@
 
 @section Scripts {
     <script type="application/json" id="ret-config">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/approval.js" asp-append-version="true"></script>
     <script src="~/js/returns.js" asp-append-version="true"></script>
 }

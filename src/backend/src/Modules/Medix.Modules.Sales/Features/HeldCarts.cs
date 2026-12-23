@@ -101,7 +101,7 @@ public sealed class SaveHeldCartHandler(
     }
 }
 
-public sealed class DeleteHeldCartHandler(SalesDbContext db, ITenantContext context)
+public sealed class DeleteHeldCartHandler(SalesDbContext db, ITenantContext context, IActivityLog activity)
 {
     public async Task<Result> Handle(Guid id, CancellationToken ct)
     {
@@ -118,6 +118,7 @@ public sealed class DeleteHeldCartHandler(SalesDbContext db, ITenantContext cont
 
         db.HeldCarts.Remove(cart);
         await db.SaveChangesAsync(ct);
+        await activity.RecordAsync([new ActivityInput(cart.BranchId, ActivityActions.HeldCartDeleted, Details: cart.Label)], ct);
         return Result.Success();
     }
 }

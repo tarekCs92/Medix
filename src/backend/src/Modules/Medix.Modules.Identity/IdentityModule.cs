@@ -40,6 +40,8 @@ public static class IdentityModule
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IDocumentNumberGenerator, DocumentNumberGenerator>();
         services.AddScoped<IBranchWriterGuard, BranchWriterGuard>();
+        services.AddScoped<IActivityLog, ActivityLog>();
+        services.AddScoped<IManagerApproval, ManagerApproval>();
 
         services.AddScoped<SignInHandler>();
         services.AddScoped<LoginHandler>();
@@ -63,6 +65,8 @@ public static class IdentityModule
         services.AddScoped<CreateUserHandler>();
         services.AddScoped<UpdateUserHandler>();
         services.AddScoped<ResetPasswordHandler>();
+        services.AddScoped<SetPinHandler>();
+        services.AddScoped<ListActivityHandler>();
 
         services.AddScoped<ListNodesHandler>();
         services.AddScoped<CreateNodeActivationHandler>();
@@ -343,6 +347,18 @@ public static class IdentityModule
                 (await handler.Handle(id, request, ct)).ToNoContentResult())
             .WithValidation<ResetPasswordRequest>()
             .WithName("ResetUserPassword");
+        users.MapPost("/{id:guid}/pin", async (Guid id, SetPinRequest request, SetPinHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToNoContentResult())
+            .WithName("SetUserPin");
+
+        app.MapGet("/api/reports/activity", async (DateOnly? from, DateOnly? to, Guid? branchId, Guid? userId, string? action, int? page, int? pageSize, ListActivityHandler handler, TimeProvider clock, CancellationToken ct) =>
+            {
+                var today = CairoTime.Today(clock.GetUtcNow());
+                return TypedResults.Ok(await handler.Handle(from ?? today, to ?? today, branchId, userId, action, page ?? 1, pageSize ?? 50, ct));
+            })
+            .RequirePermission(Permissions.ReportsView)
+            .WithTags("Reports")
+            .WithName("ListActivity");
 
         var nodes = group.MapGroup("/nodes").RequirePermission(Permissions.SettingsManage);
         nodes.MapGet("/", async (IOptions<MedixOptions> opts, ListNodesHandler handler, CancellationToken ct) =>

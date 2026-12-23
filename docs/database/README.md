@@ -49,12 +49,12 @@ Searchable tables get `search_text nvarchar(400)`, built in the app on save: low
 | Schema | File | Tables |
 |---|---|---|
 | platform | [platform.md](platform.md) | plans, tenants, subscriptions, master_drugs, master_drug_barcodes |
-| identity | [identity.md](identity.md) | branches, nodes, users, roles, role_permissions, user_roles, user_branches, refresh_tokens, document_sequences |
+| identity | [identity.md](identity.md) | branches, nodes, users, roles, role_permissions, user_roles, user_branches, refresh_tokens, document_sequences, activity_log |
 | catalog | [catalog.md](catalog.md) | categories, products, product_units, product_barcodes |
 | inventory | [inventory.md](inventory.md) | batches, stock_movements, stock_balances, stock_counts(+lines), adjustments(+lines), product_locations, price_changes(+lines), shortage_notes |
 | purchasing | [purchasing.md](purchasing.md) | suppliers, purchase_invoices(+lines), purchase_returns(+lines), purchase_orders(+lines), supplier_import_profiles, supplier_item_matches, supplier_payments, supplier_ledger |
-| sales | [sales.md](sales.md) | sales_invoices(+lines), sales_returns(+lines), payments, held_carts |
-| customers | [customers.md](customers.md) | customers, customer_payments, customer_ledger |
+| sales | [sales.md](sales.md) | sales_invoices(+lines), sales_returns(+lines), payments, delivery_orders, held_carts |
+| customers | [customers.md](customers.md) | customers, customer_payments, customer_ledger, loyalty_ledger, customer_refills |
 | treasury | [treasury.md](treasury.md) | shifts, cash_movements |
 | sync | [sync.md](sync.md) | outbox, inbox, state, conflicts |
 
@@ -84,5 +84,5 @@ erDiagram
 
 ## Core invariants
 - `stock_balances.qty_base = SUM(stock_movements.qty_base)` per (branch, batch); a nightly job verifies and alerts.
-- Customer/supplier balance = SUM of their ledger.
+- Customer/supplier balance = SUM of their ledger; loyalty points = SUM per customer and branch.
 - Every posted document writes its movements/ledger rows in the same transaction as the document.

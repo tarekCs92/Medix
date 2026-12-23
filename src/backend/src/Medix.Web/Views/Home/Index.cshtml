@@ -94,6 +94,24 @@
     }
 }
 
+@if (Model.DueRefills > 0 || Model.OpenDeliveries > 0)
+{
+    <div class="d-flex flex-wrap gap-2 mb-3 no-print">
+        @if (Model.DueRefills > 0)
+        {
+            <a asp-area="Sales" asp-controller="Refills" asp-action="Index" asp-route-days="0" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-calendar-heart me-1"></i>@L.Pick($"{Model.DueRefills} عميل ميعاد علاجه الشهري جه", $"{Model.DueRefills} customers due for monthly medicines")
+            </a>
+        }
+        @if (Model.OpenDeliveries > 0)
+        {
+            <a asp-area="Sales" asp-controller="Deliveries" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-bicycle me-1"></i>@L.Pick($"{Model.OpenDeliveries} طلب توصيل مفتوح", $"{Model.OpenDeliveries} open deliveries")
+            </a>
+        }
+    </div>
+}
+
 <!-- Pharmacy Branch QR Code & Always-Populated Snapshot Stats -->
 <div class="row g-3 mb-3">
     @if (!string.IsNullOrEmpty(Model.BranchQrSvg) && !string.IsNullOrEmpty(Model.BranchQrUrl))

@@ -1,0 +1,53 @@
+@model RefillCustomerDto
+@{
+    ViewData["Title"] = L.Pick($"العلاج الشهري: {Model.Name}", $"Monthly medicines: {Model.Name}");
+    var config = new
+    {
+        isRtl = L.IsRtl,
+        items = Model.Items.Select(i => new { i.ProductId, i.UnitId, i.Qty, i.IntervalDays, NextDueOn = i.NextDueOn.ToString("yyyy-MM-dd"), i.Note }),
+        suggested = ViewBag.Suggested,
+        searchUrl = Url.Action("Search", "Pos"),
+        productsUrl = Url.Action("Refresh", "Pos"),
+        saveUrl = Url.Action("Save", new { id = Model.CustomerId }),
+    };
+}
+
+@Html.AntiForgeryToken()
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm"><i class="bi @(L.IsRtl ? "bi-arrow-right" : "bi-arrow-left") me-1"></i>@L.Pick("رجوع", "Back")</a>
+    <bdi class="text-secondary">@Model.Phone</bdi>
+</div>
+<div id="rf-error" class="alert alert-danger py-2 d-none" role="alert"></div>
+
+<div class="card">
+    <div class="card-body border-bottom position-relative">
+        <input type="text" id="rf-product" class="form-control" autocomplete="off" placeholder="@L.Pick("ضيف صنف: امسح الباركود أو اكتب الاسم", "Add an item: scan or type")" aria-label="@L.Pick("بحث عن صنف", "Find an item")" />
+        <div id="rf-products" class="list-group mt-1 d-none"></div>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>@L.Pick("الصنف", "Item")</th>
+                    <th style="width: 100px;">@L.Pick("الكمية", "Qty")</th>
+                    <th style="width: 130px;">@L.Pick("الوحدة", "Unit")</th>
+                    <th style="width: 120px;">@L.Pick("كل كام يوم", "Every (days)")</th>
+                    <th style="width: 160px;">@L.Pick("الميعاد الجاي", "Next date")</th>
+                    <th>@L.Pick("ملاحظة", "Note")</th>
+                    <th style="width: 40px;"></th>
+                </tr>
+            </thead>
+            <tbody id="rf-lines"></tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between align-items-center gap-3">
+        <span class="small text-secondary">@L.Pick("الميعاد بيتحرك لوحده كل ما العميل ياخد الصنف من شاشة البيع باسمه.", "The date moves by itself when the item is sold to this customer.")</span>
+        <button type="button" class="btn btn-primary" id="rf-save">@L.Pick("حفظ", "Save")</button>
+    </div>
+</div>
+
+@section Scripts {
+<script type="application/json" id="rf-config">@Html.Raw(JsonSerializer.Serialize(config, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+<script src="~/js/refills.js" asp-append-version="true"></script>
+}

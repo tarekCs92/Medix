@@ -57,9 +57,77 @@
                         </div>
                     </div>
                 }
-                <div class="col-12">
-                    <label asp-for="Settings" class="form-label"></label>
-                    <textarea asp-for="Settings" class="form-control font-monospace" dir="ltr" rows="3"></textarea>
+            </div>
+            <input type="hidden" asp-for="Settings" />
+
+            <h6 class="mt-4 mb-2 border-top pt-3">البيع والمخزون</h6>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="MaxCashierDiscountPercent" class="form-label"></label>
+                    <input asp-for="MaxCashierDiscountPercent" type="number" min="0" max="100" step="0.5" class="form-control" />
+                    <div class="form-text">أكتر من كده يحتاج موافقة المدير.</div>
+                    <span asp-validation-for="MaxCashierDiscountPercent" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="PriceRounding" class="form-label"></label>
+                    <input asp-for="PriceRounding" type="number" min="0" max="5" step="0.05" class="form-control" />
+                    <span asp-validation-for="PriceRounding" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="NearExpiryDays" class="form-label"></label>
+                    <input asp-for="NearExpiryDays" type="number" min="0" max="730" class="form-control" />
+                    <span asp-validation-for="NearExpiryDays" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="ReturnDays" class="form-label"></label>
+                    <input asp-for="ReturnDays" type="number" min="0" max="365" class="form-control" />
+                    <div class="form-text">0 = من غير حد. بعد المدة المرتجع يحتاج موافقة المدير.</div>
+                    <span asp-validation-for="ReturnDays" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="DeliveryFee" class="form-label"></label>
+                    <input asp-for="DeliveryFee" type="number" min="0" step="0.5" class="form-control" />
+                    <div class="form-text">بتتكتب لوحدها في طلب التوصيل وتقدر تغيّرها.</div>
+                    <span asp-validation-for="DeliveryFee" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4 d-flex align-items-center">
+                    <div class="form-check">
+                        <input asp-for="AllowNegativeStock" class="form-check-input" />
+                        <label asp-for="AllowNegativeStock" class="form-check-label"></label>
+                    </div>
+                </div>
+            </div>
+
+            <h6 class="mt-4 mb-2 border-top pt-3">نقاط الولاء</h6>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="LoyaltyEarnPer" class="form-label"></label>
+                    <input asp-for="LoyaltyEarnPer" type="number" min="0" step="1" class="form-control" />
+                    <div class="form-text">مثال: 10 يعني نقطة لكل 10 جنيه. 0 = النقاط مقفولة.</div>
+                    <span asp-validation-for="LoyaltyEarnPer" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="LoyaltyPointValue" class="form-label"></label>
+                    <input asp-for="LoyaltyPointValue" type="number" min="0" step="0.01" class="form-control" />
+                    <div class="form-text">خصم كل نقطة لما العميل يستبدلها.</div>
+                    <span asp-validation-for="LoyaltyPointValue" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="LoyaltyMinRedeem" class="form-label"></label>
+                    <input asp-for="LoyaltyMinRedeem" type="number" min="0" class="form-control" />
+                    <span asp-validation-for="LoyaltyMinRedeem" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <h6 class="mt-4 mb-2 border-top pt-3">الإيصال</h6>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="ReceiptHeader" class="form-label"></label>
+                    <input asp-for="ReceiptHeader" class="form-control" maxlength="200" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="ReceiptFooter" class="form-label"></label>
+                    <input asp-for="ReceiptFooter" class="form-control" maxlength="200" />
                 </div>
             </div>
         </div>

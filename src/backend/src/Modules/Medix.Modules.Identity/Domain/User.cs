@@ -25,6 +25,13 @@ public sealed class User : TenantEntity
     public int FailedLogins { get; set; }
     public DateTimeOffset? LockoutEnd { get; set; }
 
+    /// <summary>Hashed 4-6 digit code for approving an action on a cashier's screen; null = cannot approve.</summary>
+    public string? PinHash { get; set; }
+
+    // Local counters (not synced), separate from sign-in so wrong PINs never lock the manager out of the system.
+    public int PinFailures { get; set; }
+    public DateTimeOffset? PinLockoutEnd { get; set; }
+
     public ICollection<UserRole> UserRoles { get; set; } = [];
     public ICollection<UserBranch> UserBranches { get; set; } = [];
 
@@ -46,6 +53,24 @@ public sealed class User : TenantEntity
     {
         FailedLogins = 0;
         LockoutEnd = null;
+    }
+
+    public bool IsPinLocked(DateTimeOffset now) => PinLockoutEnd is { } end && end > now;
+
+    public void RegisterFailedPin(DateTimeOffset now)
+    {
+        PinFailures++;
+        if (PinFailures >= MaxFailedLogins)
+        {
+            PinLockoutEnd = now + LockoutDuration;
+            PinFailures = 0;
+        }
+    }
+
+    public void RegisterSuccessfulPin()
+    {
+        PinFailures = 0;
+        PinLockoutEnd = null;
     }
 
     public void RotateSecurityStamp() => SecurityStamp = Guid.NewGuid().ToString("N");

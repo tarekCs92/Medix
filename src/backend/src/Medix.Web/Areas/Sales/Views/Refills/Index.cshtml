@@ -1,0 +1,107 @@
+@model IReadOnlyList<RefillCustomerDto>
+@{
+    ViewData["Title"] = L.Pick("العلاج الشهري", "Monthly Medicines");
+    int days = (int)ViewBag.Days;
+    var today = (DateOnly)ViewBag.Today;
+    string pharmacy = User.FindFirst(MedixClaims.TenantName)?.Value ?? "";
+    // wa.me needs the international number: 01x -> 201x.
+    string? WhatsApp(string? phone)
+    {
+        string digits = new((phone ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
+        return digits is ['0', '1', ..] && digits.Length == 11 ? "2" + digits : digits.Length >= 11 ? digits : null;
+    }
+    string DueText(DateOnly due)
+    {
+        int left = due.DayNumber - today.DayNumber;
+        return left < 0 ? L.Pick($"متأخر {-left} يوم", $"{-left} days late")
+            : left == 0 ? L.Pick("النهارده", "Today")
+            : L.Pick($"بعد {left} يوم", $"In {left} days");
+    }
+}
+
+@Html.AntiForgeryToken()
+
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="btn-group btn-group-sm">
+            @foreach (int d in new[] { 0, 7, 14, 30 })
+            {
+                <a asp-action="Index" asp-route-days="@d" class="btn @(d == days ? "btn-primary" : "btn-outline-primary")">@(d == 0 ? L.Pick("ميعاده جه", "Due now") : L.Pick($"خلال {d} يوم", $"In {d} days"))</a>
+            }
+        </div>
+        <div class="position-relative" style="width: min(100%, 340px);">
+            <input type="text" id="rf-customer" class="form-control form-control-sm" autocomplete="off" placeholder="@L.Pick("سجّل علاج لعميل: اكتب اسمه أو موبايله", "Set up a customer: name or phone")" aria-label="@L.Pick("بحث عن عميل", "Find a customer")" />
+            <div id="rf-customers" class="list-group pos-customer-dropdown d-none"></div>
+        </div>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card card-body text-center text-secondary py-5">@L.Pick("مفيش حد ميعاد علاجه في الفترة دي. اختار عميل من فوق وسجّل أصنافه الشهرية.", "Nobody is due in this period. Pick a customer above and save their monthly items.")</div>
+}
+
+<div class="d-grid gap-2">
+    @foreach (var c in Model)
+    {
+        string message = $"أهلاً {c.Name}، ميعاد علاجك الشهري قرب ({string.Join("، ", c.Items.Select(i => i.ProductNameAr))}). نجهزهولك؟ {pharmacy}";
+        <div class="card" data-customer="@c.CustomerId">
+            <div class="card-body py-3 d-flex flex-wrap justify-content-between gap-3">
+                <div class="min-w-0">
+                    <div class="fw-bold">@c.Name <bdi class="fw-normal text-secondary ms-1">@c.Phone</bdi>
+                        <span class="badge text-bg-success @(c.RemindedAt is null ? "d-none" : "")" data-reminded>@L.Pick("اتبلّغ", "Reminded") @(c.RemindedAt is { } at ? CairoTime.ToCairo(at).ToString("MM-dd") : "")</span>
+                    </div>
+                    @foreach (var i in c.Items)
+                    {
+                        <div class="small">
+                            <span class="pos-stock @(i.NextDueOn < today ? "is-out" : i.NextDueOn == today ? "is-near" : "")">@DueText(i.NextDueOn)</span>
+                            @L.Pick(i.ProductNameAr, i.ProductNameEn) · @i.Qty.ToString("0.###") @i.UnitName @(i.Note is null ? "" : $"· {i.Note}")
+                        </div>
+                    }
+                </div>
+                <div class="d-flex flex-wrap align-items-start gap-2">
+                    <a asp-controller="Pos" asp-action="Index" asp-route-refillCustomer="@c.CustomerId" class="btn btn-sm btn-primary"><i class="bi bi-cart-plus me-1"></i>@L.Pick("اصرف", "Dispense")</a>
+                    @if (WhatsApp(c.Phone) is { } number)
+                    {
+                        <a href="https://wa.me/@number?text=@Uri.EscapeDataString(message)" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success btn-remind"><i class="bi bi-whatsapp me-1"></i>@L.Pick("واتساب", "WhatsApp")</a>
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-remind">@L.Pick("بلّغته", "Reminded")</button>
+                    <a asp-action="Edit" asp-route-id="@c.CustomerId" class="btn btn-sm btn-outline-secondary">@L.Pick("تعديل", "Edit")</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script>
+$(function () {
+    var remindUrl = '@Url.Action("Reminded")', editUrl = '@Url.Action("Edit", new { id = (Guid?)null })', days = @days, timer = null, seq = 0;
+    $('.btn-remind').on('click', function () {
+        var $card = $(this).closest('[data-customer]');
+        $.post(remindUrl + '/' + $card.data('customer') + '?days=' + days)
+            .done(function () { $card.find('[data-reminded]').removeClass('d-none').text('@L.Pick("اتبلّغ", "Reminded")'); })
+            .fail(function (xhr) { alert(Medix.errorOf(xhr, '@L.Pick("تعذر الحفظ", "Could not save")')); });
+    });
+    $('#rf-customer').on('input', function () {
+        clearTimeout(timer);
+        var q = Medix.digits($(this).val()).trim();
+        timer = setTimeout(function () {
+            var mine = ++seq;
+            if (!q) { $('#rf-customers').addClass('d-none').empty(); return; }
+            $.getJSON('@Url.Action("SearchCustomers", "Pos")', { q: q, limit: 10 }).done(function (list) {
+                if (mine !== seq) return;
+                var $res = $('#rf-customers').empty();
+                list.forEach(function (c) {
+                    $('<a class="list-group-item list-group-item-action py-1">').attr('href', editUrl + '/' + c.id)
+                        .append($('<span class="fw-semibold">').text(c.name), $('<small class="text-secondary ms-2">').text(c.phone || c.code)).appendTo($res);
+                });
+                if (!list.length) $('<div class="list-group-item small text-secondary">').text('@L.Pick("مفيش عميل بالاسم ده", "No such customer")').appendTo($res);
+                $res.removeClass('d-none');
+            });
+        }, 180);
+    });
+});
+</script>
+}

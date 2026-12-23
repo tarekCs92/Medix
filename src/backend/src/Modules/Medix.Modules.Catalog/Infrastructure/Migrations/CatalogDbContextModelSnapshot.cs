@@ -152,6 +152,10 @@ namespace Medix.Modules.Catalog.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("is_deleted");
 
+                    b.Property<bool>("IsReturnable")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_returnable");
+
                     b.Property<DateTimeOffset?>("LastAlternativeSearchedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)")

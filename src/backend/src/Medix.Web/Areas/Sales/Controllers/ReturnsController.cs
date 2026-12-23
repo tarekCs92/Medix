@@ -21,6 +21,7 @@ public sealed class ReturnsController(
     IInventoryPoster inventory,
     IBranchDirectory branches,
     GetCurrentShiftHandler getCurrentShift,
+    IManagerApproval approvals,
     ITenantContext context,
     IUiLocalizer localizer) : Controller
 {
@@ -48,7 +49,11 @@ public sealed class ReturnsController(
         ViewBag.InvoiceId = invoiceId;
         ViewBag.Query = q;
         ViewBag.HasOpenShift = await getCurrentShift.Handle(null, ct) is not null;
-        ViewBag.CanReturnNoInvoice = context.HasPermission(Permissions.SalesReturnNoInvoice);
+        var branch = await branches.ResolveBranchAsync(null, ct);
+        var approvers = branch is null ? [] : await approvals.ListApproversAsync(branch.Id, ct);
+        ViewBag.Approvers = approvers;
+        ViewBag.MakesExceptions = context.HasPermission(Permissions.SalesReturnNoInvoice);
+        ViewBag.CanReturnNoInvoice = ViewBag.MakesExceptions || approvers.Count > 0;
         ViewBag.CanSell = context.HasPermission(Permissions.SalesSell);
         return View();
     }
@@ -84,7 +89,7 @@ public sealed class ReturnsController(
     public async Task<IActionResult> SearchProducts(string? q, CancellationToken ct)
     {
         var branch = await branches.ResolveBranchAsync(null, ct);
-        if (branch is null || !context.HasPermission(Permissions.SalesReturnNoInvoice))
+        if (branch is null)
         {
             return Json(Array.Empty<object>());
         }

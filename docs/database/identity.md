@@ -13,7 +13,7 @@ BASE +
 | operation_mode | text | `edge` (default) / `cloud` (future) |
 | is_main | bool | |
 | is_active | bool | |
-| settings | json | `nearExpiryDays` (60), `priceRounding` (0.25), `allowNegativeStock` (false), receipt header/footer, VAT display |
+| settings | json | `nearExpiryDays` (60), `priceRounding` (0.25), `allowNegativeStock` (false), `maxCashierDiscountPercent` (10), receipt header/footer, VAT display, `returnDays` (0 = no limit), `loyaltyEarnPer` (pounds per point, 0 = off), `loyaltyPointValue`, `loyaltyMinRedeem`, `deliveryFee` (suggested). Saving keeps unknown keys |
 
 ## identity.nodes · implemented: AddEdgeNodes · Cloud only
 An activated (or pending activation) Edge installation.
@@ -46,6 +46,8 @@ BASE +
 | is_active | bool | |
 | default_branch_id | uuid null | |
 | failed_logins, lockout_end | int, datetimeoffset null | `local` counters, not synced |
+| pin_hash | text(500) null | `ManagerPinAndActivityLog`; approval PIN, same hasher as the password; synced |
+| pin_failures, pin_lockout_end | int, datetimeoffset null | `ManagerPinAndActivityLog`; `local`: 5 wrong PINs → 5 minutes |
 Platform admins live in `platform.platform_admins` (cloud only, implemented: AddPlansSubscriptionsAndAdmins).
 
 ## identity.roles · implemented: AddBranchesRolesAndRefreshTokens · sync `shared`
@@ -62,6 +64,10 @@ Permission codes are constants in `Medix.SharedKernel/Permissions.cs`, e.g.:
 
 ## identity.user_branches · implemented: AddBranchesRolesAndRefreshTokens · sync `shared`
 `user_id`, `branch_id`. PK both. Which branches a user may work in.
+
+## identity.activity_log · implemented: ManagerPinAndActivityLog · sync `ledger`
+LEDGER + `action text(48)` (`ActivityActions`: `sale.discount` `sale.price_override` `sale.return` `sale.return_no_invoice` `sale.return_outside_policy` `cart.cleared` `cart.restored` `cart.held_deleted` `drawer.opened` `stock.adjusted` `stock.counted` `price.changed` `loyalty.adjusted` `approval.pin_failed`), `occurred_at`, `user_id null`, `approved_by null` (manager whose PIN allowed it), `amount null`, `doc_type`, `doc_id`, `doc_number`, `details text(500)` null.
+Written in the same transaction as the action. Index (tenant_id, occurred_at), (user_id, occurred_at).
 
 ## identity.refresh_tokens · implemented: AddBranchesRolesAndRefreshTokens · `local`
 `id`, `user_id`, `tenant_id`, `token_hash`, `expires_at`, `revoked_at null`, `replaced_by_token_hash null`, `created_at`, `device_info`.

@@ -250,6 +250,6 @@ internal sealed class CatalogLookup(
             p.Id, p.Code, p.NameAr, p.NameEn, p.MasterDrugId, p.TrackExpiry, p.TaxRate,
             p.PriceUnitId, priceFactor, null, units,
             p.CategoryId, catName, p.ReorderLevelBase, p.IsActive, p.GenericName, p.TherapeuticClass,
-            p.AlternativeSearchCount, p.LastAlternativeSearchedAt);
+            p.AlternativeSearchCount, p.LastAlternativeSearchedAt, p.IsReturnable);
     }
 }

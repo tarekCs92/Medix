@@ -72,6 +72,9 @@ Shared-entity edits use type `<module>.<entity>.upserted` with the full row.
 - `sales.return.posted` carries its refund `payments`, so Cloud reports show the same cash as the branch. Messages from an older Edge without them still apply.
 - `purchasing.purchase_order.upserted` carries the order with its lines, resent when its status or received quantity changes.
 - `inventory.product_location.upserted` and `inventory.price_change.upserted` (document + new batch prices).
+- `sales.delivery_order.upserted` and `customers.customer_refill.upserted` (branch), `customers.loyalty_ledger.inserted` and `identity.activity_log.inserted` (ledger).
+- Collecting a delivery changes only `payments`, so the invoice message is sent again and Cloud adds the payment rows it lacks.
+- Added optional fields, old messages still apply: user `pinHash`, product `isReturnable` (missing = true), invoice loyalty fields. PIN failures and lockout stay local.
 - `sales.held_carts`, `inventory.shortage_notes`, `purchasing.supplier_import_profiles` and `purchasing.supplier_item_matches` are `local`: never sent.
 
 ## LWW details (shared class)

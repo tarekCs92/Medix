@@ -33,6 +33,10 @@ public static class SalesModule
         services.AddScoped<CreateSalesReturnHandler>();
         services.AddScoped<ListSalesReturnsHandler>();
         services.AddScoped<GetSalesReturnHandler>();
+        services.AddScoped<ListDeliveriesHandler>();
+        services.AddScoped<DispatchDeliveryHandler>();
+        services.AddScoped<CollectDeliveryHandler>();
+        services.AddScoped<RefuseDeliveryHandler>();
         services.AddScoped<GetSalesProfitReportHandler>();
         services.AddScoped<GetTopSellingProductsHandler>();
 
@@ -83,6 +87,22 @@ public static class SalesModule
         group.MapDelete("/held-carts/{id:guid}", async (Guid id, DeleteHeldCartHandler handler, CancellationToken ct) =>
                 (await handler.Handle(id, ct)).ToNoContentResult())
             .WithName("DeleteHeldCart");
+
+        group.MapGet("/deliveries", async (bool? open, DateOnly? from, DateOnly? to, ListDeliveriesHandler handler, CancellationToken ct) =>
+                TypedResults.Ok(await handler.Handle(open ?? true, from, to, ct)))
+            .WithName("ListDeliveries");
+
+        group.MapPost("/deliveries/{id:guid}/dispatch", async (Guid id, DispatchDeliveryRequest request, DispatchDeliveryHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToNoContentResult())
+            .WithName("DispatchDelivery");
+
+        group.MapPost("/deliveries/{id:guid}/collect", async (Guid id, CollectDeliveryRequest request, CollectDeliveryHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithName("CollectDelivery");
+
+        group.MapPost("/deliveries/{id:guid}/refuse", async (Guid id, RefuseDeliveryRequest request, RefuseDeliveryHandler handler, CancellationToken ct) =>
+                (await handler.Handle(id, request, ct)).ToHttpResult())
+            .WithName("RefuseDelivery");
 
         var returns = app.MapGroup("/api/sales")
             .WithTags("Sales Returns")

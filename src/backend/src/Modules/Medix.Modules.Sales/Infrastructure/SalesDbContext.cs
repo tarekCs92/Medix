@@ -20,6 +20,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options, ITe
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
     public DbSet<HeldCart> HeldCarts => Set<HeldCart>();
+    public DbSet<DeliveryOrder> DeliveryOrders => Set<DeliveryOrder>();
 }
 
 internal sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<SalesInvoice>
@@ -41,6 +42,7 @@ internal sealed class SalesInvoiceConfiguration : IEntityTypeConfiguration<Sales
         builder.Property(i => i.ChangeDue).HasPrecision(18, 2);
         builder.Property(i => i.Notes).HasMaxLength(500);
         builder.Property(i => i.EReceiptUuid).HasMaxLength(100);
+        builder.Property(i => i.LoyaltyDiscount).HasPrecision(18, 2);
 
         builder.HasIndex(i => new { i.TenantId, i.Number })
             .IsUnique()
@@ -150,6 +152,35 @@ internal sealed class SalesReturnLineConfiguration : IEntityTypeConfiguration<Sa
         builder.HasIndex(l => l.ReturnId);
         builder.HasIndex(l => l.OriginalLineId);
         builder.HasIndex(l => l.ProductId);
+    }
+}
+
+internal sealed class DeliveryOrderConfiguration : IEntityTypeConfiguration<DeliveryOrder>
+{
+    public void Configure(EntityTypeBuilder<DeliveryOrder> builder)
+    {
+        builder.ToTable("delivery_orders", t => t.HasCheckConstraint(
+            "ck_delivery_orders_status",
+            $"status IN ({string.Join(", ", DeliveryStatus.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(d => d.ContactName).HasMaxLength(120);
+        builder.Property(d => d.Phone).HasMaxLength(32);
+        builder.Property(d => d.Address).HasMaxLength(300);
+        builder.Property(d => d.CourierName).HasMaxLength(100);
+        builder.Property(d => d.DeliveryFee).HasPrecision(18, 2);
+        builder.Property(d => d.Status).HasMaxLength(16);
+        builder.Property(d => d.Notes).HasMaxLength(300);
+        builder.Property(d => d.CollectedMethod).HasMaxLength(16);
+        builder.Property(d => d.CollectedAmount).HasPrecision(18, 2);
+
+        builder.HasIndex(d => d.InvoiceId).IsUnique().HasFilter("is_deleted = 0");
+        builder.HasIndex(d => new { d.BranchId, d.Status, d.CreatedAt });
+        builder.HasIndex(d => new { d.BranchId, d.Phone });
+
+        builder.HasOne<SalesInvoice>()
+            .WithMany()
+            .HasForeignKey(d => d.InvoiceId)
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }
 

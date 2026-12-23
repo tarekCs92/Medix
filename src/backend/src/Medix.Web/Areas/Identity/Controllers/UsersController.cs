@@ -14,6 +14,7 @@ public sealed class UsersController(
     CreateUserHandler createUser,
     UpdateUserHandler updateUser,
     ResetPasswordHandler resetPassword,
+    SetPinHandler setPin,
     ListRolesHandler listRoles,
     ListBranchesHandler listBranches) : Controller
 {
@@ -71,6 +72,7 @@ public sealed class UsersController(
             Phone = u.Phone,
             IsOwner = u.IsOwner,
             IsActive = u.IsActive,
+            HasPin = u.HasPin,
             DefaultBranchId = u.DefaultBranchId,
             RoleIds = [.. u.RoleIds],
             BranchIds = [.. u.BranchIds],
@@ -116,6 +118,17 @@ public sealed class UsersController(
         var result = await resetPassword.Handle(id, new ResetPasswordRequest(newPassword), ct);
         TempData[result.IsSuccess ? "Success" : "Error"] =
             result.IsSuccess ? "تم تغيير كلمة المرور وإلغاء الجلسات القديمة." : result.Error!.Message;
+        return RedirectToAction(nameof(Edit), new { id });
+    }
+
+    /// <summary>An empty PIN removes it.</summary>
+    [HttpPost]
+    public async Task<IActionResult> SetPin(Guid id, string? pin, CancellationToken ct)
+    {
+        var result = await setPin.Handle(id, new SetPinRequest(pin), ct);
+        TempData[result.IsSuccess ? "Success" : "Error"] = result.IsSuccess
+            ? string.IsNullOrWhiteSpace(pin) ? "تم إلغاء رقم الـ PIN." : "تم حفظ رقم الـ PIN."
+            : result.Error!.Message;
         return RedirectToAction(nameof(Edit), new { id });
     }
 

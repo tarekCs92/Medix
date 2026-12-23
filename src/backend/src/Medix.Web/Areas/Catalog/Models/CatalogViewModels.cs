@@ -68,6 +68,9 @@ public sealed class ProductFormViewModel
     [Display(Name = "تتبع الصلاحية")]
     public bool TrackExpiry { get; set; } = true;
 
+    [Display(Name = "يقبل المرتجع")]
+    public bool IsReturnable { get; set; } = true;
+
     [Display(Name = "نسبة الضريبة (%)")]
     public decimal TaxRate { get; set; }
 

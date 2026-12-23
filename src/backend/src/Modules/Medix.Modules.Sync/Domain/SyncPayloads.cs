@@ -129,7 +129,25 @@ public sealed record UserPayload(
     bool IsDeleted,
     Guid? OriginNodeId,
     IReadOnlyList<Guid> RoleIds,
-    IReadOnlyList<Guid> BranchIds);
+    IReadOnlyList<Guid> BranchIds,
+    string? PinHash = null);
+
+public sealed record ActivityPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    string Action,
+    DateTimeOffset OccurredAt,
+    Guid? UserId,
+    Guid? ApprovedBy,
+    decimal? Amount,
+    string? DocType,
+    Guid? DocId,
+    string? DocNumber,
+    string? Details,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    Guid? OriginNodeId);
 
 // --- Catalog (shared) ---
 
@@ -204,7 +222,8 @@ public sealed record ProductPayload(
     bool IsDeleted,
     Guid? OriginNodeId,
     IReadOnlyList<ProductUnitPayload> Units,
-    IReadOnlyList<ProductBarcodePayload> Barcodes);
+    IReadOnlyList<ProductBarcodePayload> Barcodes,
+    bool IsReturnable = true);
 
 // --- Purchasing ---
 
@@ -618,7 +637,70 @@ public sealed record CustomerLedgerPayload(
     Guid? CreatedBy,
     Guid? OriginNodeId);
 
+public sealed record LoyaltyLedgerPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    Guid CustomerId,
+    string EntryType,
+    int Points,
+    decimal Amount,
+    string DocType,
+    Guid DocId,
+    DateTimeOffset OccurredAt,
+    string? Note,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    Guid? OriginNodeId);
+
+public sealed record CustomerRefillPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    Guid CustomerId,
+    Guid ProductId,
+    Guid UnitId,
+    int UnitFactor,
+    decimal Qty,
+    int QtyBase,
+    int IntervalDays,
+    DateOnly NextDueOn,
+    DateTimeOffset? LastDispensedAt,
+    DateTimeOffset? LastRemindedAt,
+    string? Note,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    DateTimeOffset UpdatedAt,
+    Guid? UpdatedBy,
+    bool IsDeleted,
+    Guid? OriginNodeId);
+
 // --- Sales ---
+
+public sealed record DeliveryOrderPayload(
+    Guid Id,
+    Guid TenantId,
+    Guid BranchId,
+    Guid InvoiceId,
+    Guid? CustomerId,
+    string? ContactName,
+    string Phone,
+    string Address,
+    string? CourierName,
+    decimal DeliveryFee,
+    string Status,
+    string? Notes,
+    DateTimeOffset? DispatchedAt,
+    DateTimeOffset? ClosedAt,
+    string? CollectedMethod,
+    decimal CollectedAmount,
+    Guid? CollectedShiftId,
+    DateTimeOffset CreatedAt,
+    Guid? CreatedBy,
+    DateTimeOffset UpdatedAt,
+    Guid? UpdatedBy,
+    bool IsDeleted,
+    Guid? OriginNodeId);
 
 public sealed record SalesInvoiceLinePayload(
     Guid Id,
@@ -680,7 +762,10 @@ public sealed record SalesInvoicePayload(
     bool IsDeleted,
     Guid? OriginNodeId,
     IReadOnlyList<SalesInvoiceLinePayload> Lines,
-    IReadOnlyList<SalePaymentPayload> Payments);
+    IReadOnlyList<SalePaymentPayload> Payments,
+    int LoyaltyPointsEarned = 0,
+    int LoyaltyPointsRedeemed = 0,
+    decimal LoyaltyDiscount = 0m);
 
 public sealed record SalesReturnLinePayload(
     Guid Id,

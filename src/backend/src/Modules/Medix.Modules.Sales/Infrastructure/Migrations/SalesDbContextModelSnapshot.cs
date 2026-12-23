@@ -23,6 +23,153 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Medix.Modules.Sales.Domain.DeliveryOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("address")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("closed_at");
+
+                    b.Property<decimal>("CollectedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("collected_amount");
+
+                    b.Property<string>("CollectedMethod")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("collected_method")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("CollectedShiftId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("collected_shift_id");
+
+                    b.Property<string>("ContactName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)")
+                        .HasColumnName("contact_name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<string>("CourierName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("courier_name")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("customer_id");
+
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("delivery_fee");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("dispatched_at");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("notes")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid?>("OriginNodeId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("origin_node_id");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("phone")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasColumnName("status")
+                        .UseCollation("Arabic_100_CI_AI");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_orders");
+
+                    b.HasIndex("InvoiceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_delivery_orders_invoice_id")
+                        .HasFilter("is_deleted = 0");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_delivery_orders_tenant_id");
+
+                    b.HasIndex("BranchId", "Phone")
+                        .HasDatabaseName("ix_delivery_orders_branch_id_phone");
+
+                    b.HasIndex("BranchId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_delivery_orders_branch_id_status_created_at");
+
+                    b.ToTable("delivery_orders", "sales", t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_orders_status", "status IN ('preparing', 'out', 'delivered', 'returned')");
+                        });
+                });
+
             modelBuilder.Entity("Medix.Modules.Sales.Domain.HeldCart", b =>
                 {
                     b.Property<Guid>("Id")
@@ -181,7 +328,7 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
 
                     b.ToTable("payments", "sales", t =>
                         {
-                            t.HasCheckConstraint("ck_sales_payments_method", "method IN ('cash', 'card', 'wallet', 'credit')");
+                            t.HasCheckConstraint("ck_sales_payments_method", "method IN ('cash', 'card', 'wallet', 'credit', 'cod')");
                         });
                 });
 
@@ -240,6 +387,19 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)")
                         .HasColumnName("issued_at");
+
+                    b.Property<decimal>("LoyaltyDiscount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasColumnName("loyalty_discount");
+
+                    b.Property<int>("LoyaltyPointsEarned")
+                        .HasColumnType("int")
+                        .HasColumnName("loyalty_points_earned");
+
+                    b.Property<int>("LoyaltyPointsRedeemed")
+                        .HasColumnType("int")
+                        .HasColumnName("loyalty_points_redeemed");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
@@ -565,7 +725,7 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
 
                     b.ToTable("sales_returns", "sales", t =>
                         {
-                            t.HasCheckConstraint("ck_sales_returns_refund_method", "refund_method IN ('cash', 'card', 'credit')");
+                            t.HasCheckConstraint("ck_sales_returns_refund_method", "refund_method IN ('cash', 'card', 'credit', 'cod')");
                         });
                 });
 
@@ -655,6 +815,16 @@ namespace Medix.Modules.Sales.Infrastructure.Migrations
                         .HasDatabaseName("ix_sales_return_lines_tenant_id");
 
                     b.ToTable("sales_return_lines", "sales");
+                });
+
+            modelBuilder.Entity("Medix.Modules.Sales.Domain.DeliveryOrder", b =>
+                {
+                    b.HasOne("Medix.Modules.Sales.Domain.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_orders_sales_invoices_invoice_id");
                 });
 
             modelBuilder.Entity("Medix.Modules.Sales.Domain.SalePayment", b =>

@@ -143,6 +143,7 @@ public sealed class GetSalesProfitReportHandler(
                 .GroupBy(p => p.Method)
                 .Select(g => new PaymentMethodTotalDto(g.Key, g.Sum(x => x.Amount), g.Count()))
                 .ToListAsync(ct))
+                .Where(p => p.Method != Medix.Modules.Treasury.Domain.PaymentMethods.OnDelivery || p.NetAmount != 0m)
                 .OrderByDescending(p => Math.Abs(p.NetAmount))
                 .ToList();
 

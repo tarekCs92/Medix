@@ -124,6 +124,7 @@ public static class ReceiptRenderer
         DrawPair("فاتورة:", r.Number, normalFont);
         DrawPair("التاريخ:", TimeZoneInfo.ConvertTime(r.IssuedAt, CairoZone).ToString("yyyy-MM-dd HH:mm"), normalFont);
         if (!string.IsNullOrWhiteSpace(r.CashierName)) DrawPair("الكاشير:", r.CashierName, normalFont);
+        if (!string.IsNullOrWhiteSpace(r.CustomerName)) DrawPair("العميل:", r.CustomerName, normalFont);
 
         DrawDivider();
         foreach (var line in r.Lines)
@@ -140,6 +141,7 @@ public static class ReceiptRenderer
         DrawDivider();
         DrawPair("المجموع:", r.Subtotal.ToString("0.00"), normalFont);
         if (r.DiscountTotal > 0m) DrawPair("الخصم:", $"-{r.DiscountTotal:0.00}", normalFont);
+        if (r.LoyaltyDiscount > 0m) DrawPair($"منه استبدال {r.LoyaltyPointsRedeemed} نقطة", $"-{r.LoyaltyDiscount:0.00}", smallFont);
         if (r.TaxTotal > 0m) DrawPair("الضريبة:", r.TaxTotal.ToString("0.00"), normalFont);
         if (r.Rounding != 0m) DrawPair("التقريب:", r.Rounding.ToString("0.00"), normalFont);
         DrawPair("الإجمالي:", r.Total.ToString("0.00"), titleFont);
@@ -152,12 +154,30 @@ public static class ReceiptRenderer
                 "card" => "فيزا:",
                 "wallet" => "محفظة:",
                 "credit" => "آجل:",
+                "cod" => "عند التسليم:",
                 _ => p.Method,
             };
             DrawPair(label, p.Amount.ToString("0.00"), normalFont);
         }
 
         if (r.ChangeDue > 0m) DrawPair("الباقي:", r.ChangeDue.ToString("0.00"), boldFont);
+
+        if (r.Delivery is { } delivery)
+        {
+            DrawDivider();
+            DrawPair("توصيل:", delivery.Phone, boldFont);
+            DrawCenter($"{delivery.ContactName} {delivery.Address}".Trim(), normalFont);
+            if (!string.IsNullOrWhiteSpace(delivery.Notes)) DrawCenter(delivery.Notes, smallFont);
+            if (delivery.Fee > 0m) DrawPair("رسوم التوصيل:", delivery.Fee.ToString("0.00"), normalFont);
+            if (delivery.AmountToCollect > 0m) DrawPair("المطلوب من العميل:", delivery.AmountToCollect.ToString("0.00"), boldFont);
+        }
+
+        if (r.LoyaltyPointsEarned > 0 || r.LoyaltyBalance > 0)
+        {
+            DrawDivider();
+            string earned = r.LoyaltyPointsEarned > 0 ? $"كسبت {r.LoyaltyPointsEarned} نقطة. " : "";
+            DrawCenter(earned + (r.LoyaltyBalance is { } balance ? $"رصيدك {balance} نقطة" : ""), smallFont);
+        }
 
         DrawDivider();
         if (!string.IsNullOrWhiteSpace(r.ReceiptFooter)) DrawCenter(r.ReceiptFooter, smallFont);

@@ -4,8 +4,10 @@ using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Medix.Infrastructure.Tenancy;
 using Medix.Modules.Catalog.Features;
+using Medix.Modules.Catalog.Infrastructure;
 using Medix.Modules.Customers.Features;
 using Medix.Modules.Customers.Infrastructure;
+using Medix.Modules.Identity.Contracts;
 using Medix.Modules.Identity.Features;
 using Medix.Modules.Identity.Infrastructure;
 using Medix.Modules.Inventory.Features;
@@ -112,7 +114,7 @@ public sealed class SyncEndToEndTests
                 "SYNC-01", "دواء مزامنة", "Sync Drug", "Paracetamol", "Lab", category.Id,
                 ProductTypes.Drug, false, true, 0m, 0, 10, 10, true,
                 [new ProductUnitInput("علبة", 10, false), new ProductUnitInput("شريط", 1, true)],
-                [])), ct);
+                [], IsReturnable: false)), ct);
         Assert.Equal(HttpStatusCode.OK, prodRes.StatusCode);
         var product = (await prodRes.Content.ReadFromJsonAsync<ProductDetailDto>(ct))!;
         var packUnit = product.Units.First(u => u.Factor == 10);
@@ -128,6 +130,16 @@ public sealed class SyncEndToEndTests
                 new CreateCustomerRequest("CUST-S8", "عميل مزامنة", "01020000000", null, "مدينة نصر", true, 5000m, 0m, null, true)), ct);
         Assert.Equal(HttpStatusCode.OK, custRes.StatusCode);
         var customer = (await custRes.Content.ReadFromJsonAsync<CustomerDto>(ct))!;
+
+        // The manager's PIN and the branch settings reach the Edge with the bootstrap.
+        Assert.Equal(HttpStatusCode.NoContent, (await cloudClient.SendAsync(
+            Authed(HttpMethod.Post, $"/api/identity/users/{cloudOwner.User.Id}/pin", cloudToken, new SetPinRequest("4829")), ct)).StatusCode);
+        var mainBranch = (await (await cloudClient.SendAsync(Authed(HttpMethod.Get, "/api/identity/branches", cloudToken), ct))
+            .Content.ReadFromJsonAsync<List<BranchDto>>(ct))!.First();
+        Assert.Equal(HttpStatusCode.OK, (await cloudClient.SendAsync(
+            Authed(HttpMethod.Put, $"/api/identity/branches/{mainBranch.Id}", cloudToken, new UpdateBranchRequest(
+                mainBranch.Name, mainBranch.Address, mainBranch.City, mainBranch.Area, mainBranch.Phone, mainBranch.OperationMode,
+                mainBranch.IsMain, true, (BranchSettings.Default with { LoyaltyEarnPer = 10m }).MergeInto(mainBranch.Settings))), ct)).StatusCode);
 
         // Protocol version check on Cloud endpoint.
         var badProto = await cloudClient.GetAsync("/api/sync/heartbeat", ct);
@@ -216,6 +228,23 @@ public sealed class SyncEndToEndTests
                 [new CreateSalesReturnLineRequest(lastSale.Lines[0].Id, product.Id, packUnit.Id, 1, 150m, true)])), ct);
         Assert.Equal(HttpStatusCode.OK, retRes.StatusCode);
 
+        // A delivery paid to the courier by card (the drawer stays as it is), for a customer with a monthly medicine.
+        Assert.Equal(HttpStatusCode.NoContent, (await edgeClient.SendAsync(
+            Authed(HttpMethod.Put, $"/api/customers/{customer.Id}/refills", edgeToken, new SaveRefillsRequest(
+                [new SaveRefillLine(product.Id, packUnit.Id, 1, 30, null, "S8")])), ct)).StatusCode);
+        var codSale = await (await edgeClient.SendAsync(
+            Authed(HttpMethod.Post, "/api/sales/invoices", edgeToken, new CreateSaleRequest(
+                null, customer.Id, 0m, 0m, "Delivery", null,
+                [new CreateSaleLineRequest(product.Id, packUnit.Id, 1)],
+                [new CreateSalePaymentRequest(PaymentMethods.OnDelivery, 150m)],
+                Delivery: new CreateSaleDeliveryRequest(null, "01020000000", "مدينة نصر", 20m))), ct))
+            .Content.ReadFromJsonAsync<SaleInvoiceDetailDto>(ct);
+        var board = await (await edgeClient.SendAsync(Authed(HttpMethod.Get, "/api/sales/deliveries?open=true", edgeToken), ct))
+            .Content.ReadFromJsonAsync<DeliveryBoardDto>(ct);
+        Assert.Equal(HttpStatusCode.OK, (await edgeClient.SendAsync(
+            Authed(HttpMethod.Post, $"/api/sales/deliveries/{board!.Items.Single().Id}/collect", edgeToken,
+                new CollectDeliveryRequest(PaymentMethods.Card, 170m)), ct)).StatusCode);
+
         // Manual expense.
         Assert.Equal(HttpStatusCode.OK, (await edgeClient.SendAsync(
             Authed(HttpMethod.Post, $"/api/treasury/shifts/{shift.Id}/movements", edgeToken,
@@ -302,6 +331,20 @@ public sealed class SyncEndToEndTests
             var cloudOrder = await purchasing.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).SingleAsync(o => o.Id == order.Id, ct);
             Assert.Equal((PurchaseOrderStatus.Partial, 200), (cloudOrder.Status, Assert.Single(cloudOrder.Lines).ReceivedQtyBase));
             Assert.Equal(order.Id, (await purchasing.PurchaseInvoices.IgnoreQueryFilters().SingleAsync(i => i.Id == draft.Id, ct)).PurchaseOrderId);
+
+            var sales = scope.ServiceProvider.GetRequiredService<SalesDbContext>();
+            var cloudDelivery = await sales.DeliveryOrders.IgnoreQueryFilters().SingleAsync(ct);
+            Assert.Equal((codSale!.Id, DeliveryStatus.Delivered, 170m), (cloudDelivery.InvoiceId, cloudDelivery.Status, cloudDelivery.CollectedAmount));
+            Assert.Equal(15, (await sales.SalesInvoices.IgnoreQueryFilters().SingleAsync(i => i.Id == codSale.Id, ct)).LoyaltyPointsEarned);
+            // The settlement came after the invoice was first queued: its rows must be there too.
+            var codRows = await sales.Payments.IgnoreQueryFilters().Where(p => p.InvoiceId == codSale.Id).ToListAsync(ct);
+            Assert.Equal((0m, 150m), (codRows.Where(p => p.Method == PaymentMethods.OnDelivery).Sum(p => p.Amount), codRows.Sum(p => p.Amount)));
+
+            var customers = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            Assert.Equal(15, await customers.LoyaltyLedger.IgnoreQueryFilters().Where(l => l.CustomerId == customer.Id).SumAsync(l => l.Points, ct));
+            Assert.NotNull((await customers.Refills.IgnoreQueryFilters().SingleAsync(ct)).LastDispensedAt);
+            Assert.Contains(await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().ActivityLog.IgnoreQueryFilters().ToListAsync(ct),
+                e => e.Action == ActivityActions.SaleReturnOutsidePolicy);
 
             var inventory = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
             Assert.Equal("S8", (await inventory.ProductLocations.IgnoreQueryFilters().SingleAsync(l => l.ProductId == product.Id, ct)).Shelf);
@@ -446,6 +489,18 @@ public sealed class SyncEndToEndTests
             Assert.True(actRes.IsSuccess, actRes.Error?.Message);
         }
 
+        await using (var scope = recoveredEdge.Services.CreateAsyncScope())
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            Assert.NotNull((await identity.Users.IgnoreQueryFilters().SingleAsync(u => u.IsOwner, ct)).PinHash);
+            Assert.True(await identity.ActivityLog.IgnoreQueryFilters().AnyAsync(ct));
+            var customers = scope.ServiceProvider.GetRequiredService<CustomersDbContext>();
+            Assert.Equal(15, await customers.LoyaltyLedger.IgnoreQueryFilters().SumAsync(l => l.Points, ct));
+            Assert.Single(await customers.Refills.IgnoreQueryFilters().ToListAsync(ct));
+            Assert.Single(await scope.ServiceProvider.GetRequiredService<SalesDbContext>().DeliveryOrders.IgnoreQueryFilters().ToListAsync(ct));
+            Assert.False((await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Products.IgnoreQueryFilters().SingleAsync(p => p.Id == product.Id, ct)).IsReturnable);
+        }
+
         var recOwner = await LoginAsync(recClient, null, MedixApiFactory.SeedUser, MedixApiFactory.SeedPassword, ct);
         // Opening a shift & selling on the recovered Edge must NOT collide with previous invoice numbers!
         Assert.Equal(HttpStatusCode.OK, (await recClient.SendAsync(
@@ -512,7 +567,7 @@ public sealed class SyncEndToEndTests
         var cBal = await cInv.StockBalances.IgnoreQueryFilters().AsNoTracking().Where(b => b.TenantId == tenantId).OrderBy(b => b.BatchId).Select(b => new { b.BatchId, b.QtyBase }).ToListAsync(ct);
         Assert.Equal(eBal, cBal);
         Assert.Single(cBal);
-        Assert.Equal(70, cBal[0].QtyBase); // 200 purchased - 120 cash sales - 20 credit sale + 10 return
+        Assert.Equal(60, cBal[0].QtyBase); // 200 purchased - 120 cash sales - 20 credit sale - 10 delivery + 10 return
 
         var eSales = edgeScope.ServiceProvider.GetRequiredService<SalesDbContext>();
         var cSales = cloudScope.ServiceProvider.GetRequiredService<SalesDbContext>();

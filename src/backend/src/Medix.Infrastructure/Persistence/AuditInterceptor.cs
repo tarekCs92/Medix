@@ -19,6 +19,8 @@ public sealed class AuditInterceptor(
     {
         "FailedLogins",
         "LockoutEnd",
+        "PinFailures",
+        "PinLockoutEnd",
     };
 
     private static readonly HashSet<string> ProductLocalOnlyProperties = new(StringComparer.Ordinal)

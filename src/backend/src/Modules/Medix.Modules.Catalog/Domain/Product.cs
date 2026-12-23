@@ -18,6 +18,9 @@ public sealed class Product : TenantEntity
     public string ProductType { get; set; } = ProductTypes.Drug;
     public bool RequiresPrescription { get; set; }
     public bool TrackExpiry { get; set; } = true;
+
+    /// <summary>False for items that must not come back once sold (fridge items, opened devices): a return needs a manager.</summary>
+    public bool IsReturnable { get; set; } = true;
     public decimal TaxRate { get; set; }
     public Guid PriceUnitId { get; set; }
     public Guid DefaultSaleUnitId { get; set; }

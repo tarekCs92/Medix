@@ -53,6 +53,9 @@ public static class PaymentMethods
     public const string Wallet = "wallet";
     public const string Credit = "credit";
 
+    /// <summary>Still with the courier: no money yet. Settled later by a negative row plus a row of the real method.</summary>
+    public const string OnDelivery = "cod";
+
     public static readonly string[] CashMovementMethods = [Cash, Card, Wallet];
-    public static readonly string[] AllSaleMethods = [Cash, Card, Wallet, Credit];
+    public static readonly string[] AllSaleMethods = [Cash, Card, Wallet, Credit, OnDelivery];
 }

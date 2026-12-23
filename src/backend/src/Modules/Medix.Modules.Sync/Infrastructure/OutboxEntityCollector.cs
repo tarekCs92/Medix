@@ -27,6 +27,8 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
     {
         nameof(User.FailedLogins),
         nameof(User.LockoutEnd),
+        nameof(User.PinFailures),
+        nameof(User.PinLockoutEnd),
     };
 
     private static readonly HashSet<string> ProductLocalOnlyProperties = new(StringComparer.Ordinal)
@@ -157,6 +159,13 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
                 case CustomerPayment cp:
                     records.Add((92, Create(SyncMessageTypes.CustomersPaymentUpserted, cp.Id, SyncPayloadMapper.ToPayload(cp), now)));
                     break;
+                case CustomerRefill refill:
+                    records.Add((93, Create(SyncMessageTypes.CustomersRefillUpserted, refill.Id, SyncPayloadMapper.ToPayload(refill), now)));
+                    break;
+                case DeliveryOrder order:
+                    // After its invoice.
+                    records.Add((115, Create(SyncMessageTypes.SalesDeliveryOrderUpserted, order.Id, SyncPayloadMapper.ToPayload(order), now)));
+                    break;
                 case SalesInvoice si:
                     salesInvoiceIds.Add(si.Id);
                     break;
@@ -191,6 +200,12 @@ internal sealed class OutboxEntityCollector : IOutboxCollector
                     break;
                 case CustomerLedgerEntry cle when entry.State == EntityState.Added:
                     records.Add((123, Create(SyncMessageTypes.CustomersCustomerLedgerInserted, cle.Id, SyncPayloadMapper.ToPayload(cle), now)));
+                    break;
+                case LoyaltyEntry le when entry.State == EntityState.Added:
+                    records.Add((124, Create(SyncMessageTypes.CustomersLoyaltyLedgerInserted, le.Id, SyncPayloadMapper.ToPayload(le), now)));
+                    break;
+                case ActivityEntry ae when entry.State == EntityState.Added:
+                    records.Add((125, Create(SyncMessageTypes.IdentityActivityInserted, ae.Id, SyncPayloadMapper.ToPayload(ae), now)));
                     break;
             }
         }

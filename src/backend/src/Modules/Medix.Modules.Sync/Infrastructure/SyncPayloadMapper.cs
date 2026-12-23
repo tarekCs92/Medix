@@ -54,7 +54,12 @@ internal static class SyncPayloadMapper
         u.Id, u.TenantId, u.UserName, u.FullName, u.Phone, u.PasswordHash, u.SecurityStamp,
         u.IsOwner, u.IsActive, u.DefaultBranchId, u.CreatedAt, u.CreatedBy, u.UpdatedAt, u.UpdatedBy, u.IsDeleted, u.OriginNodeId,
         roleIds.Distinct().OrderBy(x => x).ToList(),
-        branchIds.Distinct().OrderBy(x => x).ToList());
+        branchIds.Distinct().OrderBy(x => x).ToList(),
+        u.PinHash);
+
+    public static ActivityPayload ToPayload(ActivityEntry e) => new(
+        e.Id, e.TenantId, e.BranchId, e.Action, e.OccurredAt, e.UserId, e.ApprovedBy, e.Amount,
+        e.DocType, e.DocId, e.DocNumber, e.Details, e.CreatedAt, e.CreatedBy, e.OriginNodeId);
 
     // --- Catalog ---
 
@@ -72,7 +77,8 @@ internal static class SyncPayloadMapper
             u.CreatedAt, u.CreatedBy, u.UpdatedAt, u.UpdatedBy, u.IsDeleted, u.OriginNodeId)).ToList(),
         barcodes.OrderBy(b => b.Barcode).ThenBy(b => b.Id).Select(b => new ProductBarcodePayload(
             b.Id, b.TenantId, b.ProductId, b.UnitId, b.Barcode,
-            b.CreatedAt, b.CreatedBy, b.UpdatedAt, b.UpdatedBy, b.IsDeleted, b.OriginNodeId)).ToList());
+            b.CreatedAt, b.CreatedBy, b.UpdatedAt, b.UpdatedBy, b.IsDeleted, b.OriginNodeId)).ToList(),
+        p.IsReturnable);
 
     // --- Purchasing ---
 
@@ -174,7 +180,21 @@ internal static class SyncPayloadMapper
         e.Id, e.TenantId, e.BranchId, e.CustomerId, e.EntryType, e.Amount, e.DocType, e.DocId,
         e.OccurredAt, e.Note, e.CreatedAt, e.CreatedBy, e.OriginNodeId);
 
+    public static LoyaltyLedgerPayload ToPayload(LoyaltyEntry e) => new(
+        e.Id, e.TenantId, e.BranchId, e.CustomerId, e.EntryType, e.Points, e.Amount, e.DocType, e.DocId,
+        e.OccurredAt, e.Note, e.CreatedAt, e.CreatedBy, e.OriginNodeId);
+
+    public static CustomerRefillPayload ToPayload(CustomerRefill r) => new(
+        r.Id, r.TenantId, r.BranchId, r.CustomerId, r.ProductId, r.UnitId, r.UnitFactor, r.Qty, r.QtyBase,
+        r.IntervalDays, r.NextDueOn, r.LastDispensedAt, r.LastRemindedAt, r.Note,
+        r.CreatedAt, r.CreatedBy, r.UpdatedAt, r.UpdatedBy, r.IsDeleted, r.OriginNodeId);
+
     // --- Sales ---
+
+    public static DeliveryOrderPayload ToPayload(DeliveryOrder d) => new(
+        d.Id, d.TenantId, d.BranchId, d.InvoiceId, d.CustomerId, d.ContactName, d.Phone, d.Address, d.CourierName,
+        d.DeliveryFee, d.Status, d.Notes, d.DispatchedAt, d.ClosedAt, d.CollectedMethod, d.CollectedAmount,
+        d.CollectedShiftId, d.CreatedAt, d.CreatedBy, d.UpdatedAt, d.UpdatedBy, d.IsDeleted, d.OriginNodeId);
 
     public static SalesInvoicePayload ToPayload(
         SalesInvoice i,
@@ -186,7 +206,8 @@ internal static class SyncPayloadMapper
         lines.OrderBy(l => l.LineNo).Select(l => new SalesInvoiceLinePayload(
             l.Id, l.TenantId, l.BranchId, l.LineNo, l.InvoiceId, l.ProductId, l.BatchId, l.UnitId, l.UnitFactor,
             l.Qty, l.QtyBase, l.UnitPrice, l.DiscountAmount, l.TaxRate, l.TaxAmount, l.LineTotal, l.UnitCostBase)).ToList(),
-        ToPayloads(payments));
+        ToPayloads(payments),
+        i.LoyaltyPointsEarned, i.LoyaltyPointsRedeemed, i.LoyaltyDiscount);
 
     private static List<SalePaymentPayload> ToPayloads(IEnumerable<SalePayment> payments) =>
         payments.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => new SalePaymentPayload(

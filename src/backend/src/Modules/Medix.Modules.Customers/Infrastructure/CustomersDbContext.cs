@@ -16,6 +16,8 @@ public sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> opti
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerPayment> CustomerPayments => Set<CustomerPayment>();
     public DbSet<CustomerLedgerEntry> CustomerLedger => Set<CustomerLedgerEntry>();
+    public DbSet<LoyaltyEntry> LoyaltyLedger => Set<LoyaltyEntry>();
+    public DbSet<CustomerRefill> Refills => Set<CustomerRefill>();
 }
 
 internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
@@ -60,6 +62,50 @@ internal sealed class CustomerPaymentConfiguration : IEntityTypeConfiguration<Cu
         builder.HasOne<Customer>()
             .WithMany()
             .HasForeignKey(p => p.CustomerId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class LoyaltyEntryConfiguration : IEntityTypeConfiguration<LoyaltyEntry>
+{
+    public void Configure(EntityTypeBuilder<LoyaltyEntry> builder)
+    {
+        builder.ToTable("loyalty_ledger", t => t.HasCheckConstraint(
+            "ck_loyalty_ledger_entry_type",
+            $"entry_type IN ({string.Join(", ", LoyaltyEntryTypes.All.Select(s => $"'{s}'"))})"));
+
+        builder.Property(e => e.EntryType).HasMaxLength(24);
+        builder.Property(e => e.Amount).HasPrecision(18, 2);
+        builder.Property(e => e.DocType).HasMaxLength(32);
+        builder.Property(e => e.Note).HasMaxLength(300);
+
+        builder.HasIndex(e => new { e.CustomerId, e.BranchId, e.OccurredAt });
+        builder.HasIndex(e => new { e.DocType, e.DocId });
+
+        builder.HasOne<Customer>()
+            .WithMany()
+            .HasForeignKey(e => e.CustomerId)
+            .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class CustomerRefillConfiguration : IEntityTypeConfiguration<CustomerRefill>
+{
+    public void Configure(EntityTypeBuilder<CustomerRefill> builder)
+    {
+        builder.ToTable("customer_refills");
+
+        builder.Property(r => r.Qty).HasPrecision(18, 3);
+        builder.Property(r => r.Note).HasMaxLength(200);
+
+        builder.HasIndex(r => new { r.BranchId, r.CustomerId, r.ProductId })
+            .IsUnique()
+            .HasFilter("is_deleted = 0");
+        builder.HasIndex(r => new { r.BranchId, r.NextDueOn });
+
+        builder.HasOne<Customer>()
+            .WithMany()
+            .HasForeignKey(r => r.CustomerId)
             .OnDelete(DeleteBehavior.NoAction);
     }
 }

@@ -10,7 +10,8 @@ public sealed record CustomerCreditSummary(
     bool AllowCredit,
     decimal? CreditLimit,
     decimal CurrentBalance,
-    bool IsActive);
+    bool IsActive,
+    string? Address = null);
 
 public sealed record ChargeCustomerCreditCommand(
     Guid BranchId,

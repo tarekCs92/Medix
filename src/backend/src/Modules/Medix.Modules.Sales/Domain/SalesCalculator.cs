@@ -94,6 +94,12 @@ public static class SalesCalculator
 
         if (payments.Count == 0)
         {
+            if (total == 0m)
+            {
+                // Loyalty points covered everything.
+                return new(true, 0m, 0m, 0m, null, null);
+            }
+
             return new(false, 0m, 0m, 0m, "sales.payment_required", "أدخل طريقة دفع واحدة على الأقل");
         }
 

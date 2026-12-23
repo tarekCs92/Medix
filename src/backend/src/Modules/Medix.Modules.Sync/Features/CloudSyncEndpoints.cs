@@ -696,6 +696,26 @@ internal sealed class CloudSyncService(
             {
                 items.Add(new(SyncMessageTypes.CustomersCustomerLedgerInserted, cle.Id, RowVersionHelper.ToInt64(cle.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(cle))));
             }
+
+            foreach (var order in await salesDb.DeliveryOrders.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.SalesDeliveryOrderUpserted, order.Id, RowVersionHelper.ToInt64(order.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(order))));
+            }
+
+            foreach (var refill in await customersDb.Refills.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.CustomersRefillUpserted, refill.Id, RowVersionHelper.ToInt64(refill.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(refill))));
+            }
+
+            foreach (var loyalty in await customersDb.LoyaltyLedger.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.CustomersLoyaltyLedgerInserted, loyalty.Id, RowVersionHelper.ToInt64(loyalty.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(loyalty))));
+            }
+
+            foreach (var act in await identityDb.ActivityLog.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.BranchId == branchId).ToListAsync(ct))
+            {
+                items.Add(new(SyncMessageTypes.IdentityActivityInserted, act.Id, RowVersionHelper.ToInt64(act.RowVersion), SyncJson.Serialize(SyncPayloadMapper.ToPayload(act))));
+            }
         }
         else
         {

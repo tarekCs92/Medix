@@ -39,7 +39,22 @@ public sealed record ReceiptPayload(
     string? ReceiptHeader,
     string? ReceiptFooter,
     string? Notes,
-    int PrintedCount);
+    int PrintedCount,
+    string? CustomerName = null,
+    int LoyaltyPointsEarned = 0,
+    int LoyaltyPointsRedeemed = 0,
+    decimal LoyaltyDiscount = 0m,
+    int? LoyaltyBalance = null,
+    ReceiptDeliveryPayload? Delivery = null);
+
+public sealed record ReceiptDeliveryPayload(
+    string? ContactName,
+    string Phone,
+    string Address,
+    decimal Fee,
+    decimal AmountToCollect,
+    string? CourierName,
+    string? Notes);
 
 public sealed record PrintReceiptJob(string? PrinterName, ReceiptPayload Receipt);
 public sealed record OpenDrawerJob(string? PrinterName);

@@ -22,6 +22,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
     public DbSet<EdgeNode> Nodes => Set<EdgeNode>();
+    public DbSet<ActivityEntry> ActivityLog => Set<ActivityEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +47,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Phone).HasMaxLength(32);
         builder.Property(u => u.PasswordHash).HasMaxLength(500);
         builder.Property(u => u.SecurityStamp).HasMaxLength(64);
+        builder.Property(u => u.PinHash).HasMaxLength(500);
 
         builder.HasIndex(u => new { u.TenantId, u.UserName })
             .IsUnique()
@@ -55,6 +57,23 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .WithMany()
             .HasForeignKey(u => u.DefaultBranchId)
             .OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<ActivityEntry>
+{
+    public void Configure(EntityTypeBuilder<ActivityEntry> builder)
+    {
+        builder.ToTable("activity_log");
+
+        builder.Property(e => e.Action).HasMaxLength(48);
+        builder.Property(e => e.Amount).HasPrecision(18, 2);
+        builder.Property(e => e.DocType).HasMaxLength(32);
+        builder.Property(e => e.DocNumber).HasMaxLength(64);
+        builder.Property(e => e.Details).HasMaxLength(500);
+
+        builder.HasIndex(e => new { e.TenantId, e.OccurredAt });
+        builder.HasIndex(e => new { e.UserId, e.OccurredAt });
     }
 }
 

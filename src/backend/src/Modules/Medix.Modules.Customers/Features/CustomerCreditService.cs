@@ -69,7 +69,8 @@ internal sealed class CustomerCreditService(
             customer.AllowCredit,
             customer.CreditLimit,
             currentBalance + charge,
-            customer.IsActive);
+            customer.IsActive,
+            customer.Address);
     }
 
     public async Task<Result> CreditSaleReturnAsync(
@@ -174,6 +175,7 @@ internal sealed class CustomerCreditService(
             c.AllowCredit,
             c.CreditLimit,
             balances.GetValueOrDefault(c.Id, 0m),
-            c.IsActive)).ToList();
+            c.IsActive,
+            c.Address)).ToList();
     }
 }

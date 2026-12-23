@@ -17,6 +17,7 @@ BASE +
 | category_id | uuid null | |
 | product_type | text | `drug` `cosmetic` `supplement` `device` `other` |
 | requires_prescription | bool | |
+| is_returnable | bool | `ProductReturnable`, default true; false (e.g. fridge items) → a customer return needs `sales.return_no_invoice` or a manager |
 | track_expiry | bool | default true |
 | tax_rate | numeric(5,2) | default 0 (most medicines exempt; cosmetics may be 14) |
 | price_unit_id | uuid | unit that batch `sell_price` refers to (normally the pack) |
